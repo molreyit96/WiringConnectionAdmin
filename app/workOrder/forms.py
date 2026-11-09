@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from types import CoroutineType
 from django import forms
 from django.db.models import Q
@@ -15,6 +16,7 @@ class LocationsForm(forms.ModelForm):
         label="Employee rate (USD/hour)",
         max_digits=10,
         decimal_places=2,
+        min_value=Decimal("0.01"),
         widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
     )
     is_active= forms.BooleanField(required=False)

@@ -22,6 +22,8 @@ from workOrder.models import (
     woEstimate,
     woInvoice,
 )
+from utils.rates import resolve_employee_rate
+from workOrder.forms import LocationsForm
 from workOrder.views import _billing_rate, _billing_rate_issues, _payroll_close_issues
 from workOrder.views import calculate_estimate_total, calculate_invoice_total
 from workOrder.views import update_ptp_Emp as web_update_ptp
@@ -211,20 +213,15 @@ class PayrollCloseValidationTests(EmpRateSnapshotBase):
 
         self.assertFalse(_payroll_close_issues(self.per))
 
-    def test_close_issues_detect_missing_rate_with_items_only(self):
-        daily_emp = DailyEmployee.objects.create(
+    def test_close_issues_ignore_missing_rate_with_items_only(self):
+        DailyEmployee.objects.create(
             DailyID=self.daily,
             EmployeeID=self.emp,
             emp_rate=0,
         )
         self.add_item(self.daily)
 
-        self.assertTrue(_payroll_close_issues(self.per))
-
-        daily_emp.emp_rate = 25.00
-        daily_emp.save(update_fields=["emp_rate"])
-
-        self.assertFalse(_payroll_close_issues(self.per))
+        self.assertEqual(_payroll_close_issues(self.per), [])
 
 
 class MobilePayrollSnapshotTests(EmpRateSnapshotBase):
@@ -429,6 +426,94 @@ class CreateDailyEmployeeSnapshotTests(EmpRateSnapshotBase):
         self.assertEqual(daily_emp.EmployeeID_id, new_employee.employeeID)
         self.assertAlmostEqual(daily_emp.emp_rate, 30.00, places=2)
 
+    def test_web_create_daily_emp_prefers_location_rate_over_employee_rate(self):
+        self.loc.employee_rate = "20.00"
+        self.loc.save(update_fields=["employee_rate"])
+        payload = self._form_payload()
+        payload["DailyID"] = self.daily.id
+
+        response = self.client.post(
+            "/create_daily_emp/%s/%s" % (self.daily.id, self.loc.LocationID),
+            payload,
+        )
+
+        self.assertEqual(response.status_code, 302)
+        created = DailyEmployee.objects.get(DailyID=self.daily, EmployeeID=self.rate_employee)
+        self.assertAlmostEqual(created.emp_rate, 20.00, places=2)
+
+    def test_mobile_create_daily_emp_prefers_location_rate_over_employee_rate(self):
+        self.loc.employee_rate = "20.00"
+        self.loc.save(update_fields=["employee_rate"])
+        daily_mob = DailyMob.objects.create(
+            crew=1,
+            Location=self.loc,
+            Period=self.per,
+            day=date(2026, 1, 5),
+            woID=self.wo,
+        )
+        payload = self._form_payload()
+        payload["DailyID"] = daily_mob.id
+
+        response = self.client.post(
+            "/mobile/create_daily_emp/%s/%s" % (daily_mob.id, self.loc.LocationID),
+            payload,
+        )
+
+        self.assertEqual(response.status_code, 302)
+        created = DailyMobEmployee.objects.get(DailyID=daily_mob, EmployeeID=self.rate_employee)
+        self.assertAlmostEqual(created.emp_rate, 20.00, places=2)
+
+    def test_web_create_daily_emp_accepts_employee_without_rate_when_location_rate_exists(self):
+        self.loc.employee_rate = "20.00"
+        self.loc.save(update_fields=["employee_rate"])
+        no_rate_employee = Employee.objects.create(
+            employeeID=4004,
+            first_name="No",
+            last_name="Rate",
+            Location=self.loc,
+        )
+        payload = self._form_payload()
+        payload["DailyID"] = self.daily.id
+        payload["EmployeeID"] = no_rate_employee.employeeID
+
+        response = self.client.post(
+            "/create_daily_emp/%s/%s" % (self.daily.id, self.loc.LocationID),
+            payload,
+        )
+
+        self.assertEqual(response.status_code, 302)
+        created = DailyEmployee.objects.get(DailyID=self.daily, EmployeeID=no_rate_employee)
+        self.assertAlmostEqual(created.emp_rate, 20.00, places=2)
+
+    def test_web_update_daily_emp_prefers_location_rate_on_employee_change(self):
+        self.loc.employee_rate = "20.00"
+        self.loc.save(update_fields=["employee_rate"])
+        new_employee = Employee.objects.create(
+            employeeID=3003,
+            first_name="Changed",
+            last_name="Employee",
+            hourly_rate="30.00",
+            Location=self.loc,
+        )
+        daily_emp = DailyEmployee.objects.create(
+            DailyID=self.daily,
+            EmployeeID=self.emp,
+            per_to_pay=100,
+            emp_rate=18.57,
+        )
+        payload = self._form_payload()
+        payload["DailyID"] = self.daily.id
+        payload["EmployeeID"] = new_employee.employeeID
+
+        response = self.client.post(
+            "/update_daily_emp/%s/%s" % (daily_emp.id, self.loc.LocationID),
+            payload,
+        )
+
+        self.assertEqual(response.status_code, 302)
+        daily_emp.refresh_from_db()
+        self.assertAlmostEqual(daily_emp.emp_rate, 20.00, places=2)
+
     def test_web_create_daily_emp_rejects_employee_without_hourly_rate(self):
         no_rate_employee = Employee.objects.create(
             employeeID=4004,
@@ -533,6 +618,59 @@ class CreateDailyEmployeeSnapshotTests(EmpRateSnapshotBase):
                 Period=self.per, operationType="Reopen Period"
             ).exists()
         )
+
+class ResolveEmployeeRateTests(EmpRateSnapshotBase):
+    def test_location_rate_wins(self):
+        self.loc.employee_rate = "20.00"
+        self.loc.save(update_fields=["employee_rate"])
+
+        self.assertAlmostEqual(resolve_employee_rate(self.loc, self.emp), 20.00, places=2)
+
+    def test_employee_rate_is_used_when_location_rate_missing(self):
+        self.assertAlmostEqual(resolve_employee_rate(self.loc, self.emp), 25.00, places=2)
+
+    def test_zero_rates_are_invalid(self):
+        self.loc.employee_rate = "0"
+        self.loc.save(update_fields=["employee_rate"])
+        self.emp.hourly_rate = "0"
+        self.emp.save(update_fields=["hourly_rate"])
+
+        self.assertIsNone(resolve_employee_rate(self.loc, self.emp))
+
+    def test_returns_none_when_both_missing(self):
+        self.emp.hourly_rate = None
+        self.emp.save(update_fields=["hourly_rate"])
+
+        self.assertIsNone(resolve_employee_rate(self.loc, self.emp))
+
+
+class LocationsFormRateValidationTests(TestCase):
+    def _payload(self, employee_rate):
+        return {
+            "LocationID": "99",
+            "name": "Test",
+            "description": "Test location",
+            "city": "Test City",
+            "employee_rate": employee_rate,
+        }
+
+    def test_employee_rate_is_required(self):
+        form = LocationsForm(data=self._payload(""))
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("employee_rate", form.errors)
+
+    def test_employee_rate_must_be_greater_than_zero(self):
+        form = LocationsForm(data=self._payload("0"))
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("employee_rate", form.errors)
+
+    def test_employee_rate_accepts_positive_value(self):
+        form = LocationsForm(data=self._payload("18.57"))
+
+        self.assertTrue(form.is_valid(), form.errors)
+
 
 class FixEmpRateCommandTests(EmpRateSnapshotBase):
     def test_dry_run_does_not_write_and_apply_backfills_from_payout(self):
@@ -651,7 +789,7 @@ class BillingRateTests(EmpRateSnapshotBase):
         self.assertAlmostEqual(float(total), 148.56, places=2)
         self.assertAlmostEqual(invoice.total, 148.56, places=2)
 
-    def test_billing_falls_back_to_live_rate_when_snapshot_missing(self):
+    def test_billing_does_not_fall_back_to_live_rate_when_snapshot_missing(self):
         estimate = woEstimate.objects.create(woID=self.wo, estimateNumber=1)
         DailyEmployee.objects.create(
             DailyID=self.daily,
@@ -668,8 +806,8 @@ class BillingRateTests(EmpRateSnapshotBase):
         total = calculate_estimate_total(self._request(), self.wo.id, 1)
 
         estimate.refresh_from_db()
-        self.assertAlmostEqual(float(total), 200.00, places=2)
-        self.assertAlmostEqual(estimate.total, 200.00, places=2)
+        self.assertAlmostEqual(float(total), 0.00, places=2)
+        self.assertAlmostEqual(estimate.total, 0.00, places=2)
 
     def test_billing_rate_issues_detect_missing_snapshot_and_live_rate(self):
         row = DailyEmployee.objects.create(
@@ -685,7 +823,7 @@ class BillingRateTests(EmpRateSnapshotBase):
         self.assertEqual(_billing_rate(row), 0)
         self.assertEqual(_billing_rate_issues(DailyEmployee.objects.filter(id=row.id)), [row])
 
-    def test_billing_rate_issues_accept_fallback(self):
+    def test_billing_rate_issues_flag_missing_snapshot_even_with_live_rate(self):
         row = DailyEmployee.objects.create(
             DailyID=self.daily,
             EmployeeID=self.emp,
@@ -694,7 +832,7 @@ class BillingRateTests(EmpRateSnapshotBase):
             emp_rate=None,
         )
 
-        self.assertEqual(_billing_rate_issues(DailyEmployee.objects.filter(id=row.id)), [])
+        self.assertEqual(_billing_rate_issues(DailyEmployee.objects.filter(id=row.id)), [row])
 
 
 class BillableEmpRateCommandTests(EmpRateSnapshotBase):

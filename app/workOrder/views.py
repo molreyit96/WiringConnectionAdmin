@@ -18,6 +18,7 @@ from smtplib import SMTP_SSL as SMTP
 from email.mime.text import MIMEText
 # Actualizado: 2026-08-05 - Envio de correos migrado de SMTP a la API de Brevo
 from utils.email import send_email_via_brevo_with_attachment, get_brevo_verified_sender_emails, get_brevo_validated_domains, sender_is_valid_in_brevo, confirm_delivery_or_reject
+from utils.rates import resolve_employee_rate
 from telnetlib import WONT
 from unittest import TextTestResult
 from urllib import response
@@ -4707,20 +4708,9 @@ def _billing_rate(row):
         if rate > 0:
             return rate
 
-    live_rate = _valid_hourly_rate(getattr(row, "EmployeeID", None))
-    if live_rate is not None:
-        if not getattr(row, "_billing_rate_fallback_logged", False):
-            logging.getLogger(__name__).warning(
-                "Billing rate fallback to Employee.hourly_rate for DailyEmployee=%s; emp_rate=%s",
-                getattr(row, "id", None),
-                snapshot,
-            )
-            row._billing_rate_fallback_logged = True
-        return live_rate
-
     if not getattr(row, "_billing_rate_error_logged", False):
         logging.getLogger(__name__).error(
-            "Missing billing rate for DailyEmployee=%s; emp_rate=%s and Employee.hourly_rate are invalid",
+            "Missing billing rate for DailyEmployee=%s; emp_rate=%s is invalid",
             getattr(row, "id", None),
             snapshot,
         )
@@ -4788,12 +4778,14 @@ def _payroll_close_issues(period_obj):
         if row.emp_rate is not None and validate_decimals(row.emp_rate) > 0:
             continue
         has_items = DailyItem.objects.filter(DailyID_id=row.DailyID_id).exists()
+        if has_items:
+            continue
         hours = (
             validate_decimals(row.regular_hours)
             + validate_decimals(row.ot_hour)
             + validate_decimals(row.double_time)
         )
-        if has_items or hours > 0:
+        if hours > 0:
             issues.append(
                 "Daily %s / Employee %s: missing emp_rate" % (
                     row.DailyID_id,
@@ -4976,14 +4968,14 @@ def update_ptp_Emp(dailyID, split):
 
             empRate = validate_decimals(empD.emp_rate) if empD.emp_rate is not None else 0
             if empRate <= 0:
-                fallbackRate = _valid_hourly_rate(empD.EmployeeID)
+                fallbackRate = resolve_employee_rate(crew.Location, empD.EmployeeID)
                 if fallbackRate is not None:
                     empRate = fallbackRate
                     empD.emp_rate = fallbackRate
 
             if itemCount > 0:
-                pay_out = validate_decimals(((itemSum * empD.per_to_pay) / 100))
-                production = validate_decimals(((itemSum * empD.per_to_pay) / 100))
+                pay_out = validate_decimals(((itemSum * validate_decimals(empD.per_to_pay)) / 100))
+                production = validate_decimals(((itemSum * validate_decimals(empD.per_to_pay)) / 100))
 
                 #Calculate Own Vehicle Pay = %5 from total Production
                 if empl.is_own_vehicle:
@@ -4991,10 +4983,10 @@ def update_ptp_Emp(dailyID, split):
                     pay_out += ovEmp      
 
             else: 
-                rt_pay = (empD.regular_hours * empRate)
-                ot_pay = (empD.ot_hour * (empRate * 1.5))
-                dt_pay = (empD.double_time * (empRate * 2))
-                pay_out = (empD.regular_hours * empRate) + (empD.ot_hour * (empRate * 1.5)) + (empD.double_time * (empRate * 2))
+                rt_pay = (validate_decimals(empD.regular_hours) * empRate)
+                ot_pay = (validate_decimals(empD.ot_hour) * (empRate * 1.5))
+                dt_pay = (validate_decimals(empD.double_time) * (empRate * 2))
+                pay_out = rt_pay + ot_pay + dt_pay
 
             if empD.on_call != None:
                 pay_out += empD.on_call
@@ -5395,7 +5387,7 @@ def create_daily_emp(request, id, LocID):
         empid = request.POST.get('EmployeeID')
         
         selectedEmp = Employee.objects.filter(employeeID = empid).first()
-        empRate = _valid_hourly_rate(selectedEmp)
+        empRate = resolve_employee_rate(dailyID.Location, selectedEmp)
         if selectedEmp is None or empRate is None:
             form.add_error('EmployeeID', 'Employee must have a valid hourly rate.')
             context['form'] = form
@@ -5452,7 +5444,7 @@ def update_daily_emp(request, id, LocID):
         empid = request.POST.get('EmployeeID')
         
         selectedEmp = Employee.objects.filter(employeeID = empid).first()
-        empRate = _valid_hourly_rate(selectedEmp)
+        empRate = resolve_employee_rate(obj.DailyID.Location, selectedEmp)
         if selectedEmp is None or empRate is None:
             form.add_error('EmployeeID', 'Employee must have a valid hourly rate.')
         else:
