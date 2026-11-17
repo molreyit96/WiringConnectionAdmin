@@ -168,11 +168,11 @@
                                         <th scope="col" style="width: 10%">Location</th>                                        
                                         <th scope="col" style="width: 5%">Period</th>                                       
                                         <th scope="col" style="width: 15%">Supervisor</th>                                       
-                                        <th scope="col" style="width: 16%">WO</th>                                       
+                                        <th scope="col" style="width: 13%">WO</th>                                       
                                         <th scope="col" style="width: 8%">Total Pay</th>
                                         <th scope="col" style="width: 8%">Status</th>
                                         <th scope="col" style="width: 5%">Send By</th>
-                                        <th scope="col" style="width: 3%"></th>
+                                        <th scope="col" style="width: 6%"></th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -218,6 +218,14 @@
                                                 {%endif%}
                                                                                                                       
                                             {% else %}
+                                                {% if data.Status == 1 %}
+                                                    {% if emp.is_superAdmin or user.is_staff %}
+                                                        {% if data.woID and data.supervisor and data.supervisor != '0' and data.emp_count > 0 and data.Period.status == 1 %}
+                                                            <button type="submit" name="send_draft_id" value="{{ data.id }}" style="background: none; border: none; padding: 0;" title="Send draft for approval" onclick="if ({{ data.item_count }} == 0) { alert('There are no items in this daily'); } return confirm('Are you sure you want to send this daily for approval?');"><i
+                                                            class="fa-solid fa-paper-plane mr-1" style="color: green;"></i></button>
+                                                        {% endif %}
+                                                    {% endif %}
+                                                {% endif %}
                                                 <a hx-get="/mobile/reject_timesheet/{{data.id}}/{{origen}}" hx-target="#dialog"><i
                                                 class="fa-solid fa-magnifying-glass mr-1" style="color: blue;"></i></a>    
                                             {%endif%}                                           

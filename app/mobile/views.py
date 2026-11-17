@@ -30,7 +30,7 @@ from io import BytesIO
 from xhtml2pdf import pisa
 import base64
 from django.views.decorators.http import require_POST
-from django.db.models import Sum, OuterRef, Subquery, Value, CharField, IntegerField
+from django.db.models import Count, Sum, OuterRef, Subquery, Value, CharField, IntegerField
 from django.db.models.functions import Concat, Cast
 
 
@@ -1907,6 +1907,29 @@ def supervisor_list(request):
 
 
     if request.method == "POST":
+        send_draft_id = request.POST.get('send_draft_id')
+        if send_draft_id:
+            if not (request.user.is_staff or (emp and emp.is_superAdmin)):
+                return HttpResponse("Not allowed to send drafts.", status=403)
+
+            try:
+                draft = DailyMob.objects.get(id=int(send_draft_id))
+            except (TypeError, ValueError, DailyMob.DoesNotExist):
+                return HttpResponse("Daily not found.", status=404)
+
+            guard = _closed_period_guard(request, daily=draft, action="send_draft")
+            if guard:
+                return guard
+
+            if (draft.Status == 1 and draft.woID and draft.supervisor
+                    and draft.supervisor != "0"
+                    and DailyMobEmployee.objects.filter(DailyID=draft).exists()):
+                draft.send_date = datetime.now()
+                draft.Status = 2
+                draft.save(update_fields=["send_date", "Status"])
+
+            return HttpResponseRedirect('/mobile/supervisor_list/')
+
         dateSelected =  request.POST.get('date')
         dateSelected2 = request.POST.get('date2')
         # dateS = datetime.strptime(dateSelected, '%Y-%m-%d').date()
@@ -1918,8 +1941,8 @@ def supervisor_list(request):
         if loc == None or loc =="":
             loc = "0"
         
-        if emp == None or emp =="":
-            emp = "0"
+        if employee is None or employee == "":
+            employee = "0"
 
         if request.user.is_staff or emp.is_superAdmin:
             if status == "0" and loc == "0" and employee == "0":
@@ -2025,20 +2048,24 @@ def supervisor_list(request):
                                         ts = DailyMob.objects.filter(supervisor = emp.employeeID, created_by = empFilter.user) 
     else:
         if request.user.is_staff or emp.is_superAdmin:
-            ts = DailyMob.objects.filter()
+            ts = DailyMob.objects.filter(Period__status=1, Status__in=(1, 2, 3, 6))
         elif emp.is_manager:
-            ts = DailyMob.objects.filter(Location__LocationID__in = locationList, Status__in = (2,3))
+            ts = DailyMob.objects.filter(Location__LocationID__in = locationList, Status__in = (2,3), Period__status=1)
         else:
-            ts = DailyMob.objects.filter(supervisor = emp.employeeID , Status__in = (2,3))
+            ts = DailyMob.objects.filter(supervisor = emp.employeeID , Status__in = (2,3), Period__status=1)
 
 
     supervisor_name_subquery = catalogModel.Employee.objects.annotate(
         full_name=Concat('first_name', Value(' '), 'last_name')
     ).filter(employeeID=Cast(OuterRef('supervisor'), IntegerField())).values('full_name')[:1]
 
-    ts = ts.annotate(
+    ts = ts.select_related(
+        'Location', 'Period', 'woID'
+    ).annotate(
         total_payout=Sum('dailymobemployee__payout'),
-        supervisor_name=Subquery(supervisor_name_subquery, output_field=CharField())
+        supervisor_name=Subquery(supervisor_name_subquery, output_field=CharField()),
+        item_count=Count('dailymobitem', distinct=True),
+        emp_count=Count('dailymobemployee', distinct=True)
     )
     
     
