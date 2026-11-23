@@ -30,7 +30,7 @@ from io import BytesIO
 from xhtml2pdf import pisa
 import base64
 from django.views.decorators.http import require_POST
-from django.db.models import Count, Sum, OuterRef, Subquery, Value, CharField, IntegerField
+from django.db.models import Sum, OuterRef, Subquery, Value, CharField, IntegerField, Exists
 from django.db.models.functions import Concat, Cast
 
 
@@ -2064,8 +2064,8 @@ def supervisor_list(request):
     ).annotate(
         total_payout=Sum('dailymobemployee__payout'),
         supervisor_name=Subquery(supervisor_name_subquery, output_field=CharField()),
-        item_count=Count('dailymobitem', distinct=True),
-        emp_count=Count('dailymobemployee', distinct=True)
+        has_employees=Exists(DailyMobEmployee.objects.filter(DailyID=OuterRef('pk'))),
+        has_items=Exists(DailyMobItem.objects.filter(DailyID=OuterRef('pk'))),
     )
     
     
