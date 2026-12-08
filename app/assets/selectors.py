@@ -1,0 +1,256 @@
+from datetime import datetime
+
+from django.db.models import Q
+from django.utils.dateparse import parse_date
+
+from workOrder.models import Employee
+
+from assets import permissions
+from assets.models import (
+    Asset,
+    AssetAssignment,
+    AssetAuditLog,
+    AssetCategory,
+    Warehouse,
+    WarehouseMovement,
+)
+
+
+def parse_termination_date(value):
+    if not value:
+        return None
+    parsed = parse_date(str(value).strip())
+    if parsed:
+        return parsed
+    for fmt in ('%m/%d/%Y', '%d/%m/%Y', '%m-%d-%Y', '%d-%m-%Y'):
+        try:
+            return datetime.strptime(str(value).strip(), fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def format_termination_date(value):
+    parsed = parse_termination_date(value)
+    return parsed.isoformat() if parsed else 'No valid date'
+
+
+def asset_queryset(user, include_cost=None):
+    queryset = Asset.objects.select_related('category', 'current_warehouse')
+    if include_cost is None:
+        include_cost = permissions.can_view_cost(user)
+    if not include_cost:
+        queryset = queryset.defer(
+            'acquisition_cost',
+            'replacement_cost',
+            'supplier',
+            'purchase_date',
+            'cost_updated_at',
+            'cost_updated_by',
+        )
+    return queryset
+
+
+def _visible_asset_queryset(user):
+    queryset = asset_queryset(user)
+    if permissions.is_admin(user):
+        return queryset
+    employee = permissions.get_employee(user)
+    if not employee:
+        return queryset.none()
+    if permissions.is_manager(user) or permissions.is_supervisor(user):
+        return queryset.filter(
+            Q(
+                assignments__returned_at__isnull=True,
+                assignments__location=employee.Location,
+            )
+            | Q(status='available', current_warehouse__is_central=True)
+        ).distinct()
+    return queryset.filter(
+        assignments__employee=employee,
+        assignments__returned_at__isnull=True,
+    ).distinct()
+
+
+def asset_list_for_user(
+    user,
+    category=None,
+    status=None,
+    warehouse=None,
+    search=None,
+):
+    queryset = _visible_asset_queryset(user)
+    if category:
+        queryset = queryset.filter(category_id=category)
+    if status:
+        queryset = queryset.filter(status=status)
+    if warehouse:
+        queryset = queryset.filter(current_warehouse_id=warehouse)
+    if search:
+        queryset = queryset.filter(
+            Q(name__icontains=search)
+            | Q(brand__icontains=search)
+            | Q(model__icontains=search)
+            | Q(serial_number__icontains=search)
+            | Q(inventory_number__icontains=search)
+        )
+    return queryset.order_by('name', 'id')
+
+
+def can_view_asset(user, asset):
+    if permissions.is_admin(user):
+        return True
+    employee = permissions.get_employee(user)
+    if not employee:
+        return False
+    if permissions.is_manager(user) or permissions.is_supervisor(user):
+        return bool(
+            asset.assignments.filter(
+                returned_at__isnull=True,
+                location=employee.Location,
+            ).exists()
+            or (
+                asset.status == 'available'
+                and asset.current_warehouse
+                and asset.current_warehouse.is_central
+            )
+        )
+    return asset.assignments.filter(employee=employee).exists()
+
+
+def asset_detail_for_user(user, asset_id):
+    asset = (
+        asset_queryset(user)
+        .select_related('computer_detail', 'vehicle_detail', 'uniform_detail')
+        .filter(pk=asset_id)
+        .first()
+    )
+    if not asset or not can_view_asset(user, asset):
+        return None
+    return asset
+
+
+def category_list(include_inactive=False):
+    queryset = AssetCategory.objects.all()
+    if not include_inactive:
+        queryset = queryset.filter(is_active=True)
+    return queryset.order_by('name')
+
+
+def warehouse_list(include_inactive=False):
+    queryset = Warehouse.objects.select_related('parent')
+    if not include_inactive:
+        queryset = queryset.filter(is_active=True)
+    return queryset.order_by('name')
+
+
+def assignment_list_for_user(user, scope='active'):
+    queryset = AssetAssignment.objects.select_related(
+        'asset',
+        'asset__category',
+        'employee',
+        'location',
+        'assigned_by',
+        'returned_by',
+    )
+    if permissions.is_admin(user):
+        pass
+    else:
+        employee = permissions.get_employee(user)
+        if not employee:
+            return queryset.none()
+        if permissions.is_manager(user) or permissions.is_supervisor(user):
+            queryset = queryset.filter(location=employee.Location)
+        else:
+            queryset = queryset.filter(employee=employee)
+    if scope == 'active':
+        queryset = queryset.filter(returned_at__isnull=True)
+    elif scope == 'history':
+        queryset = queryset.filter(returned_at__isnull=False)
+    elif scope == 'pending':
+        queryset = queryset.filter(
+            returned_at__isnull=True,
+            employee__is_active=False,
+        )
+    return queryset.order_by('-assigned_at', '-id')
+
+
+def assignments_for_asset(asset):
+    return asset.assignments.select_related(
+        'employee',
+        'location',
+        'assigned_by',
+        'returned_by',
+    ).order_by('-assigned_at', '-id')
+
+
+def active_assignment_for_asset(asset):
+    return asset.assignments.select_related('employee', 'location').filter(
+        returned_at__isnull=True,
+    ).first()
+
+
+def available_assets_for_assignment(user):
+    queryset = asset_queryset(user).filter(status='available', is_active=True)
+    if permissions.is_admin(user):
+        return queryset.order_by('name', 'id')
+    employee = permissions.get_employee(user)
+    if not employee or not permissions.is_manager(user):
+        return queryset.none()
+    return queryset.filter(current_warehouse__is_central=True).order_by('name', 'id')
+
+
+def my_assignments(employee, include_history=True):
+    if not employee:
+        return AssetAssignment.objects.none()
+    queryset = AssetAssignment.objects.select_related(
+        'asset',
+        'asset__category',
+        'asset__current_warehouse',
+        'location',
+    ).filter(employee=employee)
+    if not include_history:
+        queryset = queryset.filter(returned_at__isnull=True)
+    return queryset.order_by('-assigned_at', '-id')
+
+
+def pending_return_assignments(user):
+    return assignment_list_for_user(user, scope='pending')
+
+
+def asset_movements(asset):
+    return WarehouseMovement.objects.select_related(
+        'from_warehouse',
+        'to_warehouse',
+        'created_by',
+    ).filter(asset=asset).order_by('-created_at', '-id')
+
+
+def asset_audit_logs(asset, limit=50):
+    return AssetAuditLog.objects.select_related('user', 'capture_device').filter(
+        entity_type='asset',
+        entity_id=str(asset.pk),
+    ).order_by('-created_at', '-id')[:limit]
+
+
+def cost_manager_employees():
+    return Employee.objects.select_related('Location', 'user').order_by(
+        'first_name',
+        'last_name',
+    )
+
+
+def dashboard_counts(user):
+    assets = _visible_asset_queryset(user)
+    assignments = assignment_list_for_user(user, scope='active')
+    pending = assignment_list_for_user(user, scope='pending')
+    return {
+        'assets_total': assets.count(),
+        'assets_available': assets.filter(status='available').count(),
+        'assets_assigned': assets.filter(status='assigned').count(),
+        'assets_discontinued': assets.filter(
+            status__in=('discontinued', 'retired'),
+        ).count(),
+        'assignments_active': assignments.count(),
+        'assignments_pending_return': pending.count(),
+    }

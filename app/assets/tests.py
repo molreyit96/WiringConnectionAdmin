@@ -1,14 +1,19 @@
 from datetime import date
+from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
+from assets import services
 from assets.models import (
     Asset,
     AssetAssignment,
+    AssetAuditLog,
     AssetCategory,
+    AssetVersion,
     CaptureDevice,
     ConsumableLot,
     ConsumableMaterial,
@@ -16,6 +21,7 @@ from assets.models import (
     Provider,
     UniformDetail,
     Warehouse,
+    WarehouseMovement,
 )
 from workOrder.models import Employee, Locations
 
@@ -202,3 +208,317 @@ class AssetModelConstraintTests(TestCase):
                     device_identifier='device-2',
                     token_hash='hash-1',
                 )
+
+
+class AssetServiceTests(TestCase):
+    def setUp(self):
+        self.location = Locations.objects.create(LocationID=9101, name='Main')
+        self.other_location = Locations.objects.create(LocationID=9102, name='Other')
+        self.warehouse = Warehouse.objects.create(
+            code='central-service',
+            name='Central Service',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.category = AssetCategory.objects.create(
+            code='computer-service',
+            name='Computer Service',
+            kind='computer',
+        )
+        self.admin_user = User.objects.create_user(username='asset-admin', password='test')
+        self.admin = Employee.objects.create(
+            employeeID=9101,
+            first_name='Asset',
+            last_name='Admin',
+            Location=self.location,
+            user=self.admin_user,
+            is_admin=True,
+        )
+        self.manager_user = User.objects.create_user(username='asset-manager', password='test')
+        self.manager = Employee.objects.create(
+            employeeID=9102,
+            first_name='Asset',
+            last_name='Manager',
+            Location=self.location,
+            user=self.manager_user,
+            is_manager=True,
+        )
+        self.cost_admin_user = User.objects.create_user(username='asset-cost-admin', password='test')
+        self.cost_admin = Employee.objects.create(
+            employeeID=9103,
+            first_name='Asset',
+            last_name='Cost',
+            Location=self.location,
+            user=self.cost_admin_user,
+            is_admin=True,
+            is_asset_cost_manager=True,
+        )
+        self.employee = Employee.objects.create(
+            employeeID=9104,
+            first_name='Asset',
+            last_name='Employee',
+            Location=self.location,
+            is_active=True,
+        )
+        self.other_employee = Employee.objects.create(
+            employeeID=9105,
+            first_name='Other',
+            last_name='Employee',
+            Location=self.location,
+            is_active=True,
+        )
+
+    def asset_data(self, **overrides):
+        data = {
+            'category': self.category,
+            'name': 'Service Laptop',
+            'serial_number': 'SERVICE-SN-1',
+            'inventory_number': 'SERVICE-INV-1',
+            'current_warehouse': self.warehouse,
+        }
+        data.update(overrides)
+        return data
+
+    def test_create_asset_creates_movement_version_and_audit(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        self.assertEqual(asset.status, 'available')
+        self.assertTrue(asset.versions.filter(version_number=1).exists())
+        self.assertTrue(asset.warehouse_movements.filter(movement_type='entry').exists())
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='asset',
+                entity_id=str(asset.pk),
+                action='create',
+            ).exists()
+        )
+
+    def test_create_asset_denies_cost_for_admin_without_cost_permission(self):
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.create_asset(
+                self.admin_user,
+                self.asset_data(acquisition_cost=Decimal('100.00')),
+            )
+        self.assertFalse(Asset.objects.exists())
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='cost', action='denied').exists()
+        )
+
+    def test_update_asset_denies_cost_without_cost_permission(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.update_asset(
+                self.admin_user,
+                asset,
+                {'replacement_cost': Decimal('200.00')},
+            )
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='cost', action='denied').exists()
+        )
+
+    def test_cost_admin_can_update_cost(self):
+        asset = services.create_asset(self.cost_admin_user, self.asset_data())
+        services.update_asset(
+            self.cost_admin_user,
+            asset,
+            {'replacement_cost': Decimal('250.00')},
+        )
+        asset.refresh_from_db()
+        self.assertEqual(asset.replacement_cost, Decimal('250.00'))
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='cost', action='cost_change').exists()
+        )
+
+    def test_assign_asset_creates_assignment_and_exit_movement(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        assignment = services.assign_asset(
+            self.admin_user,
+            asset,
+            self.employee,
+            location=self.location,
+        )
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, 'assigned')
+        self.assertIsNone(assignment.returned_at)
+        self.assertTrue(
+            WarehouseMovement.objects.filter(asset=asset, movement_type='exit').exists()
+        )
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='assignment',
+                entity_id=str(assignment.pk),
+                action='assign',
+            ).exists()
+        )
+
+    def test_manager_can_assign_within_location(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        assignment = services.assign_asset(
+            self.manager_user,
+            asset,
+            self.employee,
+            location=self.location,
+        )
+        self.assertEqual(assignment.location, self.location)
+
+    def test_manager_cannot_assign_outside_location(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.assign_asset(
+                self.manager_user,
+                asset,
+                self.employee,
+                location=self.other_location,
+            )
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='assignment', action='denied').exists()
+        )
+
+    def test_return_assignment_closes_and_returns_asset(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        assignment = services.assign_asset(
+            self.admin_user,
+            asset,
+            self.employee,
+            location=self.location,
+        )
+        services.return_assignment(
+            self.admin_user,
+            assignment,
+            'Returned in good condition',
+            destination_warehouse=self.warehouse,
+        )
+        assignment.refresh_from_db()
+        asset.refresh_from_db()
+        self.assertIsNotNone(assignment.returned_at)
+        self.assertEqual(assignment.final_status, 'available')
+        self.assertEqual(asset.status, 'available')
+        self.assertTrue(
+            WarehouseMovement.objects.filter(asset=asset, movement_type='return').exists()
+        )
+
+    def test_reassign_asset_closes_old_and_creates_new(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        assignment = services.assign_asset(
+            self.admin_user,
+            asset,
+            self.employee,
+            location=self.location,
+        )
+        new_assignment = services.reassign_asset(
+            self.admin_user,
+            asset,
+            self.other_employee,
+            self.location,
+            'Moved to another employee',
+        )
+        assignment.refresh_from_db()
+        new_assignment.refresh_from_db()
+        self.assertIsNotNone(assignment.returned_at)
+        self.assertEqual(assignment.final_status, 'assigned')
+        self.assertIsNone(new_assignment.returned_at)
+        self.assertEqual(new_assignment.employee, self.other_employee)
+
+    def test_set_cost_manager_updates_flag_and_audits(self):
+        services.set_cost_manager(self.admin_user, self.employee, True)
+        self.employee.refresh_from_db()
+        self.assertTrue(self.employee.is_asset_cost_manager)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='cost', entity_id=str(self.employee.pk)).exists()
+        )
+
+
+class AssetViewTests(TestCase):
+    def setUp(self):
+        self.location = Locations.objects.create(LocationID=9201, name='View Main')
+        self.warehouse = Warehouse.objects.create(
+            code='central-view',
+            name='Central View',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.category = AssetCategory.objects.create(
+            code='computer-view',
+            name='Computer View',
+            kind='computer',
+        )
+        self.admin_user = User.objects.create_user(username='view-admin', password='test')
+        self.admin = Employee.objects.create(
+            employeeID=9201,
+            first_name='View',
+            last_name='Admin',
+            Location=self.location,
+            user=self.admin_user,
+            is_admin=True,
+        )
+        self.manager_user = User.objects.create_user(username='view-manager', password='test')
+        self.manager = Employee.objects.create(
+            employeeID=9202,
+            first_name='View',
+            last_name='Manager',
+            Location=self.location,
+            user=self.manager_user,
+            is_manager=True,
+        )
+        self.plain_user = User.objects.create_user(username='view-user', password='test')
+        self.plain_employee = Employee.objects.create(
+            employeeID=9203,
+            first_name='View',
+            last_name='User',
+            Location=self.location,
+            user=self.plain_user,
+            is_active=True,
+        )
+
+    def create_asset(self):
+        return services.create_asset(
+            self.admin_user,
+            {
+                'category': self.category,
+                'name': 'View Laptop',
+                'serial_number': 'VIEW-SN-1',
+                'inventory_number': 'VIEW-INV-1',
+                'current_warehouse': self.warehouse,
+            },
+        )
+
+    def test_dashboard_renders_for_admin(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:dashboard'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Asset Inventory')
+
+    def test_asset_list_and_detail_render(self):
+        asset = self.create_asset()
+        self.client.force_login(self.admin_user)
+        list_response = self.client.get(reverse('assets:asset_list'))
+        self.assertEqual(list_response.status_code, 200)
+        self.assertContains(list_response, asset.name)
+        detail_response = self.client.get(reverse('assets:asset_detail', args=[asset.pk]))
+        self.assertEqual(detail_response.status_code, 200)
+        self.assertContains(detail_response, asset.name)
+
+    def test_asset_create_post(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:asset_create'),
+            {
+                'category': self.category.pk,
+                'name': 'Posted Laptop',
+                'serial_number': 'POST-SN-1',
+                'inventory_number': 'POST-INV-1',
+                'current_warehouse': self.warehouse.pk,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Asset.objects.filter(name='Posted Laptop').exists())
+
+    def test_category_list_forbidden_for_manager(self):
+        self.client.force_login(self.manager_user)
+        response = self.client.get(reverse('assets:category_list'))
+        self.assertEqual(response.status_code, 403)
+
+    def test_my_assets_renders_for_plain_employee(self):
+        self.client.force_login(self.plain_user)
+        response = self.client.get(reverse('assets:my_assets'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'My Assets')

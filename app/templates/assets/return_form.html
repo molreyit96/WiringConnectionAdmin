@@ -1,0 +1,22 @@
+{% extends 'assets/base_assets.html' %}
+
+{% block assets_title %}{{ title }}{% endblock %}
+{% block assets_subtitle %}<p class="text-muted mb-0">{{ assignment.asset.name }} · {{ assignment.employee.first_name }} {{ assignment.employee.last_name }} · {{ assignment.location.name }}</p>{% endblock %}
+
+{% block assets_content %}
+<div class="card">
+    <div class="card-body">
+        <form method="post" novalidate>
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+            {% endif %}
+            {{ form.as_p }}
+            <div class="d-flex gap-2 mt-3">
+                <button class="btn btn-primary" type="submit">Return</button>
+                <a class="btn btn-outline-secondary" href="{% url 'assets:assignment_list' %}">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,117 @@
+{% extends 'assets/base_assets.html' %}
+
+{% block assets_title %}Asset Inventory{% endblock %}
+{% block assets_subtitle %}<p class="text-muted mb-0">Inventory, assignments and warehouse control.</p>{% endblock %}
+{% block assets_actions %}
+    {% if can_manage %}
+        <a class="btn btn-primary" href="{% url 'assets:asset_create' %}">New Asset</a>
+        <a class="btn btn-outline-secondary" href="{% url 'assets:warehouse_list' %}">Warehouses</a>
+        <a class="btn btn-outline-secondary" href="{% url 'assets:category_list' %}">Categories</a>
+    {% endif %}
+{% endblock %}
+
+{% block assets_content %}
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-2">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-muted small">Assets</div>
+            <div class="fs-3 fw-semibold">{{ assets_total }}</div>
+        </div></div>
+    </div>
+    <div class="col-sm-6 col-xl-2">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-muted small">Available</div>
+            <div class="fs-3 fw-semibold text-success">{{ assets_available }}</div>
+        </div></div>
+    </div>
+    <div class="col-sm-6 col-xl-2">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-muted small">Assigned</div>
+            <div class="fs-3 fw-semibold text-primary">{{ assets_assigned }}</div>
+        </div></div>
+    </div>
+    <div class="col-sm-6 col-xl-2">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-muted small">Discontinued / retired</div>
+            <div class="fs-3 fw-semibold text-secondary">{{ assets_discontinued }}</div>
+        </div></div>
+    </div>
+    <div class="col-sm-6 col-xl-2">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-muted small">Active assignments</div>
+            <div class="fs-3 fw-semibold">{{ assignments_active }}</div>
+        </div></div>
+    </div>
+    <div class="col-sm-6 col-xl-2">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-muted small">Pending returns</div>
+            <div class="fs-3 fw-semibold text-warning">{{ assignments_pending_return }}</div>
+        </div></div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header card-header-wc d-flex justify-content-between align-items-center">
+                <span>Recent active assignments</span>
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'assets:assignment_list' %}">View all</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>Asset</th>
+                            <th>Employee</th>
+                            <th>Location</th>
+                            <th>Assigned</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for assignment in recent_assignments %}
+                            <tr>
+                                <td><a href="{% url 'assets:asset_detail' assignment.asset_id %}">{{ assignment.asset.name }}</a></td>
+                                <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</td>
+                                <td>{{ assignment.location.name }}</td>
+                                <td>{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="4" class="text-center text-muted py-4">No active assignments.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header card-header-wc d-flex justify-content-between align-items-center">
+                <span>Pending returns</span>
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'assets:assignment_list' %}?scope=pending">View all</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>Asset</th>
+                            <th>Employee</th>
+                            <th>Location</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for assignment in pending_returns %}
+                            <tr>
+                                <td><a href="{% url 'assets:asset_detail' assignment.asset_id %}">{{ assignment.asset.name }}</a></td>
+                                <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</td>
+                                <td>{{ assignment.location.name }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="3" class="text-center text-muted py-4">No pending returns.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

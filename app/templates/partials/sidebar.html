@@ -53,6 +53,28 @@
           </ul>
         </li>   
 
+        <!--Asset Inventory Menu-->
+        {% if emp or user.is_staff %}
+        <li class="active">
+          <a href="#assetInventorySubmenu" data-toggle="collapse" aria-expanded="false" class="dropdown-toggle"><span class="fa fa-boxes-stacked"></span> Asset Inventory</a>
+          <ul class="collapse list-unstyled" id="assetInventorySubmenu">
+            <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:dashboard' %}"><i class="icon ion-md-speedometer"></i> Dashboard</a></li>
+            <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:asset_list' %}"><i class="icon ion-md-cube"></i> Assets</a></li>
+            {% if emp.is_superAdmin or emp.is_admin or emp.is_manager or emp.is_supervisor or user.is_staff %}
+              <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:assignment_list' %}"><i class="icon ion-md-swap"></i> Assignments</a></li>
+            {% endif %}
+            {% if emp %}
+              <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:my_assets' %}"><i class="icon ion-md-person"></i> My Assets</a></li>
+            {% endif %}
+            {% if emp.is_superAdmin or emp.is_admin or user.is_staff %}
+              <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:category_list' %}"><i class="icon ion-md-pricetags"></i> Categories</a></li>
+              <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:warehouse_list' %}"><i class="icon ion-md-home"></i> Warehouses</a></li>
+              <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:cost_manager_list' %}"><i class="icon ion-md-key"></i> Cost Permissions</a></li>
+            {% endif %}
+          </ul>
+        </li>
+        {% endif %}
+
         <!--Catalog Menu-->
         
             <li class="active">

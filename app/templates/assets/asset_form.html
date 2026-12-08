@@ -1,0 +1,35 @@
+{% extends 'assets/base_assets.html' %}
+
+{% block assets_title %}{{ title }}{% endblock %}
+{% block assets_actions %}
+    {% if asset %}
+        <a class="btn btn-outline-secondary" href="{% url 'assets:asset_detail' asset.pk %}">Cancel</a>
+    {% else %}
+        <a class="btn btn-outline-secondary" href="{% url 'assets:asset_list' %}">Cancel</a>
+    {% endif %}
+{% endblock %}
+
+{% block assets_content %}
+<div class="card">
+    <div class="card-body">
+        <form method="post" enctype="multipart/form-data" novalidate>
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+            {% endif %}
+            {{ form.as_p }}
+            {% if not can_view_cost %}
+                <p class="text-muted small mb-0">Cost fields are restricted to users with asset cost permission.</p>
+            {% endif %}
+            <div class="d-flex gap-2 mt-3">
+                <button class="btn btn-primary" type="submit">Save</button>
+                {% if asset %}
+                    <a class="btn btn-outline-secondary" href="{% url 'assets:asset_detail' asset.pk %}">Cancel</a>
+                {% else %}
+                    <a class="btn btn-outline-secondary" href="{% url 'assets:asset_list' %}">Cancel</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,166 @@
+{% extends 'assets/base_assets.html' %}
+
+{% block assets_title %}{{ asset.name }}{% endblock %}
+{% block assets_subtitle %}<p class="text-muted mb-0">{{ asset.category.name }} · {{ asset.get_status_display }} · {{ asset.current_warehouse.name }}</p>{% endblock %}
+{% block assets_actions %}
+    {% if can_manage %}
+        <a class="btn btn-primary" href="{% url 'assets:asset_update' asset.pk %}">Edit</a>
+        <a class="btn btn-outline-secondary" href="{% url 'assets:asset_photo_add' asset.pk %}">Add Photo</a>
+        <a class="btn btn-outline-secondary" href="{% url 'assets:asset_move' asset.pk %}">Move</a>
+        <a class="btn btn-outline-danger" href="{% url 'assets:asset_discontinue' asset.pk %}">Discontinue / Retire</a>
+    {% endif %}
+    {% if can_assign and asset.status == 'available' %}
+        <a class="btn btn-success" href="{% url 'assets:assign_asset' asset.pk %}">Assign</a>
+    {% endif %}
+    {% if can_assign and active_assignment %}
+        <a class="btn btn-warning" href="{% url 'assets:assignment_return' active_assignment.pk %}">Return</a>
+    {% endif %}
+    <a class="btn btn-outline-secondary" href="{% url 'assets:asset_list' %}">Back</a>
+{% endblock %}
+
+{% block assets_content %}
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card mb-4">
+            <div class="card-header card-header-wc">General information</div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-3">Inventory number</dt><dd class="col-sm-9">{{ asset.inventory_number|default:"—" }}</dd>
+                    <dt class="col-sm-3">Serial number</dt><dd class="col-sm-9">{{ asset.serial_number|default:"—" }}</dd>
+                    <dt class="col-sm-3">Brand / Model</dt><dd class="col-sm-9">{{ asset.brand|default:"—" }} / {{ asset.model|default:"—" }}</dd>
+                    <dt class="col-sm-3">Description</dt><dd class="col-sm-9">{{ asset.description|default:"—"|linebreaksbr }}</dd>
+                    <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><span class="badge bg-secondary">{{ asset.get_status_display }}</span></dd>
+                    <dt class="col-sm-3">Created</dt><dd class="col-sm-9">{{ asset.created_at|date:"Y-m-d H:i" }}{% if asset.created_by %} by {{ asset.created_by.username }}{% endif %}</dd>
+                    <dt class="col-sm-3">Updated</dt><dd class="col-sm-9">{{ asset.updated_at|date:"Y-m-d H:i" }}{% if asset.updated_by %} by {{ asset.updated_by.username }}{% endif %}</dd>
+                </dl>
+            </div>
+        </div>
+
+        {% if can_view_cost %}
+            <div class="card mb-4">
+                <div class="card-header card-header-wc">Cost</div>
+                <div class="card-body">
+                    <dl class="row mb-0">
+                        <dt class="col-sm-3">Acquisition cost</dt><dd class="col-sm-9">{{ asset.acquisition_cost|default:"—" }}</dd>
+                        <dt class="col-sm-3">Purchase date</dt><dd class="col-sm-9">{{ asset.purchase_date|default:"—" }}</dd>
+                        <dt class="col-sm-3">Supplier</dt><dd class="col-sm-9">{{ asset.supplier|default:"—" }}</dd>
+                        <dt class="col-sm-3">Replacement cost</dt><dd class="col-sm-9">{{ asset.replacement_cost|default:"—" }}</dd>
+                        <dt class="col-sm-3">Cost updated</dt><dd class="col-sm-9">{{ asset.cost_updated_at|date:"Y-m-d H:i"|default:"—" }}{% if asset.cost_updated_by %} by {{ asset.cost_updated_by.username }}{% endif %}</dd>
+                    </dl>
+                </div>
+            </div>
+        {% endif %}
+
+        <div class="card mb-4">
+            <div class="card-header card-header-wc">Assignment history</div>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>Employee</th>
+                            <th>Location</th>
+                            <th>Assigned</th>
+                            <th>Returned</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for assignment in assignments %}
+                            <tr>
+                                <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</td>
+                                <td>{{ assignment.location.name }}</td>
+                                <td>{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
+                                <td>{{ assignment.returned_at|date:"Y-m-d H:i"|default:"—" }}</td>
+                                <td>{% if assignment.returned_at %}{{ assignment.final_status|default:"closed" }}{% else %}<span class="badge bg-primary">Active</span>{% endif %}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="5" class="text-center text-muted py-4">No assignments yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header card-header-wc">Warehouse movements</div>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th>From</th>
+                            <th>To</th>
+                            <th>Reason</th>
+                            <th>Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for movement in movements %}
+                            <tr>
+                                <td>{{ movement.get_movement_type_display }}</td>
+                                <td>{{ movement.from_warehouse.name|default:"—" }}</td>
+                                <td>{{ movement.to_warehouse.name|default:"—" }}</td>
+                                <td>{{ movement.reason }}</td>
+                                <td>{{ movement.created_at|date:"Y-m-d H:i" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="5" class="text-center text-muted py-4">No movements yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card mb-4">
+            <div class="card-header card-header-wc">Active assignment</div>
+            <div class="card-body">
+                {% if active_assignment %}
+                    <p class="mb-1"><strong>{{ active_assignment.employee.first_name }} {{ active_assignment.employee.last_name }}</strong></p>
+                    <p class="mb-1 text-muted">{{ active_assignment.location.name }}</p>
+                    <p class="mb-0 text-muted">{{ active_assignment.assigned_at|date:"Y-m-d H:i" }}</p>
+                {% else %}
+                    <p class="text-muted mb-0">Not assigned.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header card-header-wc">Photos</div>
+            <div class="card-body">
+                <div class="row g-2">
+                    {% for photo in asset.photos.all %}
+                        <div class="col-6">
+                            <a href="{{ photo.image.url }}" target="_blank" rel="noopener">
+                                <img class="img-fluid rounded border" src="{{ photo.image.url }}" alt="{{ photo.caption|default:'Asset photo' }}">
+                            </a>
+                            {% if photo.is_primary %}<span class="badge bg-primary mt-1">Primary</span>{% endif %}
+                        </div>
+                    {% empty %}
+                        <p class="text-muted mb-0">No photos.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header card-header-wc">Audit</div>
+            <div class="card-body">
+                <ul class="list-unstyled mb-0 small">
+                    {% for log in audit_logs %}
+                        <li class="mb-2">
+                            <strong>{{ log.get_action_display }}</strong>
+                            <span class="text-muted">· {{ log.created_at|date:"Y-m-d H:i" }}</span>
+                            {% if log.user %}<span class="text-muted">· {{ log.user.username }}</span>{% endif %}
+                            {% if log.reason %}<div class="text-muted">{{ log.reason }}</div>{% endif %}
+                        </li>
+                    {% empty %}
+                        <li class="text-muted">No audit entries.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

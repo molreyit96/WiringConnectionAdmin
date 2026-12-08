@@ -1,3 +1,487 @@
-from django.shortcuts import render
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
-# Asset inventory views will be implemented in later phases.
+from assets import forms, permissions, selectors, services
+from assets.models import Asset, AssetAssignment, AssetCategory, Warehouse
+
+
+def _base_context(request):
+    return {'emp': permissions.get_employee(request.user)}
+
+
+def _require_manage(request):
+    if not permissions.can_manage_assets(request.user):
+        raise PermissionDenied('You do not have permission to manage asset inventory.')
+
+
+def _require_assign(request):
+    if not permissions.can_assign_assets(request.user):
+        raise PermissionDenied('You do not have permission to assign assets.')
+
+
+@login_required(login_url='/home/')
+def dashboard(request):
+    if not permissions.can_view_assets(request.user):
+        raise PermissionDenied('You do not have permission to view asset inventory.')
+    context = _base_context(request)
+    context.update(selectors.dashboard_counts(request.user))
+    context['recent_assignments'] = selectors.assignment_list_for_user(
+        request.user,
+        scope='active',
+    )[:10]
+    context['pending_returns'] = selectors.pending_return_assignments(request.user)[:10]
+    context['can_manage'] = permissions.can_manage_assets(request.user)
+    context['can_assign'] = permissions.can_assign_assets(request.user)
+    return render(request, 'assets/dashboard.html', context)
+
+
+@login_required(login_url='/home/')
+def category_list(request):
+    _require_manage(request)
+    context = _base_context(request)
+    context['categories'] = selectors.category_list(include_inactive=True)
+    return render(request, 'assets/category_list.html', context)
+
+
+@login_required(login_url='/home/')
+def category_create(request):
+    _require_manage(request)
+    form = forms.AssetCategoryForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.create_category(request.user, form.cleaned_data, request=request)
+            messages.success(request, 'Asset category created.')
+            return redirect('assets:category_list')
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'title': 'New Asset Category'})
+    return render(request, 'assets/category_form.html', context)
+
+
+@login_required(login_url='/home/')
+def category_update(request, category_id):
+    _require_manage(request)
+    category = get_object_or_404(AssetCategory, pk=category_id)
+    form = forms.AssetCategoryForm(request.POST or None, instance=category)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.update_category(request.user, category, form.cleaned_data, request=request)
+            messages.success(request, 'Asset category updated.')
+            return redirect('assets:category_list')
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'category': category, 'title': 'Edit Asset Category'})
+    return render(request, 'assets/category_form.html', context)
+
+
+@login_required(login_url='/home/')
+@require_POST
+def category_toggle(request, category_id):
+    _require_manage(request)
+    category = get_object_or_404(AssetCategory, pk=category_id)
+    try:
+        services.toggle_category(request.user, category, request=request)
+        messages.success(request, 'Asset category status updated.')
+    except services.AssetServiceError as exc:
+        messages.error(request, str(exc))
+    return redirect('assets:category_list')
+
+
+@login_required(login_url='/home/')
+def warehouse_list(request):
+    _require_manage(request)
+    context = _base_context(request)
+    context['warehouses'] = selectors.warehouse_list(include_inactive=True)
+    return render(request, 'assets/warehouse_list.html', context)
+
+
+@login_required(login_url='/home/')
+def warehouse_create(request):
+    _require_manage(request)
+    form = forms.WarehouseForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.create_warehouse(request.user, form.cleaned_data, request=request)
+            messages.success(request, 'Warehouse created.')
+            return redirect('assets:warehouse_list')
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'title': 'New Warehouse'})
+    return render(request, 'assets/warehouse_form.html', context)
+
+
+@login_required(login_url='/home/')
+def warehouse_update(request, warehouse_id):
+    _require_manage(request)
+    warehouse = get_object_or_404(Warehouse, pk=warehouse_id)
+    form = forms.WarehouseForm(request.POST or None, instance=warehouse)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.update_warehouse(request.user, warehouse, form.cleaned_data, request=request)
+            messages.success(request, 'Warehouse updated.')
+            return redirect('assets:warehouse_list')
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'warehouse': warehouse, 'title': 'Edit Warehouse'})
+    return render(request, 'assets/warehouse_form.html', context)
+
+
+@login_required(login_url='/home/')
+@require_POST
+def warehouse_toggle(request, warehouse_id):
+    _require_manage(request)
+    warehouse = get_object_or_404(Warehouse, pk=warehouse_id)
+    try:
+        services.toggle_warehouse(request.user, warehouse, request=request)
+        messages.success(request, 'Warehouse status updated.')
+    except services.AssetServiceError as exc:
+        messages.error(request, str(exc))
+    return redirect('assets:warehouse_list')
+
+
+@login_required(login_url='/home/')
+def asset_list(request):
+    if not permissions.can_view_assets(request.user):
+        raise PermissionDenied('You do not have permission to view asset inventory.')
+    category_id = request.GET.get('category') or None
+    status = request.GET.get('status') or None
+    warehouse_id = request.GET.get('warehouse') or None
+    search = request.GET.get('search') or None
+    context = _base_context(request)
+    context.update(
+        {
+            'assets': selectors.asset_list_for_user(
+                request.user,
+                category=category_id,
+                status=status,
+                warehouse=warehouse_id,
+                search=search,
+            ),
+            'categories': selectors.category_list(),
+            'warehouses': selectors.warehouse_list(),
+            'status_choices': Asset._meta.get_field('status').choices,
+            'selected_category': category_id,
+            'selected_status': status,
+            'selected_warehouse': warehouse_id,
+            'search': search or '',
+            'can_manage': permissions.can_manage_assets(request.user),
+            'can_view_cost': permissions.can_view_cost(request.user),
+        }
+    )
+    return render(request, 'assets/asset_list.html', context)
+
+
+@login_required(login_url='/home/')
+def asset_create(request):
+    _require_manage(request)
+    can_manage_cost = permissions.can_view_cost(request.user)
+    form = forms.AssetForm(request.POST or None, request.FILES or None, can_manage_cost=can_manage_cost)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            asset = services.create_asset(request.user, form.cleaned_data, request=request)
+            messages.success(request, 'Asset created.')
+            return redirect('assets:asset_detail', asset_id=asset.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update(
+        {
+            'form': form,
+            'title': 'New Asset',
+            'can_view_cost': can_manage_cost,
+        }
+    )
+    return render(request, 'assets/asset_form.html', context)
+
+
+@login_required(login_url='/home/')
+def asset_update(request, asset_id):
+    _require_manage(request)
+    asset = get_object_or_404(
+        Asset.objects.select_related('category', 'current_warehouse'),
+        pk=asset_id,
+    )
+    can_manage_cost = permissions.can_view_cost(request.user)
+    form = forms.AssetForm(
+        request.POST or None,
+        request.FILES or None,
+        instance=asset,
+        can_manage_cost=can_manage_cost,
+    )
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.update_asset(request.user, asset, form.cleaned_data, request=request)
+            messages.success(request, 'Asset updated.')
+            return redirect('assets:asset_detail', asset_id=asset.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update(
+        {
+            'form': form,
+            'asset': asset,
+            'title': 'Edit Asset',
+            'can_view_cost': can_manage_cost,
+        }
+    )
+    return render(request, 'assets/asset_form.html', context)
+
+
+@login_required(login_url='/home/')
+def asset_detail(request, asset_id):
+    asset = selectors.asset_detail_for_user(request.user, asset_id)
+    if not asset:
+        if Asset.objects.filter(pk=asset_id).exists():
+            raise PermissionDenied('You do not have permission to view this asset.')
+        raise Http404('Asset not found.')
+    context = _base_context(request)
+    context.update(
+        {
+            'asset': asset,
+            'active_assignment': selectors.active_assignment_for_asset(asset),
+            'assignments': selectors.assignments_for_asset(asset),
+            'movements': selectors.asset_movements(asset),
+            'audit_logs': selectors.asset_audit_logs(asset),
+            'can_manage': permissions.can_manage_assets(request.user),
+            'can_assign': permissions.can_assign_assets(request.user),
+            'can_view_cost': permissions.can_view_cost(request.user),
+        }
+    )
+    return render(request, 'assets/asset_detail.html', context)
+
+
+@login_required(login_url='/home/')
+def asset_photo_add(request, asset_id):
+    _require_manage(request)
+    asset = get_object_or_404(Asset, pk=asset_id)
+    form = forms.AssetPhotoForm(request.POST or None, request.FILES or None)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.add_asset_photo(
+                request.user,
+                asset,
+                form.cleaned_data['image'],
+                caption=form.cleaned_data.get('caption'),
+                is_primary=form.cleaned_data.get('is_primary', False),
+                request=request,
+            )
+            messages.success(request, 'Asset photo added.')
+            return redirect('assets:asset_detail', asset_id=asset.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'asset': asset, 'title': 'Add Asset Photo'})
+    return render(request, 'assets/asset_photo_form.html', context)
+
+
+@login_required(login_url='/home/')
+def asset_move(request, asset_id):
+    _require_manage(request)
+    asset = get_object_or_404(Asset.objects.select_related('current_warehouse'), pk=asset_id)
+    form = forms.WarehouseMovementForm(request.POST or None, asset=asset)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.move_asset(
+                request.user,
+                asset,
+                form.cleaned_data['to_warehouse'],
+                form.cleaned_data['reason'],
+                movement_type=form.cleaned_data['movement_type'],
+                notes=form.cleaned_data.get('notes'),
+                request=request,
+            )
+            messages.success(request, 'Warehouse movement recorded.')
+            return redirect('assets:asset_detail', asset_id=asset.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'asset': asset, 'title': 'Move Asset'})
+    return render(request, 'assets/asset_move_form.html', context)
+
+
+@login_required(login_url='/home/')
+def asset_discontinue(request, asset_id):
+    _require_manage(request)
+    asset = get_object_or_404(Asset.objects.select_related('current_warehouse'), pk=asset_id)
+    form = forms.DiscontinueForm(request.POST or None, asset=asset)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.discontinue_asset(
+                request.user,
+                asset,
+                form.cleaned_data['to_warehouse'],
+                form.cleaned_data['reason'],
+                final_status=form.cleaned_data['final_status'],
+                notes=form.cleaned_data.get('notes'),
+                request=request,
+            )
+            messages.success(request, 'Asset status updated.')
+            return redirect('assets:asset_detail', asset_id=asset.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'asset': asset, 'title': 'Discontinue Asset'})
+    return render(request, 'assets/asset_move_form.html', context)
+
+
+@login_required(login_url='/home/')
+def assign_asset(request, asset_id):
+    _require_assign(request)
+    asset = get_object_or_404(Asset.objects.select_related('category', 'current_warehouse'), pk=asset_id)
+    employee = permissions.get_employee(request.user)
+    manager_location = None
+    if permissions.is_manager(request.user):
+        manager_location = employee.Location if employee else None
+    form = forms.AssignmentForm(
+        request.POST or None,
+        manager_location=manager_location,
+    )
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.assign_asset(
+                request.user,
+                asset,
+                form.cleaned_data['employee'],
+                location=form.cleaned_data['location'],
+                assigned_at=form.cleaned_data['assigned_at'],
+                observations=form.cleaned_data.get('observations'),
+                request=request,
+            )
+            messages.success(request, 'Asset assigned.')
+            return redirect('assets:asset_detail', asset_id=asset.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'asset': asset, 'title': 'Assign Asset'})
+    return render(request, 'assets/assignment_form.html', context)
+
+
+@login_required(login_url='/home/')
+def assignment_list(request):
+    if not permissions.can_view_assets(request.user):
+        raise PermissionDenied('You do not have permission to view assignments.')
+    scope = request.GET.get('scope', 'active')
+    if scope not in ('active', 'history', 'pending'):
+        scope = 'active'
+    context = _base_context(request)
+    context.update(
+        {
+            'assignments': selectors.assignment_list_for_user(request.user, scope=scope).select_related(
+                'asset',
+                'asset__category',
+                'employee',
+                'location',
+            ),
+            'scope': scope,
+            'can_assign': permissions.can_assign_assets(request.user),
+        }
+    )
+    return render(request, 'assets/assignment_list.html', context)
+
+
+@login_required(login_url='/home/')
+def assignment_return(request, assignment_id):
+    _require_assign(request)
+    assignment = get_object_or_404(
+        AssetAssignment.objects.select_related('asset', 'employee', 'location'),
+        pk=assignment_id,
+    )
+    form = forms.ReturnForm(request.POST or None, asset=assignment.asset)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.return_assignment(
+                request.user,
+                assignment,
+                form.cleaned_data['reason'],
+                returned_at=form.cleaned_data['returned_at'],
+                final_status=form.cleaned_data['final_status'],
+                destination_warehouse=form.cleaned_data.get('destination_warehouse'),
+                request=request,
+            )
+            messages.success(request, 'Asset returned.')
+            return redirect('assets:assignment_list')
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'assignment': assignment, 'title': 'Return Asset'})
+    return render(request, 'assets/return_form.html', context)
+
+
+@login_required(login_url='/home/')
+def assignment_reassign(request, assignment_id):
+    _require_assign(request)
+    assignment = get_object_or_404(
+        AssetAssignment.objects.select_related('asset', 'employee', 'location'),
+        pk=assignment_id,
+    )
+    employee = permissions.get_employee(request.user)
+    manager_location = employee.Location if permissions.is_manager(request.user) and employee else None
+    form = forms.ReassignForm(request.POST or None, manager_location=manager_location)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.reassign_asset(
+                request.user,
+                assignment.asset,
+                form.cleaned_data['employee'],
+                form.cleaned_data['location'],
+                form.cleaned_data['reason'],
+                assigned_at=form.cleaned_data['assigned_at'],
+                observations=form.cleaned_data.get('observations'),
+                request=request,
+            )
+            messages.success(request, 'Asset reassigned.')
+            return redirect('assets:assignment_list')
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'assignment': assignment, 'title': 'Reassign Asset'})
+    return render(request, 'assets/assignment_form.html', context)
+
+
+@login_required(login_url='/home/')
+def my_assets(request):
+    employee = permissions.get_employee(request.user)
+    context = _base_context(request)
+    context.update(
+        {
+            'assignments': selectors.my_assignments(employee),
+            'can_view_cost': False,
+        }
+    )
+    return render(request, 'assets/my_assets.html', context)
+
+
+@login_required(login_url='/home/')
+def cost_manager_list(request):
+    _require_manage(request)
+    context = _base_context(request)
+    context['employees'] = selectors.cost_manager_employees()
+    return render(request, 'assets/cost_manager_list.html', context)
+
+
+@login_required(login_url='/home/')
+@require_POST
+def cost_manager_toggle(request, employee_id):
+    _require_manage(request)
+    from workOrder.models import Employee
+
+    employee = get_object_or_404(Employee, pk=employee_id)
+    try:
+        services.set_cost_manager(
+            request.user,
+            employee,
+            not employee.is_asset_cost_manager,
+            request=request,
+        )
+        messages.success(request, 'Asset cost permission updated.')
+    except services.AssetServiceError as exc:
+        messages.error(request, str(exc))
+    return redirect('assets:cost_manager_list')

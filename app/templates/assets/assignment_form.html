@@ -1,0 +1,30 @@
+{% extends 'assets/base_assets.html' %}
+
+{% block assets_title %}{{ title }}{% endblock %}
+{% block assets_subtitle %}
+    <p class="text-muted mb-0">
+        {% if asset %}{{ asset.name }} · {{ asset.category.name }}{% elif assignment %}{{ assignment.asset.name }} · currently {{ assignment.employee.first_name }} {{ assignment.employee.last_name }}{% endif %}
+    </p>
+{% endblock %}
+
+{% block assets_content %}
+<div class="card">
+    <div class="card-body">
+        <form method="post" novalidate>
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+            {% endif %}
+            {{ form.as_p }}
+            <div class="d-flex gap-2 mt-3">
+                <button class="btn btn-primary" type="submit">Save</button>
+                {% if asset %}
+                    <a class="btn btn-outline-secondary" href="{% url 'assets:asset_detail' asset.pk %}">Cancel</a>
+                {% else %}
+                    <a class="btn btn-outline-secondary" href="{% url 'assets:assignment_list' %}">Cancel</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
