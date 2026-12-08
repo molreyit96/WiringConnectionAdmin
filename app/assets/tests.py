@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from assets import services
+from assets import permissions, services
 from assets.models import (
     Asset,
     AssetAssignment,
@@ -220,6 +220,16 @@ class AssetServiceTests(TestCase):
             warehouse_type='central',
             is_central=True,
         )
+        self.secondary_warehouse = Warehouse.objects.create(
+            code='secondary-service',
+            name='Secondary Service',
+            warehouse_type='secondary',
+        )
+        self.discontinued_warehouse = Warehouse.objects.create(
+            code='discontinued-service',
+            name='Discontinued Service',
+            warehouse_type='discontinued',
+        )
         self.category = AssetCategory.objects.create(
             code='computer-service',
             name='Computer Service',
@@ -259,6 +269,15 @@ class AssetServiceTests(TestCase):
             last_name='Employee',
             Location=self.location,
             is_active=True,
+        )
+        self.cost_target_user = User.objects.create_user(username='asset-cost-target', password='test')
+        self.cost_target = Employee.objects.create(
+            employeeID=9106,
+            first_name='Asset',
+            last_name='Cost Target',
+            Location=self.location,
+            user=self.cost_target_user,
+            is_admin=True,
         )
         self.other_employee = Employee.objects.create(
             employeeID=9105,
@@ -419,22 +438,179 @@ class AssetServiceTests(TestCase):
         self.assertEqual(new_assignment.employee, self.other_employee)
 
     def test_set_cost_manager_updates_flag_and_audits(self):
-        services.set_cost_manager(self.admin_user, self.employee, True)
-        self.employee.refresh_from_db()
-        self.assertTrue(self.employee.is_asset_cost_manager)
+        services.set_cost_manager(self.admin_user, self.cost_target, True)
+        self.cost_target.refresh_from_db()
+        self.assertTrue(self.cost_target.is_asset_cost_manager)
         self.assertTrue(
-            AssetAuditLog.objects.filter(entity_type='cost', entity_id=str(self.employee.pk)).exists()
+            AssetAuditLog.objects.filter(
+                entity_type='cost',
+                entity_id=str(self.cost_target.pk),
+                action='cost_change',
+            ).exists()
         )
+
+    def test_set_cost_manager_rejects_non_admin(self):
+        with self.assertRaises(services.AssetValidationError):
+            services.set_cost_manager(self.admin_user, self.employee, True)
+
+    def test_manager_with_cost_flag_cannot_view_cost(self):
+        self.manager.is_asset_cost_manager = True
+        self.manager.save(update_fields=('is_asset_cost_manager',))
+        self.assertFalse(permissions.can_view_cost(self.manager_user))
+
+    def test_create_asset_requires_central_warehouse(self):
+        with self.assertRaises(services.AssetValidationError):
+            services.create_asset(
+                self.admin_user,
+                self.asset_data(current_warehouse=self.secondary_warehouse),
+            )
+        self.assertFalse(Asset.objects.exists())
+
+    def test_move_to_discontinued_requires_discontinued_type(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        with self.assertRaises(services.AssetValidationError):
+            services.discontinue_asset(
+                self.admin_user,
+                asset,
+                self.secondary_warehouse,
+                'No longer used',
+            )
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, 'available')
+
+    def test_discontinue_asset_moves_to_discontinued_warehouse(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        services.discontinue_asset(
+            self.admin_user,
+            asset,
+            self.discontinued_warehouse,
+            'No longer used',
+        )
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, 'discontinued')
+        self.assertEqual(asset.current_warehouse, self.discontinued_warehouse)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='warehouse',
+                entity_id=str(asset.pk),
+                action='discontinue',
+            ).exists()
+        )
+
+    def test_manager_cannot_assign_from_secondary_warehouse(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        services.move_asset(
+            self.admin_user,
+            asset,
+            self.secondary_warehouse,
+            'Move to secondary',
+        )
+        asset.refresh_from_db()
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.assign_asset(
+                self.manager_user,
+                asset,
+                self.employee,
+                location=self.location,
+            )
+
+    def test_manager_cannot_discontinue_on_return(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        assignment = services.assign_asset(
+            self.manager_user,
+            asset,
+            self.employee,
+            location=self.location,
+        )
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.return_assignment(
+                self.manager_user,
+                assignment,
+                'No longer used',
+                final_status='discontinued',
+                destination_warehouse=self.discontinued_warehouse,
+            )
+
+    def test_return_discontinued_requires_discontinued_warehouse(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        assignment = services.assign_asset(
+            self.admin_user,
+            asset,
+            self.employee,
+            location=self.location,
+        )
+        with self.assertRaises(services.AssetValidationError):
+            services.return_assignment(
+                self.admin_user,
+                assignment,
+                'No longer used',
+                final_status='discontinued',
+                destination_warehouse=self.secondary_warehouse,
+            )
+
+    def test_move_assigned_asset_is_blocked(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        services.assign_asset(
+            self.admin_user,
+            asset,
+            self.employee,
+            location=self.location,
+        )
+        with self.assertRaises(services.AssetValidationError):
+            services.move_asset(
+                self.admin_user,
+                asset,
+                self.secondary_warehouse,
+                'Move while assigned',
+            )
+
+    def test_update_assigned_asset_warehouse_is_blocked(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        services.assign_asset(
+            self.admin_user,
+            asset,
+            self.employee,
+            location=self.location,
+        )
+        with self.assertRaises(services.AssetValidationError):
+            services.update_asset(
+                self.admin_user,
+                asset,
+                {'current_warehouse': self.secondary_warehouse},
+            )
+
+    def test_return_before_assignment_is_rejected(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        assignment = services.assign_asset(
+            self.admin_user,
+            asset,
+            self.employee,
+            location=self.location,
+            assigned_at=timezone.now(),
+        )
+        with self.assertRaises(services.AssetValidationError):
+            services.return_assignment(
+                self.admin_user,
+                assignment,
+                'Invalid date',
+                returned_at=assignment.assigned_at - timedelta(days=1),
+            )
 
 
 class AssetViewTests(TestCase):
     def setUp(self):
         self.location = Locations.objects.create(LocationID=9201, name='View Main')
+        self.other_location = Locations.objects.create(LocationID=9204, name='View Other')
         self.warehouse = Warehouse.objects.create(
             code='central-view',
             name='Central View',
             warehouse_type='central',
             is_central=True,
+        )
+        self.secondary_warehouse = Warehouse.objects.create(
+            code='secondary-view',
+            name='Secondary View',
+            warehouse_type='secondary',
         )
         self.category = AssetCategory.objects.create(
             code='computer-view',
@@ -522,3 +698,39 @@ class AssetViewTests(TestCase):
         response = self.client.get(reverse('assets:my_assets'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'My Assets')
+
+    def test_manager_assign_view_denies_secondary_asset(self):
+        asset = self.create_asset()
+        services.move_asset(
+            self.admin_user,
+            asset,
+            self.secondary_warehouse,
+            'Move to secondary',
+        )
+        self.client.force_login(self.manager_user)
+        response = self.client.get(reverse('assets:assign_asset', args=[asset.pk]))
+        self.assertEqual(response.status_code, 403)
+
+    def test_manager_return_view_denies_outside_location(self):
+        asset = self.create_asset()
+        assignment = services.assign_asset(
+            self.admin_user,
+            asset,
+            self.plain_employee,
+            location=self.other_location,
+        )
+        self.client.force_login(self.manager_user)
+        response = self.client.get(reverse('assets:assignment_return', args=[assignment.pk]))
+        self.assertEqual(response.status_code, 403)
+
+    def test_manager_return_view_allows_exact_location(self):
+        asset = self.create_asset()
+        assignment = services.assign_asset(
+            self.admin_user,
+            asset,
+            self.plain_employee,
+            location=self.location,
+        )
+        self.client.force_login(self.manager_user)
+        response = self.client.get(reverse('assets:assignment_return', args=[assignment.pk]))
+        self.assertEqual(response.status_code, 200)

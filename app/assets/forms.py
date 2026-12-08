@@ -97,11 +97,14 @@ class AssetForm(AssetFormMixin, forms.ModelForm):
                 models.Q(is_active=True) | models.Q(pk=self.instance.category_id),
             )
         self.fields['category'].queryset = category_queryset.order_by('name')
-        warehouse_queryset = Warehouse.objects.filter(is_active=True)
-        if self.instance.pk and self.instance.current_warehouse_id:
-            warehouse_queryset = Warehouse.objects.filter(
-                models.Q(is_active=True) | models.Q(pk=self.instance.current_warehouse_id),
-            )
+        if self.instance.pk:
+            warehouse_queryset = Warehouse.objects.filter(is_active=True)
+            if self.instance.current_warehouse_id:
+                warehouse_queryset = Warehouse.objects.filter(
+                    models.Q(is_active=True) | models.Q(pk=self.instance.current_warehouse_id),
+                )
+        else:
+            warehouse_queryset = Warehouse.objects.filter(is_active=True, is_central=True)
         self.fields['current_warehouse'].queryset = warehouse_queryset.order_by('name')
         if not self.instance.pk:
             central = Warehouse.objects.filter(is_central=True, is_active=True).first()
@@ -125,6 +128,8 @@ class AssetForm(AssetFormMixin, forms.ModelForm):
                 self.add_error('inventory_number', 'Inventory number is required for this category.')
         if warehouse and not warehouse.is_active:
             self.add_error('current_warehouse', 'Select an active warehouse.')
+        if not self.instance.pk and warehouse and not warehouse.is_central:
+            self.add_error('current_warehouse', 'New assets must be placed in the central warehouse.')
         return cleaned
 
 
@@ -195,12 +200,17 @@ class ReturnForm(AssetFormMixin, forms.Form):
         required=False,
     )
 
-    def __init__(self, *args, asset=None, **kwargs):
+    def __init__(self, *args, asset=None, can_discontinue=False, **kwargs):
         super().__init__(*args, **kwargs)
         warehouses = Warehouse.objects.filter(is_active=True).order_by('name')
         self.fields['destination_warehouse'].queryset = warehouses
         if asset:
             self.fields['destination_warehouse'].initial = asset.current_warehouse
+        if not can_discontinue:
+            self.fields['final_status'].choices = (
+                ('available', 'Available'),
+                ('maintenance', 'Maintenance'),
+            )
         self.fields['returned_at'].initial = timezone.localtime().strftime('%Y-%m-%dT%H:%M')
         self.style_fields()
 
@@ -238,3 +248,6 @@ class DiscontinueForm(WarehouseMovementForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields.pop('movement_type', None)
+        self.fields['to_warehouse'].queryset = self.fields['to_warehouse'].queryset.filter(
+            warehouse_type='discontinued',
+        )

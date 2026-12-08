@@ -8,7 +8,7 @@ def get_employee(user):
         return None
     return (
         Employee.objects.select_related('Location')
-        .filter(user=user)
+        .filter(user=user, is_active=True)
         .first()
     )
 
@@ -35,7 +35,12 @@ def is_read_only(user):
 
 def can_view_cost(user):
     employee = get_employee(user)
-    return bool(employee and employee.is_asset_cost_manager)
+    return bool(
+        employee
+        and is_admin(user)
+        and not employee.is_read_only
+        and employee.is_asset_cost_manager
+    )
 
 
 def can_manage_catalog(user):

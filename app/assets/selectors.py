@@ -234,7 +234,11 @@ def asset_audit_logs(asset, limit=50):
 
 
 def cost_manager_employees():
-    return Employee.objects.select_related('Location', 'user').order_by(
+    return Employee.objects.select_related('Location', 'user').filter(
+        Q(is_admin=True) | Q(is_superAdmin=True),
+        is_active=True,
+        is_read_only=False,
+    ).order_by(
         'first_name',
         'last_name',
     )

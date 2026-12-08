@@ -190,6 +190,37 @@ def _validate_warehouse(warehouse):
         raise AssetValidationError('Select an active warehouse.')
 
 
+def _validate_movement_destination(destination, movement_type):
+    if movement_type not in ('transfer', 'return', 'discontinuation', 'retirement'):
+        raise AssetValidationError('Invalid warehouse movement type.')
+    if movement_type in ('discontinuation', 'retirement'):
+        if destination.warehouse_type != 'discontinued':
+            raise AssetValidationError(
+                'Discontinued or retired assets must be moved to a discontinued warehouse.'
+            )
+    elif destination.warehouse_type == 'discontinued':
+        raise AssetValidationError(
+            'Only discontinued or retired assets can be moved to a discontinued warehouse.'
+        )
+
+
+def _validate_return_status_destination(final_status, destination):
+    if final_status in ('discontinued', 'retired'):
+        if destination.warehouse_type != 'discontinued':
+            raise AssetValidationError(
+                'Discontinued or retired assets must be moved to a discontinued warehouse.'
+            )
+    elif destination.warehouse_type == 'discontinued':
+        raise AssetValidationError(
+            'Only discontinued or retired assets can be moved to a discontinued warehouse.'
+        )
+
+
+def _validate_chronology(assigned_at, returned_at):
+    if assigned_at and returned_at and returned_at < assigned_at:
+        raise AssetValidationError('Return date cannot be before assignment date.')
+
+
 def _validate_required_identifiers(category, serial_number, inventory_number):
     if category.requires_serial and not (serial_number or '').strip():
         raise AssetValidationError('Serial number is required for this category.')
@@ -369,6 +400,8 @@ def create_asset(user, data, request=None):
     current_warehouse = data.get('current_warehouse')
     _validate_category(category)
     _validate_warehouse(current_warehouse)
+    if not current_warehouse.is_central:
+        raise AssetValidationError('New assets must be placed in the central warehouse.')
     _validate_required_identifiers(
         category,
         data.get('serial_number'),
@@ -465,6 +498,13 @@ def update_asset(user, asset, data, request=None):
     _validate_required_identifiers(category, serial_number, inventory_number)
 
     original_warehouse = asset.current_warehouse
+    warehouse_changed = current_warehouse.pk != original_warehouse.pk
+    if warehouse_changed:
+        if asset.assignments.filter(returned_at__isnull=True).exists():
+            raise AssetValidationError(
+                'Return or reassign the active assignment before changing the warehouse.'
+            )
+        _validate_movement_destination(current_warehouse, 'transfer')
     for field in (
         'category',
         'name',
@@ -500,7 +540,7 @@ def update_asset(user, asset, data, request=None):
     try:
         with transaction.atomic():
             asset.save()
-            if current_warehouse.pk != original_warehouse.pk:
+            if warehouse_changed:
                 _create_movement(
                     asset=asset,
                     user=user,
@@ -580,14 +620,18 @@ def add_asset_photo(user, asset, image, caption=None, is_primary=False, request=
 def move_asset(user, asset, destination, reason, movement_type='transfer', notes=None, request=None):
     _assert_manage_assets(user, request=request, entity_type='warehouse', entity_id=asset.pk)
     _validate_warehouse(destination)
+    _validate_movement_destination(destination, movement_type)
     if not reason or not reason.strip():
         raise AssetValidationError('A movement reason is required.')
     if asset.current_warehouse_id == destination.pk:
         raise AssetValidationError('The asset is already in the selected warehouse.')
-    if movement_type in ('discontinuation', 'retirement') and asset.assignments.filter(
-        returned_at__isnull=True,
-    ).exists():
-        raise AssetValidationError('Return the active assignment before discontinuing or retiring this asset.')
+    if asset.assignments.filter(returned_at__isnull=True).exists():
+        raise AssetValidationError('Return or reassign the active assignment before moving this asset.')
+    if asset.status in ('discontinued', 'retired') and movement_type in (
+        'discontinuation',
+        'retirement',
+    ):
+        raise AssetValidationError('The asset is already discontinued or retired.')
 
     before = _asset_snapshot(asset)
     try:
@@ -622,10 +666,16 @@ def move_asset(user, asset, destination, reason, movement_type='transfer', notes
                 source='manual',
                 changed_fields={'current_warehouse_id': destination.pk, 'status': asset.status},
             )
+            if movement_type == 'retirement':
+                audit_action = 'retire'
+            elif movement_type == 'discontinuation':
+                audit_action = 'discontinue'
+            else:
+                audit_action = 'update'
             write_audit(
                 entity_type='warehouse',
                 entity_id=asset.pk,
-                action='discontinue' if movement_type in ('discontinuation', 'retirement') else 'update',
+                action=audit_action,
                 user=user,
                 before=before,
                 after=_asset_snapshot(asset),
@@ -687,6 +737,15 @@ def assign_asset(
             asset.pk,
             'assign',
             'Managers can only assign assets within their exact location.',
+            request=request,
+        )
+    if permissions.is_manager(user) and not asset.current_warehouse.is_central:
+        _deny(
+            user,
+            'assignment',
+            asset.pk,
+            'assign',
+            'Managers can only assign available assets from the central warehouse.',
             request=request,
         )
 
@@ -759,6 +818,15 @@ def return_assignment(
             )
     if final_status not in ('available', 'maintenance', 'discontinued', 'retired'):
         raise AssetValidationError('Invalid final status.')
+    if final_status in ('discontinued', 'retired') and not permissions.can_manage_assets(user):
+        _deny(
+            user,
+            'assignment',
+            assignment.pk,
+            'discontinue',
+            'Only administrators can discontinue or retire assets.',
+            request=request,
+        )
     if destination_warehouse:
         _validate_warehouse(destination_warehouse)
 
@@ -773,16 +841,32 @@ def return_assignment(
                 pk=assignment.asset_id,
             )
             before = _assignment_snapshot(assignment)
-            assignment.returned_at = returned_at or timezone.now()
+            before_asset = _asset_snapshot(asset)
+            returned_at = returned_at or timezone.now()
+            _validate_chronology(assignment.assigned_at, returned_at)
+            assignment.returned_at = returned_at
             assignment.returned_by = user if getattr(user, 'is_authenticated', False) else None
             assignment.return_reason = reason.strip()
             assignment.final_status = final_status
             assignment.save()
             destination = destination_warehouse or asset.current_warehouse
+            _validate_return_status_destination(final_status, destination)
             asset.current_warehouse = destination
             asset.status = final_status
             asset.updated_by = user if getattr(user, 'is_authenticated', False) else None
             asset.save()
+            _create_version(
+                asset,
+                user,
+                source='manual',
+                changed_fields={
+                    'status': {'before': before_asset.get('status'), 'after': asset.status},
+                    'current_warehouse_id': {
+                        'before': before_asset.get('current_warehouse_id'),
+                        'after': asset.current_warehouse_id,
+                    },
+                },
+            )
             _create_movement(
                 asset=asset,
                 user=user,
@@ -797,6 +881,22 @@ def return_assignment(
                 user=user,
                 before=before,
                 after=_assignment_snapshot(assignment),
+                reason=reason.strip(),
+                request=request,
+            )
+            if final_status == 'retired':
+                asset_action = 'retire'
+            elif final_status == 'discontinued':
+                asset_action = 'discontinue'
+            else:
+                asset_action = 'return'
+            write_audit(
+                entity_type='asset',
+                entity_id=asset.pk,
+                action=asset_action,
+                user=user,
+                before=before_asset,
+                after=_asset_snapshot(asset),
                 reason=reason.strip(),
                 request=request,
             )
@@ -856,6 +956,7 @@ def reassign_asset(
                     request=request,
                 )
             now = assigned_at or timezone.now()
+            _validate_chronology(current.assigned_at, now)
             before = _assignment_snapshot(current)
             current.returned_at = now
             current.returned_by = user if getattr(user, 'is_authenticated', False) else None
@@ -899,13 +1000,19 @@ def reassign_asset(
 
 def set_cost_manager(user, employee, enabled, request=None):
     _assert_manage_assets(user, request=request, entity_type='cost', entity_id=employee.pk)
+    if not employee.is_active or employee.is_read_only or not (
+        employee.is_admin or employee.is_superAdmin
+    ):
+        raise AssetValidationError(
+            'Asset cost permission can only be assigned to active administrators.'
+        )
     before = {'is_asset_cost_manager': employee.is_asset_cost_manager}
     employee.is_asset_cost_manager = bool(enabled)
     employee.save(update_fields=('is_asset_cost_manager',))
     write_audit(
         entity_type='cost',
         entity_id=employee.pk,
-        action='update',
+        action='cost_change',
         user=user,
         before=before,
         after={'is_asset_cost_manager': employee.is_asset_cost_manager},

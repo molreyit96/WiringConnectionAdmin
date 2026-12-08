@@ -336,6 +336,8 @@ def asset_discontinue(request, asset_id):
 def assign_asset(request, asset_id):
     _require_assign(request)
     asset = get_object_or_404(Asset.objects.select_related('category', 'current_warehouse'), pk=asset_id)
+    if not selectors.can_view_asset(request.user, asset):
+        raise PermissionDenied('You do not have permission to assign this asset.')
     employee = permissions.get_employee(request.user)
     manager_location = None
     if permissions.is_manager(request.user):
@@ -394,7 +396,13 @@ def assignment_return(request, assignment_id):
         AssetAssignment.objects.select_related('asset', 'employee', 'location'),
         pk=assignment_id,
     )
-    form = forms.ReturnForm(request.POST or None, asset=assignment.asset)
+    if not permissions.can_access_location(request.user, assignment.location):
+        raise PermissionDenied('You do not have permission to return this asset.')
+    form = forms.ReturnForm(
+        request.POST or None,
+        asset=assignment.asset,
+        can_discontinue=permissions.can_manage_assets(request.user),
+    )
     if request.method == 'POST' and form.is_valid():
         try:
             services.return_assignment(
@@ -422,6 +430,8 @@ def assignment_reassign(request, assignment_id):
         AssetAssignment.objects.select_related('asset', 'employee', 'location'),
         pk=assignment_id,
     )
+    if not permissions.can_access_location(request.user, assignment.location):
+        raise PermissionDenied('You do not have permission to reassign this asset.')
     employee = permissions.get_employee(request.user)
     manager_location = employee.Location if permissions.is_manager(request.user) and employee else None
     form = forms.ReassignForm(request.POST or None, manager_location=manager_location)
