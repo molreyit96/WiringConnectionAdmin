@@ -1,0 +1,535 @@
+# F0 · Permisos, reglas de negocio y flujos
+
+**Relacionado:** `01-alcance-y-decisiones.md`, `02-modelo-datos.md`  
+**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06 y P-13
+
+## 1. Matriz de permisos
+
+La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is_supervisor`, `is_read_only`, `is_active` y `user`. El costo se controla con el flag explícito adicional `is_asset_cost_manager`, asignable por los usuarios que administran roles.
+
+| Acción | Súper Admin / Admin | Manager | Supervisor | Usuario final | Solo lectura / RRHH |
+|---|---|---|---|---|---|
+| Ver catálogo de activos | Sí, todos | Sí, su localización exacta | Sí, su localización exacta | Solo sus activos asignados | Según permiso |
+| Crear activo | Sí | No | No | No | No |
+| Editar activo | Sí | No | No | No | No |
+| Inactivar/descontinuar | Sí | No | No | No | No |
+| Asignar activo | Sí | Sí, dentro de su localización exacta | Solicita / consulta | No | No |
+| Desasignar / devolver | Sí | Sí, dentro de su localización exacta | Consulta | No | No |
+| Reasignar | Sí | Sí, dentro de su localización exacta | No | No | No |
+| Editar número de inventario | Sí | No, solo consulta | No, solo consulta | No | No |
+| Ver costo | Solo con `is_asset_cost_manager` | No | No | No | No |
+| Editar costo | Solo con `is_asset_cost_manager` | No | No | No | No |
+| Asignar rol de costo | Sí, desde administración de roles | No | No | No | No |
+| Ver uniformes | Sí | Sí, su localización exacta | Sí, su localización exacta | Solo los asignados | Según permiso |
+| Crear/editar unidades de uniforme | Sí | No | No | No | No |
+| Asignar uniforme | Sí | Sí, dentro de su localización exacta | Solicita / consulta | No | No |
+| Ver vehículos | Sí | Sí, su localización exacta | Sí, su localización exacta | Solo los asignados | Según permiso |
+| Crear/editar vehículos | Sí | No | No | No | No |
+| Ver consumibles | Sí | Sí, su localización exacta | Sí, su localización exacta | No | Según permiso |
+| Crear/editar proveedores | Sí | No | No | No | No |
+| Registrar recepción/consumo/devolución | Sí | Sí, dentro de su localización exacta | No | No | No |
+| Reportes | Todos | Su localización exacta, sin costo | Su localización exacta, sin costo | No | Según permiso, sin costo |
+| Exportar PDF/Excel | Todos | Su localización exacta, sin costo | Su localización exacta, sin costo | No | Según permiso, sin costo |
+| "Mis activos" | Sí | Sí | Sí | Sí, solo propios | Sí, solo propios |
+
+### Reglas de implementación
+
+- Toda vista requiere `login_required`.
+- Los permisos se validan en servidor con decoradores/helpers, no solo en el template.
+- El manager solo opera sobre su localización exacta; no hay localizaciones hijas ni herencia.
+- El supervisor solo consulta/solicita, salvo que otra decisión posterior amplíe su alcance.
+- El usuario final solo ve asignaciones activas o históricas de su propio `Employee`.
+- El costo se excluye del queryset para perfiles sin `is_asset_cost_manager`; no se oculta solo con CSS.
+- Las exportaciones usan el mismo selector seguro de costo.
+- El flag de costo no se concede automáticamente a administradores; se asigna explícitamente desde la administración de roles.
+- Todo intento denegado de modificar costo o inventario se registra en `AssetAuditLog` con acción `denied`.
+- Las mutaciones usan POST y CSRF; no se aceptan cambios por GET.
+- El endpoint del agente exige token de dispositivo activo y revocable.
+
+## 2. Reglas de negocio por requerimiento
+
+### RF-01 · Registro y catálogo
+
+- Categorías configurables con `kind` y flags de ficha.
+- Activo con marca, modelo, serial, categoría, estado, bodega y foto opcional.
+- Serial único cuando se informa.
+- Todo activo nuevo nace `available` en una bodega.
+- No se asigna si no está `available`.
+- Se guarda usuario y fecha de creación/modificación.
+- Inactivar categoría no elimina activos.
+
+### RF-02 · Alta manual
+
+- Formulario manual sin captura automática.
+- Campos técnicos opcionales para periféricos y mobiliario.
+- Permite categoría, bodega, estado inicial y número de inventario.
+- El activo queda disponible en bodega central.
+- Mensajes claros para faltantes y duplicados.
+
+### RF-03 · Número de inventario físico
+
+- Digitado por usuario autorizado, nunca automático.
+- Obligatorio para activos serializados cuando la categoría lo exige.
+- Único global y no reutilizable.
+- Visible en ficha, listados, búsquedas, etiquetas y reportes.
+- Uniformes: cada prenda es una unidad serializada con `uniform_code` propio; no exige `inventory_number` por defecto.
+- Consumibles: se controlan por lote y proveedor, no por inventario individual.
+
+### RF-04 · Ficha técnica
+
+- Campos técnicos definidos y origen (`manual`/`agent`).
+- La ficha se crea aunque falten datos.
+- El inventario lo registra el usuario autorizado.
+- Se adapta a computador/tablet; uniformes y vehículos usan su ficha.
+- Muestra última actualización y usuario.
+- Exportable a PDF.
+- No expone costo a perfiles no autorizados.
+
+### RF-05 · Captura automática
+
+- La interfaz "Get System Data" muestra el estado del agente o las instrucciones de captura; no ejecuta hardware desde el navegador.
+- El navegador no lee hardware; el agente local Windows/WMI-CIM es externo.
+- El agente envía `POST /assets/api/capture/` con `Authorization: Bearer <token>`.
+- El token es por usuario/dispositivo, se guarda hasheado y es revocable.
+- Payload permitido: `asset_id` opcional, `hostname`, `os_name`, `os_version`, `architecture`, `processor`, `cores`, `threads`, `ram_total_mb`, `disks[]`, `gpu`, `mac_addresses[]`, `serial_number`, `captured_at`, `agent_version`.
+- El endpoint no acepta `inventory_number` ni campos de costo.
+- Si `asset_id` existe, actualiza ese activo.
+- Si no hay `asset_id` pero el serial coincide, actualiza el activo existente.
+- Si no hay coincidencia, crea un activo borrador en la categoría/bodega por defecto, sin número de inventario.
+- El usuario revisa, corrige y registra inventario antes de guardar.
+- Si el agente no está, se informa y se habilita entrada manual.
+- La captura se audita con fecha, usuario, dispositivo, IP y `agent_version`.
+
+### RF-06 · Upgrades e historial
+
+- "Update Data" crea una nueva versión, no sobrescribe.
+- Cada versión guarda fecha, usuario, origen y campos modificados.
+- La ficha muestra versión vigente y anteriores.
+- El historial sobrevive a cambios de empleado o bodega.
+- Un upgrade no altera inventario ni historial de asignaciones.
+
+### RF-07 · Bodega central
+
+- Bodega central con activos disponibles.
+- Las bodegas son independientes de `Locations`; pueden tener subbodegas mediante `Warehouse.parent`.
+- Toda entrada, salida o transferencia se registra.
+- Se refleja saldo y ubicación actual.
+- No se asigna activo no disponible.
+- Movimiento guarda fecha, usuario y motivo.
+- Filtros por categoría, marca, modelo e inventario.
+
+### RF-08 · Descontinuados
+
+- Subbodega dependiente de la central mediante `Warehouse.parent`.
+- Activo descontinuado no asignable.
+- Se registra motivo, fecha, usuario y observaciones.
+- Se distingue descontinuado de baja definitiva.
+- Listado exportable.
+- No se agrega jerarquía a `Locations`.
+
+### RF-09 · Asignación
+
+- Uno o varios activos por empleado.
+- Localización por defecto: `Employee.Location`.
+- Permite localización adicional de `employeeLocation`.
+- La localización de la asignación es exacta y se usa para reportes y alcance del manager.
+- No hay localizaciones hijas.
+- Solo activos disponibles y empleados activos.
+- Una sola asignación activa por activo.
+- Guarda fecha, responsable y observaciones.
+- Actualiza estado del activo.
+
+### RF-10 · Desasignación y reasignación
+
+- Cierra asignación desde empleado o activo.
+- Registra fecha, motivo, usuario y estado final.
+- Permite devolver a bodega central o reasignar en una operación.
+- Muestra pendientes de devolución de empleados inactivos o con baja.
+- Usa `is_active=False` y castea `termination_date` a fecha en el reporte; si es inválida, la muestra como "sin fecha válida".
+- Conserva historial completo.
+- No se ejecuta data migration para `termination_date`.
+
+### RF-11 · Mis activos
+
+- Solo activos asignados al empleado autenticado.
+- Muestra ficha, fecha de entrega, localización y estado.
+- No muestra costo, proveedor ni datos administrativos.
+- No permite editar inventario ni reasignar.
+- Legible en escritorio y móvil.
+
+### RF-12 · Roles y costo
+
+- Reutiliza roles de `Employee`.
+- Agrega `is_asset_cost_manager` para ver/editar costo.
+- El flag lo asigna quien ya administra roles; no se concede automáticamente.
+- Ficha con costo de adquisición, fecha de compra, proveedor y reposición.
+- Costo visible/editable solo con el flag.
+- Vistas, templates, reportes y exportaciones ocultan costo.
+- Servidor rechaza modificaciones no autorizadas.
+- Denegación se registra y muestra mensaje.
+
+### RF-13 · Auditoría y reportes
+
+- Audita altas, ediciones, movimientos, asignaciones, devoluciones, descontinuaciones, reemplazos, capturas y cambios de costo.
+- Cada registro incluye usuario, fecha, acción y valores anteriores/nuevos.
+- Filtros por localización, estado, categoría y empleado.
+- Exportación PDF y hoja de cálculo.
+- Reportes no administradores sin costo.
+- Reporte de pendientes usa `is_active` y parseo seguro de `termination_date`.
+
+### RF-14 · Uniformes
+
+- Ficha manual por usuario con permiso.
+- Cada prenda es un `Asset` serializado con `UniformDetail` y `uniform_code` único.
+- Campos: tipo de prenda, talla, color, lote, código individual, fecha de entrega, reposición, estado, empleado y costo restringido.
+- Asignación a empleado activo con responsable y localización exacta.
+- Reposición: cierra la asignación anterior y asigna una nueva prenda; se audita como `replacement`.
+- Devolución: cierra asignación y deja la prenda disponible.
+- Pendientes al dar de baja al empleado.
+- Historial por empleado y por prenda.
+- No se controla stock por cantidad.
+
+### RF-15 · Vehículos
+
+- Ficha manual por usuario con permiso.
+- Placa y VIN únicos; marca, modelo, año, color, tipo, kilometraje y costo restringido.
+- Asignación a empleado y localización con fecha y kilometraje inicial/final.
+- Documentos SOAT, tecnomecánica y seguro con vencimientos y alertas.
+- Estados: disponible, asignado, mantenimiento, descontinuado, baja.
+- Historial de asignaciones, kilometraje y devoluciones.
+- Reportes por localización, estado y documentos próximos a vencer.
+- P-05 pendiente: archivos adjuntos de documentos.
+
+### RF-16 · Consumibles
+
+- Distingue propiedad de empresa o tercero.
+- Usa `Provider` con asociación opcional a `vendor`/`subcontractor`.
+- Un mismo material puede recibirse de distintos proveedores.
+- Recepción por material, lote, cantidad, unidad, fecha, proveedor y proyecto/orden.
+- Consumo por instalación, responsable y fecha; descuenta saldo.
+- Devolución o sobrante al proveedor; saldo pendiente de conciliación.
+- Existencias por bodega, proyecto, proveedor y lote; alerta de stock mínimo.
+- Reportes de consumo y saldo; no se deprecia ni se trata como activo serializado.
+- Solo se controla stock de materiales de instalación.
+
+## 3. Flujos principales
+
+### 3.1 Alta manual de activo
+
+```text
+Menú Asset Inventory > Assets > New Asset
+  -> Seleccionar categoría (define ficha)
+  -> Completar datos generales
+  -> Bodega inicial (default: central)
+  -> Estado inicial = available
+  -> Número de inventario (si aplica; manual)
+  -> Foto opcional
+  -> Guardar
+  -> Movimiento de entrada + auditoría + versión inicial
+```
+
+### 3.2 Alta asistida por agente
+
+```text
+Ficha de activo > "Get System Data"
+  -> La interfaz muestra estado del agente o instrucciones; no ejecuta comandos remotos
+  -> Agente externo captura WMI/CIM
+  -> POST /assets/api/capture/ con Bearer token de usuario/dispositivo
+  -> Servidor valida token activo/revocable y payload permitido
+  -> Si asset_id: actualiza ese activo
+  -> Si no hay asset_id y el serial coincide: actualiza el activo existente
+  -> Si no coincide: crea activo borrador en categoría/bodega por defecto
+  -> No acepta inventory_number ni costo
+  -> Devuelve asset_id, created, updated_fields, missing_fields, errors
+  -> Usuario revisa, corrige y registra número de inventario
+  -> Guarda
+  -> Auditoría agent_capture + versión
+  -> Si agente no disponible: mensaje y entrada manual
+```
+
+### 3.3 Upgrade
+
+```text
+Ficha de activo > "Update Data"
+  -> Captura nuevos datos
+  -> Diff contra versión vigente
+  -> Crear AssetVersion con snapshot y changed_fields
+  -> Actualizar ficha técnica
+  -> Auditoría de upgrade
+  -> No tocar inventario ni historial de asignaciones
+```
+
+### 3.4 Asignación
+
+```text
+Activo disponible > Assign
+  -> Seleccionar empleado activo
+  -> Localización default = Employee.Location
+  -> Localización adicional opcional de employeeLocation
+  -> La localización guardada es exacta; no hay hijos
+  -> Fecha, responsable, observaciones
+  -> Validar activo available y sin asignación activa
+  -> Crear AssetAssignment
+  -> Activo pasa a assigned
+  -> Movimiento de salida + auditoría
+```
+
+### 3.5 Desasignación / devolución / reasignación
+
+```text
+Activo asignado o ficha de empleado > Unassign
+  -> Motivo
+  -> Decidir: Return to central warehouse | Reassign
+  -> Si return: cerrar asignación, activo available, movimiento de entrada
+  -> Si reassign: cerrar asignación y crear nueva en la misma transacción
+  -> Auditoría con valores anteriores/nuevos
+  -> Si empleado inactivo: reporte de pendientes con is_active=False
+  -> termination_date se castea de forma segura; inválido = "sin fecha válida"
+```
+
+### 3.6 Descontinuación y baja
+
+```text
+Activo disponible/asignado > Discontinue
+  -> Motivo, fecha, observaciones, destino
+  -> Mover a bodega de descontinuados
+  -> Estado discontinued; no asignable
+  -> Si baja definitiva: estado retired; conservar historial
+```
+
+### 3.7 Uniforme serializado
+
+```text
+Uniformes > Nueva unidad
+  -> Crear Asset (categoría uniform) + UniformDetail
+  -> Código individual único (uniform_code), talla, lote, color
+  -> Prenda disponible en bodega
+Uniformes > Asignar
+  -> Seleccionar empleado activo y localización exacta
+  -> Crear AssetAssignment
+  -> Prenda pasa a assigned
+Uniformes > Devolver
+  -> Cerrar asignación
+  -> Prenda vuelve a available
+Uniformes > Reponer
+  -> Cerrar asignación anterior
+  -> Asignar nueva prenda (replaces_uniform)
+  -> Auditoría replacement
+Baja de empleado
+  -> Reporte de prendas pendientes de devolución
+```
+
+### 3.8 Vehículo
+
+```text
+Vehículos > Nueva ficha
+  -> Placa/VIN únicos, marca, modelo, año, color, tipo, kilometraje
+  -> Documentos y vencimientos
+  -> Asignación a empleado/localización con kilometraje inicial
+  -> Devolución con kilometraje final
+  -> Alertas de documentos próximos a vencer
+```
+
+### 3.9 Consumibles
+
+```text
+Consumibles > Proveedores
+  -> Crear Provider (vendor/subcontractor opcionales)
+Consumibles > Recepción
+  -> Material, lote, cantidad, unidad, proveedor, proyecto/orden
+  -> Aumenta stock del lote
+Consumibles > Consumo
+  -> Instalación/proyecto, responsable, cantidad
+  -> Disminuye stock, valida saldo
+Consumibles > Devolución
+  -> Sobrante al proveedor; saldo pendiente de conciliación
+Consumibles > Reportes
+  -> Existencias por bodega/proyecto/proveedor/lote
+  -> Alertas de stock mínimo
+```
+
+### 3.10 Mis activos
+
+```text
+Login usuario final > My Assets
+  -> Consultar asignaciones activas e históricas propias
+  -> Ver ficha permitida, fecha, localización y estado
+  -> Sin costo, proveedor ni datos administrativos
+  -> Sin acciones de edición
+```
+
+## 4. Navegación propuesta
+
+```text
+Sidebar > Asset Inventory
+  ├── Dashboard
+  ├── Assets
+  │   ├── List
+  │   ├── New Asset
+  │   ├── Available
+  │   └── Discontinued
+  ├── Assignments
+  │   ├── Active
+  │   ├── Pending Returns
+  │   └── History
+  ├── Uniforms
+  │   ├── Units
+  │   ├── Assignments
+  │   └── Pending Returns
+  ├── Vehicles
+  │   ├── List
+  │   ├── Documents
+  │   └── Expiring Documents
+  ├── Consumables
+  │   ├── Providers
+  │   ├── Materials
+  │   ├── Lots / Stock
+  │   ├── Movements
+  │   └── Reconciliation
+  ├── My Assets
+  └── Reports
+      ├── Inventory by Location
+      ├── Inventory by Status
+      ├── Inventory by Category
+      ├── Inventory by Employee
+      ├── Available Assets
+      ├── Discontinued Assets
+      ├── Uniforms
+      ├── Vehicles
+      └── Consumables
+```
+
+## 5. Wireframes funcionales
+
+### 5.1 Listado de activos
+
+```text
++----------------------------------------------------------------------------------+
+| Asset Inventory > Assets                                      [New Asset]        |
++----------------------------------------------------------------------------------+
+| Filters: [Category v] [Status v] [Warehouse v] [Location v] [Search........]     |
++----------------------------------------------------------------------------------+
+| Inventory | Name        | Category | Brand | Model | Serial | Status | Warehouse |
+|-----------|-------------|----------|-------|-------|--------|--------|-----------|
+| INV-001   | Laptop      | Computer | Dell  | 5420  | SN123  | Avail. | Central   |
+| INV-002   | Monitor     | Periph.  | LG    | 24"   | SN456  | Assign.| Central   |
++----------------------------------------------------------------------------------+
+| [Export PDF] [Export Excel]                                      Page 1 of N     |
++----------------------------------------------------------------------------------+
+```
+
+### 5.2 Ficha de activo
+
+```text
++----------------------------------------------------------------------------------+
+| Asset INV-001 · Laptop Dell 5420                         [Edit] [Assign] [More] |
++----------------------------------------------------------------------------------+
+| General | Technical | Assignment | History | Cost* | Photos                      |
++----------------------------------------------------------------------------------+
+| Status: Available      Warehouse: Central        Location: Main Office           |
+| Serial: SN123          Inventory: INV-001        Category: Computer              |
+| Brand: Dell            Model: 5420               Created: 2026-12-07 by admin    |
++----------------------------------------------------------------------------------+
+| Technical: OS, CPU, RAM, Disk, GPU, MAC, Capture source/date                     |
+| * Cost tab visible only with is_asset_cost_manager                               |
++----------------------------------------------------------------------------------+
+```
+
+### 5.3 Formulario de alta
+
+```text
++----------------------------------------------------------------------------------+
+| New Asset                                                                        |
++----------------------------------------------------------------------------------+
+| Category* [Computer v]   Warehouse* [Central v]   Status* [Available v]          |
+| Name* [________________] Brand [________] Model [________]                       |
+| Serial [______________] Inventory [__________] (manual, unique if required)      |
+| Description [____________________________________________________________]        |
+| [Photo optional]                                                                 |
+| [Save] [Cancel]                                                                  |
++----------------------------------------------------------------------------------+
+```
+
+### 5.4 Ficha técnica
+
+```text
++----------------------------------------------------------------------------------+
+| Technical Sheet                                          [Get System Data]       |
++----------------------------------------------------------------------------------+
+| Source: Agent / Manual        Last update: 2026-12-07 10:15 by jdoe              |
+| OS [Windows 11] Version [23H2] Architecture [x64] Hostname [PC-001]              |
+| CPU [Intel i7] Cores [8] Threads [16] RAM [16384 MB]                             |
+| Disks [SSD 512 GB] GPU [Intel Iris] MAC [AA:BB:CC:DD:EE:FF]                      |
+| Capture date [2026-12-07 10:15] Agent version [1.0.0]                            |
+| [Update Data] [Save]                                                             |
++----------------------------------------------------------------------------------+
+```
+
+### 5.5 Asignación
+
+```text
++----------------------------------------------------------------------------------+
+| Assign Asset INV-001                                                             |
++----------------------------------------------------------------------------------+
+| Employee* [John Doe v]          Employee location: Main Office                   |
+| Delivery location* [Main Office v]  Additional employee location [optional v]    |
+| Date* [2026-12-07]  Responsible* [admin]                                         |
+| Observations [__________________________________________________________]        |
+| [Assign] [Cancel]                                                                |
++----------------------------------------------------------------------------------+
+```
+
+### 5.6 Mis activos
+
+```text
++----------------------------------------------------------------------------------+
+| My Assets                                                                        |
++----------------------------------------------------------------------------------+
+| Item       | Type     | Delivered  | Location    | Status   | Detail             |
+|------------|----------|------------|-------------|----------|--------------------|
+| Laptop     | Computer | 2026-12-01 | Main Office | Assigned | [View]             |
+| Uniform    | Uniform  | 2026-11-15 | Main Office | Assigned | [View]             |
++----------------------------------------------------------------------------------+
+| No cost, supplier, inventory edit or reassignment actions.                       |
++----------------------------------------------------------------------------------+
+```
+
+### 5.7 Consumibles
+
+```text
++----------------------------------------------------------------------------------+
+| Consumables > Lots                                                               |
++----------------------------------------------------------------------------------+
+| Material | Lot    | Warehouse | Provider | Project | On Hand | Min | Status      |
+|----------|--------|-----------|----------|---------|---------|-----|-------------|
+| Cable    | L-001  | Central   | P-01     | WO-100  | 250     | 50  | OK          |
+| Screws   | L-002  | Central   | P-02     | WO-101  | 20      | 40  | Low         |
++----------------------------------------------------------------------------------+
+| [Receive] [Consume] [Return] [Adjust] [Export]                                   |
++----------------------------------------------------------------------------------+
+```
+
+### 5.8 Proveedor
+
+```text
++----------------------------------------------------------------------------------+
+| Consumables > Providers > New Provider                                           |
++----------------------------------------------------------------------------------+
+| Code* [______]  Name* [____________________________]  Tax ID [__________]         |
+| Vendor [optional v]   Subcontractor [optional v]                                 |
+| Contact [______________] Phone [___________] Email [________________]            |
+| [Save] [Cancel]                                                                  |
++----------------------------------------------------------------------------------+
+```
+
+## 6. Validaciones de usabilidad
+
+- Mensajes de error junto al campo y resumen superior.
+- Confirmación antes de descontinuar, dar de baja, reasignar o reponer uniforme.
+- Estados vacíos con acción sugerida.
+- Formularios largos divididos por pestañas.
+- DataTables con paginación, búsqueda y orden.
+- Modo lectura para `is_read_only`.
+- Responsive para "Mis activos" y consulta de fichas.
+- Compatibilidad con Chrome, Edge y Firefox actuales.
+- Costo nunca presente en HTML, JSON, PDF ni Excel sin `is_asset_cost_manager`.

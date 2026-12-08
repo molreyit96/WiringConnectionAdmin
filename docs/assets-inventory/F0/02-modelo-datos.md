@@ -1,0 +1,528 @@
+# F0 · Modelo de datos y diccionario
+
+**App:** `assets`  
+**Base de datos:** PostgreSQL  
+**Estado:** Actualizada con decisiones P-01, P-02, P-03, P-04, P-06 y P-13  
+**Relacionado:** `01-alcance-y-decisiones.md`
+
+## 1. Convenciones
+
+- PK automática `BigAutoField` en todas las tablas nuevas.
+- Fechas de auditoría: `created_at`, `updated_at`; usuario: `created_by`, `updated_by` como FK a `auth.User` con `SET_NULL`.
+- Costos y cantidades con `DecimalField`, nunca `FloatField`.
+- No se eliminan activos ni historiales: se usan estados, `is_active` y auditoría inmutable.
+- Los borrados de catálogos usan `PROTECT` cuando afectan historial.
+- Nombres de tablas generados por Django; no se fuerzan nombres manuales salvo decisión posterior.
+- Los campos de costo solo se incluyen en selectores autorizados.
+- No se modifica `Locations` para agregar jerarquía.
+- La localización de una asignación se guarda como dato histórico; no se hereda por jerarquía.
+
+## 2. Diagrama entidad-relación conceptual
+
+```text
+Employee 1---N AssetAssignment N---1 Asset
+Employee N---1 Locations (localización principal)
+Locations 1---N AssetAssignment (localización exacta de la asignación)
+Employee N---N Locations (employeeLocation; opciones adicionales)
+
+AssetCategory 1---N Asset
+Warehouse 1---N Asset (bodega actual)
+Warehouse 1---N Warehouse (parent/children; subbodegas)
+Warehouse 1---N WarehouseMovement
+Asset 1---1 ComputerAssetDetail
+Asset 1---1 VehicleDetail
+Asset 1---1 UniformDetail
+Asset 1---N AssetPhoto
+Asset 1---N AssetVersion
+Asset 1---N WarehouseMovement
+Asset 1---N AssetAuditLog
+
+Provider N---1 vendor (opcional)
+Provider N---1 subcontractor (opcional)
+Provider 1---N ConsumableLot
+Provider 1---N ConsumableMovement
+ConsumableMaterial 1---N ConsumableLot N---1 Warehouse
+ConsumableLot 1---N ConsumableMovement
+ConsumableMovement N---1 workOrder (proyecto, opcional)
+
+CaptureDevice N---1 User
+Employee 1---1 User
+```
+
+**Notas estructurales:**
+
+- No existe `Locations.parent`.
+- `Warehouse` es independiente de `Locations`; puede tener `parent` solo para subbodegas.
+- No existen `UniformItem`, `UniformDelivery` ni `UniformMovement` por cantidad.
+- Los uniformes son `Asset` con `UniformDetail` y se asignan con `AssetAssignment`.
+- Los consumibles usan `Provider`; no usan FK directa a `subcontractor` ni a `vendor`.
+- `Asset` no guarda `current_location`; la localización se obtiene de la asignación activa o del reporte.
+
+## 3. Catálogos y bodegas
+
+### 3.1 `AssetCategory`
+
+Categorías configurables de activos.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `id` | BigAutoField | PK |
+| `code` | CharField(50) | Único, obligatorio |
+| `name` | CharField(150) | Obligatorio |
+| `kind` | CharField(20), choices | `computer`, `tablet`, `peripheral`, `furniture`, `uniform`, `vehicle`, `other` |
+| `description` | TextField | Opcional |
+| `requires_serial` | BooleanField | Default `True` para serializados |
+| `requires_inventory_number` | BooleanField | Default `True` para serializados; `False` por defecto para uniformes |
+| `requires_technical_sheet` | BooleanField | Default `True` para computador/tablet |
+| `is_active` | BooleanField | Default `True` |
+| `created_at`, `updated_at` | DateTimeField | Auditoría |
+
+**Reglas:**
+
+- No se elimina una categoría con activos asociados.
+- Inactivar una categoría no altera activos existentes.
+- El `kind` define qué ficha y formulario se muestra.
+- Para `kind='uniform'`, la prenda usa `UniformDetail.uniform_code` como identificador individual y no exige `inventory_number`.
+
+### 3.2 `Warehouse`
+
+Bodegas y subbodegas. Es un modelo independiente de `Locations`.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `id` | BigAutoField | PK |
+| `code` | CharField(50) | Único, obligatorio |
+| `name` | CharField(150) | Obligatorio |
+| `warehouse_type` | CharField(20), choices | `central`, `secondary`, `discontinued` |
+| `parent` | FK self | Opcional; permite subbodegas, incluida la de descontinuados |
+| `is_central` | BooleanField | Solo una bodega central activa |
+| `address` | CharField(250) | Opcional; texto libre, no FK a `Locations` |
+| `is_active` | BooleanField | Default `True` |
+| `created_at`, `updated_at` | DateTimeField | Auditoría |
+
+**Restricciones:**
+
+- `UniqueConstraint` condicional para una sola bodega central activa.
+- La bodega de descontinuados debe existir antes de operar RF-08.
+- Un activo siempre debe tener bodega actual válida.
+- No se relaciona con `Locations`; la localización es un dato de asignación/reporte.
+
+## 4. Activos serializados
+
+### 4.1 `Asset`
+
+Activo fijo controlado por unidad.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `id` | BigAutoField | PK |
+| `category` | FK `AssetCategory` | `PROTECT`, obligatorio |
+| `name` | CharField(200) | Obligatorio |
+| `description` | TextField | Opcional |
+| `brand` | CharField(120) | Opcional |
+| `model` | CharField(120) | Opcional |
+| `serial_number` | CharField(120) | Único cuando no está vacío |
+| `inventory_number` | CharField(80) | Único cuando no está vacío; manual; obligatoriedad según categoría |
+| `status` | CharField(20), choices | `available`, `assigned`, `discontinued`, `retired`, `maintenance` |
+| `current_warehouse` | FK `Warehouse` | `PROTECT`, obligatorio |
+| `is_active` | BooleanField | Default `True` |
+| `acquisition_cost` | DecimalField(12,2) | Restringido, opcional |
+| `purchase_date` | DateField | Restringido, opcional |
+| `supplier` | CharField(200) | Restringido, opcional; texto informativo |
+| `replacement_cost` | DecimalField(12,2) | Restringido, opcional |
+| `cost_updated_at` | DateTimeField | Opcional |
+| `cost_updated_by` | FK `User` | Opcional |
+| `created_at`, `updated_at` | DateTimeField | Auditoría |
+| `created_by`, `updated_by` | FK `User` | Auditoría |
+
+**Restricciones:**
+
+- `UniqueConstraint` condicional en `serial_number`.
+- `UniqueConstraint` condicional en `inventory_number`.
+- `CheckConstraint` de costos >= 0.
+- Un activo `available` debe tener bodega; no puede asignarse si no está disponible.
+- Un activo `discontinued` o `retired` no puede asignarse.
+- El número de inventario no se reutiliza al pasar a baja.
+- No existe `current_location`; la localización se toma de `AssetAssignment.location`.
+
+**Índices:**
+
+- `category`, `status`, `current_warehouse`, `inventory_number`, `serial_number`.
+- Compuesto `status + current_warehouse`.
+- `brand`, `model` para filtros de RF-07.
+
+### 4.2 `AssetPhoto`
+
+Fotografías opcionales del activo.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `asset` | FK `Asset` | `CASCADE`, obligatorio |
+| `image` | ImageField | `upload_to='assets/photos/'` |
+| `caption` | CharField(200) | Opcional |
+| `is_primary` | BooleanField | Default `False` |
+| `created_at` | DateTimeField | Auditoría |
+| `created_by` | FK `User` | Auditoría |
+
+**Restricción:** una sola foto primaria por activo, validada en servicio.
+
+### 4.3 `ComputerAssetDetail`
+
+Ficha técnica de equipo de cómputo o tablet. Es la tabla destino del endpoint de captura.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `asset` | OneToOne `Asset` | `CASCADE` |
+| `os_name` | CharField(100) | Opcional |
+| `os_version` | CharField(100) | Opcional |
+| `architecture` | CharField(50) | Opcional |
+| `hostname` | CharField(150) | Opcional |
+| `processor` | CharField(200) | Opcional |
+| `cores` | PositiveIntegerField | Opcional |
+| `threads` | PositiveIntegerField | Opcional |
+| `ram_total_mb` | PositiveIntegerField | Opcional |
+| `disks` | JSONField | Lista de discos reportados por el agente |
+| `gpu` | CharField(200) | Opcional |
+| `mac_addresses` | JSONField | Lista de direcciones MAC reportadas |
+| `detected_serial_number` | CharField(120) | Opcional; valor capturado para comparar con `Asset.serial_number` |
+| `agent_version` | CharField(50) | Opcional |
+| `capture_source` | CharField(20), choices | `manual`, `agent`, `import` |
+| `captured_at` | DateTimeField | Opcional; fecha reportada por el agente |
+| `received_at` | DateTimeField | Opcional; fecha de recepción en el servidor |
+| `raw_payload` | JSONField | Payload original del agente |
+| `updated_at` | DateTimeField | Auditoría |
+| `updated_by` | FK `User` | Auditoría |
+
+**Regla:** todos los campos técnicos son opcionales; la ficha se crea aunque falten datos (RF-04/AC-04.2).
+
+### 4.4 `VehicleDetail`
+
+Ficha específica de vehículo.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `asset` | OneToOne `Asset` | `CASCADE` |
+| `license_plate` | CharField(20) | Único, obligatorio |
+| `vin` | CharField(50) | Único, obligatorio |
+| `year` | PositiveSmallIntegerField | Opcional |
+| `color` | CharField(50) | Opcional |
+| `vehicle_type` | CharField(80) | Opcional |
+| `mileage` | PositiveIntegerField | Default `0` |
+| `soat_number` | CharField(80) | Opcional |
+| `soat_expiry` | DateField | Opcional |
+| `technomechanical_number` | CharField(80) | Opcional |
+| `technomechanical_expiry` | DateField | Opcional |
+| `insurance_number` | CharField(80) | Opcional |
+| `insurance_expiry` | DateField | Opcional |
+| `updated_at` | DateTimeField | Auditoría |
+| `updated_by` | FK `User` | Auditoría |
+
+**Índices:** `license_plate`, `vin`, fechas de vencimiento.
+
+**Pendiente P-05:** si se requieren archivos adjuntos de documentos, se agrega un modelo de documentos; por ahora se guardan metadatos y vencimientos.
+
+### 4.5 `UniformDetail`
+
+Ficha de una prenda individual serializada. Cada fila representa una unidad física asignable.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `asset` | OneToOne `Asset` | `CASCADE`; el activo debe ser de categoría `uniform` |
+| `uniform_code` | CharField(80) | Único, obligatorio; identificador individual de la prenda |
+| `garment_type` | CharField(120) | Obligatorio |
+| `size` | CharField(30) | Obligatorio |
+| `color` | CharField(50) | Opcional |
+| `lot_code` | CharField(80) | Obligatorio; trazabilidad de lote |
+| `replaces_uniform` | FK self | Opcional; enlace al uniforme reemplazado |
+| `notes` | TextField | Opcional |
+| `created_at`, `updated_at` | DateTimeField | Auditoría |
+
+**Reglas:**
+
+- No existe stock por cantidad; cada prenda es un `Asset`.
+- La entrega, devolución y reasignación usan `AssetAssignment`.
+- La reposición se registra cerrando la asignación anterior, creando/asignando la nueva prenda y auditando la acción `replacement`.
+- `Asset.inventory_number` no es obligatorio para uniformes por defecto.
+- No se puede asignar una prenda `discontinued` o `retired`.
+
+### 4.6 `AssetVersion`
+
+Historial de versiones de ficha técnica y auditoría de upgrades.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `asset` | FK `Asset` | `CASCADE`, obligatorio |
+| `version_number` | PositiveIntegerField | Consecutivo por activo |
+| `snapshot` | JSONField | Copia de la ficha al momento |
+| `changed_fields` | JSONField | Campos modificados |
+| `source` | CharField(20), choices | `manual`, `agent`, `upgrade`, `import` |
+| `created_at` | DateTimeField | Auditoría |
+| `created_by` | FK `User` | Auditoría |
+
+**Restricción:** `UniqueConstraint(asset, version_number)`.
+
+## 5. Asignaciones y movimientos
+
+### 5.1 `AssetAssignment`
+
+Asignación formal de un activo o uniforme a un empleado.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `asset` | FK `Asset` | `PROTECT`, obligatorio |
+| `employee` | FK `Employee` | `PROTECT`, obligatorio |
+| `location` | FK `Locations` | `PROTECT`, obligatorio; localización exacta de la asignación |
+| `assigned_at` | DateTimeField | Obligatorio |
+| `assigned_by` | FK `User` | `SET_NULL` |
+| `observations` | TextField | Opcional |
+| `returned_at` | DateTimeField | Opcional; null = activa |
+| `returned_by` | FK `User` | Opcional |
+| `return_reason` | CharField(250) | Opcional |
+| `final_status` | CharField(20) | Opcional |
+
+**Restricciones:**
+
+- `UniqueConstraint(asset, condition=returned_at is null)` para una sola asignación activa.
+- No se asigna a empleado inactivo.
+- No se asigna activo no disponible.
+- La localización por defecto es `Employee.Location`; se puede elegir una adicional de `employeeLocation`.
+- La localización se guarda en la asignación para reportes y alcance del manager.
+- No se aplica herencia por localizaciones hijas.
+
+### 5.2 `WarehouseMovement`
+
+Movimientos de bodega del activo.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `asset` | FK `Asset` | `PROTECT` |
+| `from_warehouse` | FK `Warehouse` | Opcional |
+| `to_warehouse` | FK `Warehouse` | Opcional |
+| `movement_type` | CharField(30), choices | `entry`, `exit`, `transfer`, `discontinuation`, `retirement`, `return` |
+| `reason` | CharField(250) | Obligatorio |
+| `notes` | TextField | Opcional |
+| `created_at` | DateTimeField | Auditoría |
+| `created_by` | FK `User` | Auditoría |
+
+**Regla:** todo cambio de bodega genera movimiento y registro de auditoría.
+
+### 5.3 Ciclo de vida del uniforme
+
+```text
+Recepción de prenda -> Asset + UniformDetail disponible en bodega
+Asignación -> AssetAssignment(asset=uniforme, employee, location)
+Devolución -> cierra AssetAssignment y devuelve a bodega
+Reposición -> cierra asignación anterior, asigna nueva prenda, audit action=replacement
+Baja -> Asset.status=discontinued/retired; conserva historial
+```
+
+No se descuenta stock; se cambia el estado y la asignación de la unidad.
+
+## 6. Consumibles de instalación
+
+### 6.1 `Provider`
+
+Proveedor de materiales. Puede estar asociado opcionalmente a un `vendor` y/o `subcontractor` existente.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `id` | BigAutoField | PK |
+| `code` | CharField(50) | Único, obligatorio |
+| `name` | CharField(200) | Obligatorio |
+| `tax_id` | CharField(50) | Opcional |
+| `vendor` | FK `vendor` | Opcional; `SET_NULL` |
+| `subcontractor` | FK `subcontractor` | Opcional; `SET_NULL` |
+| `contact_name` | CharField(150) | Opcional |
+| `phone` | CharField(50) | Opcional |
+| `email` | EmailField | Opcional |
+| `is_active` | BooleanField | Default `True` |
+| `created_at`, `updated_at` | DateTimeField | Auditoría |
+
+**Reglas:**
+
+- Un mismo material puede recibirse de distintos proveedores.
+- El proveedor se registra por lote y por movimiento.
+- No se usa `subcontractor` ni `vendor` como FK directa de consumibles.
+
+### 6.2 `ConsumableMaterial`
+
+Material fungible de instalación.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `id` | BigAutoField | PK |
+| `code` | CharField(60) | Único |
+| `name` | CharField(200) | Obligatorio |
+| `description` | TextField | Opcional |
+| `unit_of_measure` | CharField(30) | Obligatorio |
+| `ownership` | CharField(20), choices | `company`, `third_party` |
+| `minimum_stock` | DecimalField(12,2) | >= 0 |
+| `is_active` | BooleanField | Default `True` |
+| `created_at`, `updated_at` | DateTimeField | Auditoría |
+
+**Regla:** solo se controla stock de materiales de instalación; no se trata como activo serializado.
+
+### 6.3 `ConsumableLot`
+
+Lote recibido de un material, desde un proveedor concreto.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `material` | FK `ConsumableMaterial` | `PROTECT` |
+| `lot_code` | CharField(80) | Obligatorio |
+| `warehouse` | FK `Warehouse` | `PROTECT` |
+| `provider` | FK `Provider` | Obligatorio; `PROTECT` |
+| `project` | FK `workOrder` | Opcional |
+| `quantity_received` | DecimalField(12,2) | >= 0 |
+| `quantity_on_hand` | DecimalField(12,2) | >= 0 |
+| `unit_cost` | DecimalField(12,2) | Restringido |
+| `received_date` | DateField | Obligatorio |
+| `is_active` | BooleanField | Default `True` |
+| `created_at`, `updated_at` | DateTimeField | Auditoría |
+
+**Restricción:** único por `material + lot_code + warehouse + provider`.
+
+### 6.4 `ConsumableMovement`
+
+Recepción, consumo, devolución y ajuste.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `material` | FK `ConsumableMaterial` | `PROTECT` |
+| `lot` | FK `ConsumableLot` | `PROTECT` |
+| `movement_type` | CharField(20), choices | `receipt`, `consumption`, `return`, `adjustment` |
+| `quantity` | DecimalField(12,2) | > 0 |
+| `movement_date` | DateField | Obligatorio |
+| `employee` | FK `Employee` | Opcional; responsable |
+| `project` | FK `workOrder` | Opcional |
+| `provider` | FK `Provider` | Opcional; se hereda del lote si no se informa |
+| `notes` | TextField | Opcional |
+| `created_at` | DateTimeField | Auditoría |
+| `created_by` | FK `User` | Auditoría |
+
+**Regla:** el saldo se actualiza con transacción y bloqueo; no se permite cantidad negativa.
+
+## 7. Captura automática
+
+### 7.1 `CaptureDevice`
+
+Token revocable por usuario y dispositivo para el agente externo.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `id` | BigAutoField | PK |
+| `user` | FK `User` | `PROTECT`, obligatorio |
+| `device_name` | CharField(150) | Obligatorio |
+| `device_identifier` | CharField(150) | Único, obligatorio |
+| `token_hash` | CharField(128) | Único, obligatorio; nunca se guarda el token plano |
+| `is_active` | BooleanField | Default `True` |
+| `last_seen_at` | DateTimeField | Opcional |
+| `revoked_at` | DateTimeField | Opcional |
+| `created_at` | DateTimeField | Auditoría |
+| `created_by` | FK `User` | Auditoría |
+
+**Regla:** un token revocado o inactivo no puede capturar ni actualizar activos.
+
+### 7.2 Contrato de captura
+
+- Endpoint: `POST /assets/api/capture/`.
+- Autenticación: `Authorization: Bearer <token>`; el token se valida contra `CaptureDevice.token_hash`.
+- Payload: `asset_id` opcional, `hostname`, `os_name`, `os_version`, `architecture`, `processor`, `cores`, `threads`, `ram_total_mb`, `disks[]`, `gpu`, `mac_addresses[]`, `serial_number`, `captured_at`, `agent_version`.
+- No se acepta `inventory_number` ni campos de costo desde el agente.
+- Si `asset_id` existe, actualiza ese activo.
+- Si no hay `asset_id` pero el `serial_number` coincide con un activo existente, actualiza ese activo.
+- Si no hay coincidencia, crea un activo borrador en la categoría y bodega por defecto configuradas, sin número de inventario.
+- Respuesta: `asset_id`, `created`, `updated_fields`, `missing_fields`, `errors`.
+- Toda captura se audita con usuario, dispositivo, IP, fecha y `agent_version`.
+
+## 8. Auditoría
+
+### 8.1 `AssetAuditLog`
+
+Bitácora explícita de operaciones relevantes.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `entity_type` | CharField(30), choices | `asset`, `assignment`, `warehouse`, `uniform`, `provider`, `consumable`, `cost`, `capture_device` |
+| `entity_id` | CharField(64) | ID afectado |
+| `action` | CharField(40) | `create`, `update`, `assign`, `unassign`, `return`, `replacement`, `discontinue`, `retire`, `cost_change`, `agent_capture`, `revoke_token`, `denied` |
+| `before` | JSONField | Valores anteriores |
+| `after` | JSONField | Valores nuevos |
+| `reason` | CharField(250) | Opcional |
+| `user` | FK `User` | `SET_NULL` |
+| `capture_device` | FK `CaptureDevice` | Opcional |
+| `created_at` | DateTimeField | Indexado |
+| `ip_address` | GenericIPAddressField | Opcional |
+| `user_agent` | CharField(300) | Opcional |
+
+**Índices:** `(entity_type, entity_id)`, `created_at`, `user`.
+
+## 9. Cambios en modelos existentes
+
+| Modelo | Cambio | Motivo |
+|---|---|---|
+| `Employee` | Agregar `is_asset_cost_manager = BooleanField(default=False)` | Permiso explícito de costo RF-12; asignable por quien administra roles |
+| `Employee` | Exponer el flag en el formulario de empleado/roles | Permitir asignación por usuarios autorizados |
+| `Locations` | Sin cambios | P-01: no se agrega jerarquía |
+| `Employee.termination_date` | Sin cambio de esquema | P-13: se castea a fecha en reportes |
+
+**No se ejecuta data migration** para `is_asset_cost_manager`: todos los empleados inician en `False` y el permiso se asigna explícitamente desde la administración de roles.
+
+## 10. Migraciones previstas
+
+1. `assets.0001_initial`: catálogos, bodegas, activos, fichas, asignaciones, movimientos, uniformes serializados, proveedores, consumibles, dispositivos de captura y auditoría.
+2. `workOrder.XXXX_employee_is_asset_cost_manager`: solo cambio de esquema, sin data migration.
+3. `assets.0002_seed_categories_warehouses`: datos semilla de categorías y bodegas iniciales.
+
+No se crean migraciones para `Locations.parent` ni para `Employee.termination_date`.
+
+Las migraciones se aplicarán primero en local y staging; no se editarán migraciones ya aplicadas.
+
+## 11. Diccionario de estados
+
+### Activo (`Asset.status`)
+
+| Estado | Significado | Transiciones permitidas |
+|---|---|---|
+| `available` | Disponible en bodega | `assigned`, `discontinued`, `retired`, `maintenance` |
+| `assigned` | Asignado a empleado | `available`, `discontinued`, `maintenance` |
+| `maintenance` | En mantenimiento | `available`, `discontinued` |
+| `discontinued` | Descontinuado, no asignable | `retired`, `available` solo con autorización |
+| `retired` | Baja definitiva | Ninguna |
+
+### Uniforme
+
+| Estado | Regla |
+|---|---|
+| `available` | Prenda disponible en bodega, asignable |
+| `assigned` | Prenda entregada a un empleado mediante `AssetAssignment` |
+| `discontinued` | Prenda retirada del servicio; no asignable |
+| `retired` | Baja definitiva; conserva historial |
+| Reposición | Cierra la asignación anterior y asigna una nueva prenda; se audita como `replacement` |
+
+### Asignación
+
+| Estado | Regla |
+|---|---|
+| Activa | `returned_at` nulo; una sola por activo |
+| Cerrada | `returned_at` informado; conserva historial |
+| Reasignada | Cierra una asignación y crea otra en la misma transacción |
+
+### Consumible
+
+| Movimiento | Efecto |
+|---|---|
+| `receipt` | Aumenta saldo del lote |
+| `consumption` | Disminuye saldo; requiere proyecto/instalación |
+| `return` | Aumenta saldo o registra devolución al proveedor |
+| `adjustment` | Corrige saldo con motivo y auditoría |
+
+## 12. Pendientes de modelo
+
+- P-05: confirmar si los documentos de vehículo requieren archivos adjuntos o solo metadatos/vencimientos.
+- P-07: confirmar formato y reglas del número de inventario físico.
+- P-08: confirmar bodegas iniciales y subbodegas.
+- P-09: confirmar listado de prendas, tallas, lotes y códigos de uniforme.
+- P-10: confirmar listado de vehículos, placas, documentos y responsables.
+- P-12: confirmar estrategia de carga inicial.
+- P-14: confirmar si `maintenance` aplica solo a vehículos o a todos los activos.

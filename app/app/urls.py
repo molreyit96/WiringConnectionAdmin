@@ -211,6 +211,8 @@ urlpatterns = [
      path('change-password/', viewHome.change_password, name='change_password'),
          # Mobile URLs
         path('mobile/', include('mobile.urls')), 
+        # Asset Inventory URLs
+        path('assets/', include('assets.urls')),
     ]
 
 if settings.DEBUG:

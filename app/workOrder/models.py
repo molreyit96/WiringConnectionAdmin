@@ -71,6 +71,7 @@ class Employee(models.Model):
     is_mobile = models.BooleanField(default=False)
     is_read_only = models.BooleanField(default=False)
     accounts_payable = models.BooleanField(default=False)
+    is_asset_cost_manager = models.BooleanField(default=False)
 
     def __str__(self):
         return self.first_name + ", " + self.last_name

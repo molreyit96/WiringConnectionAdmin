@@ -1,0 +1,83 @@
+# F0 · Pendientes de confirmación y aprobación
+
+**Estado:** Decisiones P-01, P-02, P-03, P-04, P-06 y P-13 cerradas. Los pendientes P-05, P-07 a P-12 y P-14 no bloquean el inicio de F1.  
+**Responsable de cierre:** cliente/área administrativa + líder técnico.  
+**Fecha de actualización:** 2026-12-08.
+
+## 1. Decisiones cerradas
+
+| ID | Tema | Decisión aplicada |
+|---|---|---|
+| **P-01** | Jerarquía de localizaciones | No se agrega `Locations.parent` ni alcance de localizaciones hijas. El manager opera sobre su localización exacta. La localización es dato de asignación y reporte. Las bodegas son modelos independientes de `Locations` y se relacionan con activos/movimientos. |
+| **P-02** | Permiso de costo | Se agrega `Employee.is_asset_cost_manager`. Lo asigna quien ya administra roles. No se concede automáticamente a administradores y no se ejecuta data migration. |
+| **P-03** | Uniformes | Se modelan como unidades individuales serializadas: `Asset` + `UniformDetail` con `uniform_code` único. Cada prenda se asigna a un empleado mediante `AssetAssignment`. No se controla stock por cantidad. |
+| **P-04** | Tercero de consumibles | Se crea el modelo nuevo `Provider`, con asociación opcional a `vendor` y/o `subcontractor`. El proveedor se registra por lote/movimiento. Un mismo producto puede recibirse de distintos proveedores. Aplica al stock de materiales de instalación. |
+| **P-06** | Agente local | Endpoint Django en este repositorio + agente externo. `POST /assets/api/capture/` con token de usuario/dispositivo revocable. Payload sin `inventory_number` ni costo. La interfaz solo muestra estado/instrucciones; no ejecuta comandos remotos. |
+| **P-13** | Fecha de baja del empleado | Se usa `is_active=False` y el `termination_date` existente. En reportes se castea de forma segura a fecha; si es inválido se muestra "sin fecha válida". No se agrega campo fecha ni se ejecuta data migration. |
+
+## 2. Decisiones pendientes no bloqueantes
+
+| ID | Tema | Propuesta actual | Fase en que se requiere |
+|---|---|---|---|
+| **P-05** | Documentos de vehículo | Guardar metadatos y vencimientos; archivos adjuntos opcionales si el cliente los solicita | Antes de cerrar RF-15 |
+| **P-07** | Formato de inventario físico | Texto libre único, digitado manualmente; validación de patrón solo si el cliente lo define | Antes de F3 |
+| **P-08** | Bodegas iniciales | Una central, una de descontinuados y subbodegas según operación | Antes de seeds/carga inicial |
+| **P-09** | Uniformes a controlar | Listado de prendas, tallas, lotes y códigos individuales | Antes de F3/UAT |
+| **P-10** | Vehículos a controlar | Listado de placas, documentos y responsables | Antes de F3/UAT |
+| **P-11** | Reportes | Columnas y formatos exactos por reporte | Antes de F4/UAT |
+| **P-12** | Carga inicial | Estrategia desde Excel/CSV, responsable y fecha | Antes de despliegue |
+| **P-14** | Estado `maintenance` | Aplicar solo a vehículos o a todos los activos | Antes de F3 |
+
+## 3. Supuestos validados
+
+- [x] Los roles actuales de `Employee` son suficientes, con el flag adicional `is_asset_cost_manager`.
+- [x] El costo no se concede automáticamente a Admin/Súper Admin; requiere el flag explícito.
+- [x] El manager puede asignar, desasignar y reasignar dentro de su localización exacta, sin hijos.
+- [x] El supervisor solo consulta/solicita; no asigna directamente.
+- [x] El usuario final no puede editar inventario ni reasignar.
+- [x] Los uniformes se controlan como unidades serializadas, no por cantidad.
+- [x] Los vehículos se controlan por placa y VIN únicos.
+- [x] Los consumibles de terceros no se deprecian.
+- [x] Los consumibles usan `Provider` y pueden tener varios proveedores por material.
+- [x] La interfaz será en inglés, como el panel actual.
+- [x] Los reportes se exportan en PDF y Excel/CSV.
+- [x] La bodega central y la de descontinuados se crean antes de la carga inicial.
+- [x] No se implementa jerarquía de localizaciones.
+- [x] `termination_date` se parsea en reportes, sin migración de datos.
+
+## 4. Dependencias externas
+
+| Dependencia | Responsable | Necesaria para | Fecha límite |
+|---|---|---|---|
+| Agente local Windows/WMI-CIM | TI / desarrollo externo | RF-05 | Antes de F4 |
+| Listado de uniformes | Cliente | Datos semilla y UAT | Antes de F3 |
+| Listado de vehículos | Cliente | Datos semilla y UAT | Antes de F3 |
+| Catálogo/datos de proveedores | Cliente | RF-16 | Antes de F3 |
+| Bodegas y localizaciones iniciales | Cliente | Seeds y asignaciones | Antes de F1 |
+| Formatos de reporte | Cliente | F4/UAT | Antes de F4 |
+| Acceso a staging y datos de prueba | TI | QA/UAT | Antes de F3 |
+
+## 5. Acta de cierre de F0
+
+| Ítem | Estado | Observación |
+|---|---|---|
+| Alcance y límites aprobados | Cerrado por decisión del cliente | Incluye P-01, P-02, P-03, P-04, P-06 y P-13 |
+| Modelo de datos aprobado | Actualizado | Pendientes P-05, P-07, P-08 y P-14 no bloquean DB inicial |
+| Reglas de negocio aprobadas | Actualizado | Sin jerarquía de localizaciones; uniformes serializados; proveedor por lote |
+| Matriz de permisos aprobada | Actualizado | Costo con `is_asset_cost_manager`; manager por localización exacta |
+| Backlog RF/AC aprobado | Actualizado | Incluye bloque DB-01 a DB-07 |
+| Plan de pruebas aprobado | Actualizado | Incluye token de agente, uniformes serializados y múltiples proveedores |
+| Contrato del agente aprobado | Cerrado | Endpoint, token, payload y respuesta definidos |
+| Sin preguntas bloqueantes para F1 | Sí | Pendientes restantes son no bloqueantes |
+
+**Aprobado por:** ______________________________  
+**Cargo:** ______________________________  
+**Fecha:** ______________________________
+
+## 6. Siguiente paso al cerrar F0
+
+1. La documentación F0 queda actualizada con las decisiones del cliente.
+2. Iniciar el bloque `DB-01` a `DB-07` definido en `04-backlog-rf-ac.md`.
+3. No hacer commits, push ni cambios en Git sin autorización.
+4. Consultar al usuario antes de guardar cambios de código o avanzar al siguiente bloque.
+5. Mantener los pendientes P-05, P-07 a P-12 y P-14 para las fases indicadas, sin bloquear F1.

@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'authentication',
     'workOrder',
+    'assets',
     'mobile',
     'import_export',
     'sequences.apps.SequencesConfig',
