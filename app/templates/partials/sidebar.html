@@ -62,6 +62,7 @@
             <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:asset_list' %}"><i class="icon ion-md-cube"></i> Assets</a></li>
             {% if emp.is_superAdmin or emp.is_admin or emp.is_manager or emp.is_supervisor or user.is_staff %}
               <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:assignment_list' %}"><i class="icon ion-md-swap"></i> Assignments</a></li>
+              <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:report_list' %}"><i class="icon ion-md-stats"></i> Reports</a></li>
             {% endif %}
             {% if emp %}
               <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:my_assets' %}"><i class="icon ion-md-person"></i> My Assets</a></li>

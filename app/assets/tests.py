@@ -1,3 +1,4 @@
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -15,6 +16,7 @@ from assets.models import (
     AssetCategory,
     AssetVersion,
     CaptureDevice,
+    ComputerAssetDetail,
     ConsumableLot,
     ConsumableMaterial,
     ConsumableMovement,
@@ -23,7 +25,7 @@ from assets.models import (
     Warehouse,
     WarehouseMovement,
 )
-from workOrder.models import Employee, Locations
+from workOrder.models import Employee, Locations, employeeLocation
 
 
 class AssetModelConstraintTests(TestCase):
@@ -579,6 +581,30 @@ class AssetServiceTests(TestCase):
                 {'current_warehouse': self.secondary_warehouse},
             )
 
+    def test_assignment_rejects_location_not_available_to_employee(self):
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        with self.assertRaises(services.AssetValidationError):
+            services.assign_asset(
+                self.admin_user,
+                asset,
+                self.employee,
+                location=self.other_location,
+            )
+
+    def test_assignment_allows_employee_additional_location(self):
+        employeeLocation.objects.create(
+            employeeID=self.employee,
+            LocationID=self.other_location,
+        )
+        asset = services.create_asset(self.admin_user, self.asset_data())
+        assignment = services.assign_asset(
+            self.admin_user,
+            asset,
+            self.employee,
+            location=self.other_location,
+        )
+        self.assertEqual(assignment.location, self.other_location)
+
     def test_return_before_assignment_is_rejected(self):
         asset = services.create_asset(self.admin_user, self.asset_data())
         assignment = services.assign_asset(
@@ -712,6 +738,10 @@ class AssetViewTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_manager_return_view_denies_outside_location(self):
+        employeeLocation.objects.create(
+            employeeID=self.plain_employee,
+            LocationID=self.other_location,
+        )
         asset = self.create_asset()
         assignment = services.assign_asset(
             self.admin_user,
@@ -734,3 +764,526 @@ class AssetViewTests(TestCase):
         self.client.force_login(self.manager_user)
         response = self.client.get(reverse('assets:assignment_return', args=[assignment.pk]))
         self.assertEqual(response.status_code, 200)
+
+
+    def test_asset_detail_technical_tab_renders(self):
+        asset = self.create_asset()
+        ComputerAssetDetail.objects.update_or_create(
+            asset=asset,
+            defaults={
+                'hostname': 'PC-VIEW-01',
+                'os_name': 'Windows',
+                'os_version': '11',
+                'capture_source': 'agent',
+                'agent_version': '1.2.3',
+            },
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_detail', args=[asset.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Technical sheet')
+        self.assertContains(response, 'PC-VIEW-01')
+        self.assertContains(response, 'Get System Data')
+        self.assertContains(response, 'Export PDF')
+        self.assertContains(response, 'Version history')
+        self.assertContains(response, 'Current v1')
+
+    def test_technical_update_creates_version_and_preserves_inventory(self):
+        asset = self.create_asset()
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:asset_detail', args=[asset.pk]),
+            {
+                'hostname': 'PC-UPDATED-01',
+                'os_name': 'Windows',
+                'os_version': '11 Pro',
+                'architecture': 'x86_64',
+                'processor': 'Intel i7',
+                'cores': '8',
+                'threads': '16',
+                'ram_total_mb': '16384',
+                'disks': '[{"model": "SSD", "size_gb": 512}]',
+                'gpu': 'Intel Iris',
+                'mac_addresses': '["AA:BB:CC:DD:EE:FF"]',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        asset.refresh_from_db()
+        self.assertEqual(asset.inventory_number, 'VIEW-INV-1')
+        detail = ComputerAssetDetail.objects.get(asset=asset)
+        self.assertEqual(detail.hostname, 'PC-UPDATED-01')
+        self.assertEqual(detail.capture_source, 'manual')
+        self.assertEqual(detail.cores, 8)
+        versions = list(AssetVersion.objects.filter(asset=asset).order_by('version_number'))
+        self.assertEqual(len(versions), 2)
+        version = versions[-1]
+        self.assertEqual(version.version_number, 2)
+        self.assertEqual(version.source, 'manual')
+        self.assertIn('hostname', version.changed_fields['technical'])
+        self.assertEqual(
+            version.snapshot['computer_detail']['hostname'],
+            'PC-UPDATED-01',
+        )
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='asset',
+                entity_id=str(asset.pk),
+                action='update',
+            ).exists()
+        )
+
+    def test_technical_update_denied_for_plain_user(self):
+        asset = self.create_asset()
+        self.client.force_login(self.plain_user)
+        response = self.client.post(
+            reverse('assets:asset_detail', args=[asset.pk]),
+            {'hostname': 'DENIED-PC'},
+        )
+        self.assertEqual(response.status_code, 403)
+        detail = ComputerAssetDetail.objects.get(asset=asset)
+        self.assertNotEqual(detail.hostname, 'DENIED-PC')
+
+    def test_technical_pdf_export(self):
+        asset = self.create_asset()
+        ComputerAssetDetail.objects.update_or_create(
+            asset=asset,
+            defaults={
+                'hostname': 'PC-PDF-01',
+                'os_name': 'Windows',
+                'capture_source': 'manual',
+            },
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_technical_pdf', args=[asset.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertTrue(response.content.startswith(b'%PDF-'))
+        self.assertIn('attachment;', response['Content-Disposition'])
+
+
+class AssetReportTests(TestCase):
+    def setUp(self):
+        self.location = Locations.objects.create(LocationID=9301, name='Report Main')
+        self.other_location = Locations.objects.create(LocationID=9302, name='Report Other')
+        self.warehouse = Warehouse.objects.create(
+            code='central-report',
+            name='Central Report',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.secondary_warehouse = Warehouse.objects.create(
+            code='secondary-report',
+            name='Secondary Report',
+            warehouse_type='secondary',
+        )
+        self.category = AssetCategory.objects.create(
+            code='computer-report',
+            name='Computer Report',
+            kind='computer',
+        )
+        self.admin_user = User.objects.create_user(username='report-admin', password='test')
+        self.admin = Employee.objects.create(
+            employeeID=9301,
+            first_name='Report',
+            last_name='Admin',
+            Location=self.location,
+            user=self.admin_user,
+            is_admin=True,
+        )
+        self.cost_admin_user = User.objects.create_user(username='report-cost-admin', password='test')
+        self.cost_admin = Employee.objects.create(
+            employeeID=9302,
+            first_name='Report',
+            last_name='Cost',
+            Location=self.location,
+            user=self.cost_admin_user,
+            is_admin=True,
+            is_asset_cost_manager=True,
+        )
+        self.manager_user = User.objects.create_user(username='report-manager', password='test')
+        self.manager = Employee.objects.create(
+            employeeID=9303,
+            first_name='Report',
+            last_name='Manager',
+            Location=self.location,
+            user=self.manager_user,
+            is_manager=True,
+        )
+        self.plain_user = User.objects.create_user(username='report-user', password='test')
+        self.plain_employee = Employee.objects.create(
+            employeeID=9304,
+            first_name='Report',
+            last_name='User',
+            Location=self.location,
+            user=self.plain_user,
+            is_active=True,
+        )
+
+    def create_asset(self, name='Report Laptop', serial='REPORT-SN-1', user=None, **overrides):
+        data = {
+            'category': self.category,
+            'name': name,
+            'serial_number': serial,
+            'inventory_number': f'INV-{serial}',
+            'current_warehouse': self.warehouse,
+        }
+        data.update(overrides)
+        return services.create_asset(user or self.admin_user, data)
+
+    def test_report_requires_report_role(self):
+        self.client.force_login(self.plain_user)
+        response = self.client.get(reverse('assets:report_list'))
+        self.assertEqual(response.status_code, 403)
+
+    def test_report_export_requires_report_role(self):
+        self.client.force_login(self.plain_user)
+        response = self.client.get(reverse('assets:report_export'))
+        self.assertEqual(response.status_code, 403)
+
+    def test_report_renders_and_filters(self):
+        self.create_asset(name='Report Laptop')
+        self.client.force_login(self.admin_user)
+        response = self.client.get(
+            reverse('assets:report_list'),
+            {'status': 'available', 'category': self.category.pk},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Report Laptop')
+        empty_response = self.client.get(reverse('assets:report_list'), {'status': 'retired'})
+        self.assertNotContains(empty_response, 'Report Laptop')
+
+    def test_manager_report_is_scoped_to_visible_assets(self):
+        self.create_asset(name='Central Laptop', serial='REPORT-SN-CENTRAL')
+        secondary_asset = self.create_asset(name='Secondary Laptop', serial='REPORT-SN-SECONDARY')
+        services.move_asset(
+            self.admin_user,
+            secondary_asset,
+            self.secondary_warehouse,
+            'Move to secondary',
+        )
+        self.client.force_login(self.manager_user)
+        response = self.client.get(reverse('assets:report_list'))
+        self.assertContains(response, 'Central Laptop')
+        self.assertNotContains(response, 'Secondary Laptop')
+
+    def test_csv_export_hides_cost_without_cost_permission(self):
+        self.create_asset(
+            name='Costly Laptop',
+            serial='REPORT-SN-COST-HIDDEN',
+            user=self.cost_admin_user,
+            acquisition_cost=Decimal('1234.00'),
+            replacement_cost=Decimal('1500.00'),
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:report_export'))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertNotIn('Acquisition cost', content)
+        self.assertNotIn('1234.00', content)
+        self.assertIn('Costly Laptop', content)
+
+    def test_csv_export_includes_cost_with_cost_permission(self):
+        self.create_asset(
+            name='Costly Laptop',
+            serial='REPORT-SN-COST-VISIBLE',
+            user=self.cost_admin_user,
+            acquisition_cost=Decimal('1234.00'),
+            replacement_cost=Decimal('1500.00'),
+        )
+        self.client.force_login(self.cost_admin_user)
+        response = self.client.get(reverse('assets:report_export'))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn('Acquisition cost', content)
+        self.assertIn('1234.00', content)
+        self.assertIn('attachment; filename=', response['Content-Disposition'])
+        self.assertIn('.csv', response['Content-Disposition'])
+
+    def test_excel_export_returns_workbook(self):
+        self.create_asset(name='Excel Laptop', serial='REPORT-SN-EXCEL')
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:report_export_excel'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/vnd.ms-excel')
+        self.assertIn('.xls', response['Content-Disposition'])
+        self.assertTrue(response.content.startswith(b'\xd0\xcf\x11\xe0'))
+
+    def test_pdf_export_returns_pdf(self):
+        self.create_asset(name='PDF Laptop', serial='REPORT-SN-PDF')
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:report_export_pdf'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertIn('.pdf', response['Content-Disposition'])
+        self.assertTrue(response.content.startswith(b'%PDF'))
+
+    def test_excel_and_pdf_export_require_report_role(self):
+        self.client.force_login(self.plain_user)
+        excel_response = self.client.get(reverse('assets:report_export_excel'))
+        pdf_response = self.client.get(reverse('assets:report_export_pdf'))
+        self.assertEqual(excel_response.status_code, 403)
+        self.assertEqual(pdf_response.status_code, 403)
+
+    def test_pending_returns_show_safe_termination_date(self):
+        asset = self.create_asset()
+        services.assign_asset(
+            self.admin_user,
+            asset,
+            self.plain_employee,
+            location=self.location,
+        )
+        self.plain_employee.is_active = False
+        self.plain_employee.termination_date = 'not-a-date'
+        self.plain_employee.save(update_fields=('is_active', 'termination_date'))
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:assignment_list'), {'scope': 'pending'})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'No valid date')
+        self.assertContains(response, asset.name)
+
+    def test_excel_export_hides_cost_without_cost_permission(self):
+        self.create_asset(
+            name='Excel Cost Hidden',
+            serial='REPORT-SN-EXCEL-HIDDEN',
+            user=self.cost_admin_user,
+            acquisition_cost=Decimal('1234.00'),
+            replacement_cost=Decimal('1500.00'),
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:report_export_excel'))
+        content = response.content.decode('latin-1')
+        self.assertNotIn('Acquisition cost', content)
+        self.assertNotIn('1234.00', content)
+        self.assertIn('Excel Cost Hidden', content)
+
+    def test_excel_export_includes_cost_with_cost_permission(self):
+        self.create_asset(
+            name='Excel Cost Visible',
+            serial='REPORT-SN-EXCEL-VISIBLE',
+            user=self.cost_admin_user,
+            acquisition_cost=Decimal('1234.00'),
+            replacement_cost=Decimal('1500.00'),
+        )
+        self.client.force_login(self.cost_admin_user)
+        response = self.client.get(reverse('assets:report_export_excel'))
+        content = response.content.decode('latin-1')
+        self.assertIn('Acquisition cost', content)
+        self.assertIn('1234.00', content)
+
+
+class AssetCaptureTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='capture-agent-user',
+            password='test-pass',
+        )
+        self.category = AssetCategory.objects.create(
+            code='capture-computer',
+            name='Capture Computer',
+            kind='computer',
+        )
+        self.peripheral_category = AssetCategory.objects.create(
+            code='capture-peripheral',
+            name='Capture Peripheral',
+            kind='peripheral',
+        )
+        self.warehouse = Warehouse.objects.create(
+            code='capture-central',
+            name='Capture Central',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.device, self.token = services.issue_capture_device(
+            self.user,
+            'Agent workstation',
+            'agent-workstation-001',
+            created_by=self.user,
+        )
+
+    def capture(self, payload, token='__default__'):
+        token = self.token if token == '__default__' else token
+        headers = {}
+        if token:
+            headers['HTTP_AUTHORIZATION'] = f'Bearer {token}'
+        return self.client.post(
+            reverse('assets:api_capture'),
+            data=json.dumps(payload),
+            content_type='application/json',
+            **headers,
+        )
+
+    def payload(self, **overrides):
+        payload = {
+            'hostname': 'WS-AGENT-01',
+            'serial_number': 'AGENT-SN-001',
+            'os_name': 'Windows',
+            'os_version': '11 Pro',
+            'architecture': 'x86_64',
+            'processor': 'Intel Core i7',
+            'cores': 8,
+            'threads': 16,
+            'ram_total_mb': 16384,
+            'disks': [{'model': 'NVMe', 'size_gb': 512}],
+            'gpu': 'Intel Iris',
+            'mac_addresses': ['AA:BB:CC:DD:EE:FF'],
+            'agent_version': '1.0.0',
+            'captured_at': '2026-01-01T10:00:00Z',
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_issue_capture_device_hashes_token_and_authenticates(self):
+        self.assertEqual(len(self.device.token_hash), 64)
+        self.assertNotEqual(self.device.token_hash, self.token)
+        device = services.authenticate_capture_device(self.token)
+        self.assertEqual(device, self.device)
+        self.assertIsNotNone(device.last_seen_at)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='capture_device',
+                entity_id=str(self.device.pk),
+                action='create',
+            ).exists()
+        )
+
+    def test_revoke_capture_device_invalidates_token(self):
+        services.revoke_capture_device(self.user, self.device)
+        self.device.refresh_from_db()
+        self.assertFalse(self.device.is_active)
+        self.assertIsNotNone(self.device.revoked_at)
+        self.assertIsNone(services.authenticate_capture_device(self.token))
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='capture_device',
+                entity_id=str(self.device.pk),
+                action='revoke_token',
+            ).exists()
+        )
+
+    def test_capture_endpoint_requires_token(self):
+        response = self.capture(self.payload(), token=None)
+        self.assertEqual(response.status_code, 401)
+
+    def test_capture_endpoint_rejects_invalid_token(self):
+        response = self.capture(self.payload(), token='not-a-real-token')
+        self.assertEqual(response.status_code, 401)
+
+    def test_capture_endpoint_rejects_revoked_token(self):
+        services.revoke_capture_device(self.user, self.device)
+        response = self.capture(self.payload())
+        self.assertEqual(response.status_code, 401)
+
+    def test_capture_endpoint_creates_draft_asset(self):
+        response = self.capture(self.payload())
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertTrue(data['created'])
+        self.assertEqual(data['inventory_number'], '')
+        asset = Asset.objects.get(pk=data['asset_id'])
+        self.assertEqual(asset.serial_number, 'AGENT-SN-001')
+        self.assertEqual(asset.inventory_number, '')
+        self.assertEqual(asset.status, 'available')
+        self.assertEqual(asset.category, self.category)
+        self.assertEqual(asset.current_warehouse, self.warehouse)
+        detail = ComputerAssetDetail.objects.get(asset=asset)
+        self.assertEqual(detail.hostname, 'WS-AGENT-01')
+        self.assertEqual(detail.capture_source, 'agent')
+        self.assertEqual(detail.agent_version, '1.0.0')
+        self.assertEqual(detail.raw_payload['serial_number'], 'AGENT-SN-001')
+        self.assertEqual(AssetVersion.objects.filter(asset=asset, source='agent').count(), 1)
+        self.assertEqual(
+            WarehouseMovement.objects.filter(
+                asset=asset,
+                movement_type='entry',
+            ).count(),
+            1,
+        )
+        audit = AssetAuditLog.objects.get(
+            entity_type='asset',
+            entity_id=str(asset.pk),
+            action='agent_capture',
+        )
+        self.assertEqual(audit.capture_device, self.device)
+        self.assertEqual(audit.user, self.user)
+        self.assertEqual(audit.after['agent_version'], '1.0.0')
+
+    def test_capture_endpoint_updates_existing_asset_by_serial(self):
+        first = self.capture(self.payload())
+        self.assertEqual(first.status_code, 201)
+        asset_id = first.json()['asset_id']
+        second = self.capture(
+            self.payload(
+                hostname='WS-AGENT-02',
+                os_version='11 Enterprise',
+                agent_version='1.1.0',
+            )
+        )
+        self.assertEqual(second.status_code, 200)
+        self.assertFalse(second.json()['created'])
+        self.assertEqual(second.json()['asset_id'], asset_id)
+        self.assertEqual(Asset.objects.count(), 1)
+        detail = ComputerAssetDetail.objects.get(asset_id=asset_id)
+        self.assertEqual(detail.hostname, 'WS-AGENT-02')
+        self.assertEqual(detail.os_version, '11 Enterprise')
+        self.assertEqual(detail.agent_version, '1.1.0')
+        self.assertEqual(
+            AssetVersion.objects.filter(asset_id=asset_id, source='agent').count(),
+            2,
+        )
+
+    def test_capture_endpoint_updates_existing_asset_by_id(self):
+        asset = Asset.objects.create(
+            category=self.category,
+            name='Manual Computer',
+            serial_number='MANUAL-SN-001',
+            inventory_number='INV-001',
+            current_warehouse=self.warehouse,
+        )
+        response = self.capture(self.payload(asset_id=asset.pk))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['created'])
+        asset.refresh_from_db()
+        self.assertEqual(asset.inventory_number, 'INV-001')
+        detail = ComputerAssetDetail.objects.get(asset=asset)
+        self.assertEqual(detail.capture_source, 'agent')
+        self.assertEqual(detail.hostname, 'WS-AGENT-01')
+
+    def test_capture_endpoint_rejects_inventory_and_cost_fields(self):
+        response = self.capture(
+            self.payload(inventory_number='INV-HACK', acquisition_cost='1.00')
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('inventory or cost fields', response.json()['error'])
+        self.assertFalse(Asset.objects.exists())
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                action='denied',
+                entity_type='capture_device',
+                capture_device=self.device,
+            ).exists()
+        )
+
+    def test_capture_response_reports_updated_and_missing_fields(self):
+        response = self.capture(
+            {
+                'hostname': 'MINIMAL-PC',
+                'serial_number': 'MINIMAL-SN-001',
+            }
+        )
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertEqual(data['errors'], [])
+        self.assertIn('hostname', data['updated_fields'])
+        self.assertIn('os_name', data['missing_fields'])
+        self.assertIn('disks', data['missing_fields'])
+
+    def test_capture_endpoint_rejects_non_computer_asset(self):
+        asset = Asset.objects.create(
+            category=self.peripheral_category,
+            name='Mouse',
+            serial_number='MOUSE-SN-001',
+            current_warehouse=self.warehouse,
+        )
+        response = self.capture(self.payload(asset_id=asset.pk))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('computer or tablet', response.json()['error'])

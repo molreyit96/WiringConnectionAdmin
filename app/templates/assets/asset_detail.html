@@ -19,148 +19,296 @@
 {% endblock %}
 
 {% block assets_content %}
-<div class="row g-4">
-    <div class="col-lg-8">
-        <div class="card mb-4">
-            <div class="card-header card-header-wc">General information</div>
-            <div class="card-body">
-                <dl class="row mb-0">
-                    <dt class="col-sm-3">Inventory number</dt><dd class="col-sm-9">{{ asset.inventory_number|default:"—" }}</dd>
-                    <dt class="col-sm-3">Serial number</dt><dd class="col-sm-9">{{ asset.serial_number|default:"—" }}</dd>
-                    <dt class="col-sm-3">Brand / Model</dt><dd class="col-sm-9">{{ asset.brand|default:"—" }} / {{ asset.model|default:"—" }}</dd>
-                    <dt class="col-sm-3">Description</dt><dd class="col-sm-9">{{ asset.description|default:"—"|linebreaksbr }}</dd>
-                    <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><span class="badge bg-secondary">{{ asset.get_status_display }}</span></dd>
-                    <dt class="col-sm-3">Created</dt><dd class="col-sm-9">{{ asset.created_at|date:"Y-m-d H:i" }}{% if asset.created_by %} by {{ asset.created_by.username }}{% endif %}</dd>
-                    <dt class="col-sm-3">Updated</dt><dd class="col-sm-9">{{ asset.updated_at|date:"Y-m-d H:i" }}{% if asset.updated_by %} by {{ asset.updated_by.username }}{% endif %}</dd>
-                </dl>
-            </div>
-        </div>
+<ul class="nav nav-tabs mb-3" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link {% if not technical_active %}active{% endif %}" id="general-tab" data-bs-toggle="tab" data-bs-target="#general-pane" type="button" role="tab" aria-controls="general-pane" aria-selected="{% if not technical_active %}true{% else %}false{% endif %}">General</button>
+    </li>
+    {% if is_computer %}
+        <li class="nav-item" role="presentation">
+            <button class="nav-link {% if technical_active %}active{% endif %}" id="technical-tab" data-bs-toggle="tab" data-bs-target="#technical-pane" type="button" role="tab" aria-controls="technical-pane" aria-selected="{% if technical_active %}true{% else %}false{% endif %}">Technical</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="history-tab" data-bs-toggle="tab" data-bs-target="#history-pane" type="button" role="tab" aria-controls="history-pane" aria-selected="false">History</button>
+        </li>
+    {% endif %}
+</ul>
 
-        {% if can_view_cost %}
-            <div class="card mb-4">
-                <div class="card-header card-header-wc">Cost</div>
-                <div class="card-body">
-                    <dl class="row mb-0">
-                        <dt class="col-sm-3">Acquisition cost</dt><dd class="col-sm-9">{{ asset.acquisition_cost|default:"—" }}</dd>
-                        <dt class="col-sm-3">Purchase date</dt><dd class="col-sm-9">{{ asset.purchase_date|default:"—" }}</dd>
-                        <dt class="col-sm-3">Supplier</dt><dd class="col-sm-9">{{ asset.supplier|default:"—" }}</dd>
-                        <dt class="col-sm-3">Replacement cost</dt><dd class="col-sm-9">{{ asset.replacement_cost|default:"—" }}</dd>
-                        <dt class="col-sm-3">Cost updated</dt><dd class="col-sm-9">{{ asset.cost_updated_at|date:"Y-m-d H:i"|default:"—" }}{% if asset.cost_updated_by %} by {{ asset.cost_updated_by.username }}{% endif %}</dd>
-                    </dl>
+<div class="tab-content">
+    <div class="tab-pane fade {% if not technical_active %}show active{% endif %}" id="general-pane" role="tabpanel" aria-labelledby="general-tab">
+        <div class="row g-4">
+            <div class="col-lg-8">
+                <div class="card mb-4">
+                    <div class="card-header card-header-wc">General information</div>
+                    <div class="card-body">
+                        <dl class="row mb-0">
+                            <dt class="col-sm-3">Inventory number</dt><dd class="col-sm-9">{{ asset.inventory_number|default:"—" }}</dd>
+                            <dt class="col-sm-3">Serial number</dt><dd class="col-sm-9">{{ asset.serial_number|default:"—" }}</dd>
+                            <dt class="col-sm-3">Brand / Model</dt><dd class="col-sm-9">{{ asset.brand|default:"—" }} / {{ asset.model|default:"—" }}</dd>
+                            <dt class="col-sm-3">Description</dt><dd class="col-sm-9">{{ asset.description|default:"—"|linebreaksbr }}</dd>
+                            <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><span class="badge bg-secondary">{{ asset.get_status_display }}</span></dd>
+                            <dt class="col-sm-3">Created</dt><dd class="col-sm-9">{{ asset.created_at|date:"Y-m-d H:i" }}{% if asset.created_by %} by {{ asset.created_by.username }}{% endif %}</dd>
+                            <dt class="col-sm-3">Updated</dt><dd class="col-sm-9">{{ asset.updated_at|date:"Y-m-d H:i" }}{% if asset.updated_by %} by {{ asset.updated_by.username }}{% endif %}</dd>
+                        </dl>
+                    </div>
                 </div>
-            </div>
-        {% endif %}
 
-        <div class="card mb-4">
-            <div class="card-header card-header-wc">Assignment history</div>
-            <div class="table-responsive">
-                <table class="table table-sm table-striped mb-0">
-                    <thead>
-                        <tr>
-                            <th>Employee</th>
-                            <th>Location</th>
-                            <th>Assigned</th>
-                            <th>Returned</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for assignment in assignments %}
-                            <tr>
-                                <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</td>
-                                <td>{{ assignment.location.name }}</td>
-                                <td>{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
-                                <td>{{ assignment.returned_at|date:"Y-m-d H:i"|default:"—" }}</td>
-                                <td>{% if assignment.returned_at %}{{ assignment.final_status|default:"closed" }}{% else %}<span class="badge bg-primary">Active</span>{% endif %}</td>
-                            </tr>
-                        {% empty %}
-                            <tr><td colspan="5" class="text-center text-muted py-4">No assignments yet.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <div class="card">
-            <div class="card-header card-header-wc">Warehouse movements</div>
-            <div class="table-responsive">
-                <table class="table table-sm table-striped mb-0">
-                    <thead>
-                        <tr>
-                            <th>Type</th>
-                            <th>From</th>
-                            <th>To</th>
-                            <th>Reason</th>
-                            <th>Date</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for movement in movements %}
-                            <tr>
-                                <td>{{ movement.get_movement_type_display }}</td>
-                                <td>{{ movement.from_warehouse.name|default:"—" }}</td>
-                                <td>{{ movement.to_warehouse.name|default:"—" }}</td>
-                                <td>{{ movement.reason }}</td>
-                                <td>{{ movement.created_at|date:"Y-m-d H:i" }}</td>
-                            </tr>
-                        {% empty %}
-                            <tr><td colspan="5" class="text-center text-muted py-4">No movements yet.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-lg-4">
-        <div class="card mb-4">
-            <div class="card-header card-header-wc">Active assignment</div>
-            <div class="card-body">
-                {% if active_assignment %}
-                    <p class="mb-1"><strong>{{ active_assignment.employee.first_name }} {{ active_assignment.employee.last_name }}</strong></p>
-                    <p class="mb-1 text-muted">{{ active_assignment.location.name }}</p>
-                    <p class="mb-0 text-muted">{{ active_assignment.assigned_at|date:"Y-m-d H:i" }}</p>
-                {% else %}
-                    <p class="text-muted mb-0">Not assigned.</p>
-                {% endif %}
-            </div>
-        </div>
-
-        <div class="card mb-4">
-            <div class="card-header card-header-wc">Photos</div>
-            <div class="card-body">
-                <div class="row g-2">
-                    {% for photo in asset.photos.all %}
-                        <div class="col-6">
-                            <a href="{{ photo.image.url }}" target="_blank" rel="noopener">
-                                <img class="img-fluid rounded border" src="{{ photo.image.url }}" alt="{{ photo.caption|default:'Asset photo' }}">
-                            </a>
-                            {% if photo.is_primary %}<span class="badge bg-primary mt-1">Primary</span>{% endif %}
+                {% if can_view_cost %}
+                    <div class="card mb-4">
+                        <div class="card-header card-header-wc">Cost</div>
+                        <div class="card-body">
+                            <dl class="row mb-0">
+                                <dt class="col-sm-3">Acquisition cost</dt><dd class="col-sm-9">{{ asset.acquisition_cost|default:"—" }}</dd>
+                                <dt class="col-sm-3">Purchase date</dt><dd class="col-sm-9">{{ asset.purchase_date|default:"—" }}</dd>
+                                <dt class="col-sm-3">Supplier</dt><dd class="col-sm-9">{{ asset.supplier|default:"—" }}</dd>
+                                <dt class="col-sm-3">Replacement cost</dt><dd class="col-sm-9">{{ asset.replacement_cost|default:"—" }}</dd>
+                                <dt class="col-sm-3">Cost updated</dt><dd class="col-sm-9">{{ asset.cost_updated_at|date:"Y-m-d H:i"|default:"—" }}{% if asset.cost_updated_by %} by {{ asset.cost_updated_by.username }}{% endif %}</dd>
+                            </dl>
                         </div>
-                    {% empty %}
-                        <p class="text-muted mb-0">No photos.</p>
-                    {% endfor %}
+                    </div>
+                {% endif %}
+
+                <div class="card mb-4">
+                    <div class="card-header card-header-wc">Assignment history</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-striped mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Employee</th>
+                                    <th>Location</th>
+                                    <th>Assigned</th>
+                                    <th>Returned</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for assignment in assignments %}
+                                    <tr>
+                                        <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</td>
+                                        <td>{{ assignment.location.name }}</td>
+                                        <td>{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
+                                        <td>{{ assignment.returned_at|date:"Y-m-d H:i"|default:"—" }}</td>
+                                        <td>{% if assignment.returned_at %}{{ assignment.final_status|default:"closed" }}{% else %}<span class="badge bg-primary">Active</span>{% endif %}</td>
+                                    </tr>
+                                {% empty %}
+                                    <tr><td colspan="5" class="text-center text-muted py-4">No assignments yet.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header card-header-wc">Warehouse movements</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-striped mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Type</th>
+                                    <th>From</th>
+                                    <th>To</th>
+                                    <th>Reason</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for movement in movements %}
+                                    <tr>
+                                        <td>{{ movement.get_movement_type_display }}</td>
+                                        <td>{{ movement.from_warehouse.name|default:"—" }}</td>
+                                        <td>{{ movement.to_warehouse.name|default:"—" }}</td>
+                                        <td>{{ movement.reason }}</td>
+                                        <td>{{ movement.created_at|date:"Y-m-d H:i" }}</td>
+                                    </tr>
+                                {% empty %}
+                                    <tr><td colspan="5" class="text-center text-muted py-4">No movements yet.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="card mb-4">
+                    <div class="card-header card-header-wc">Active assignment</div>
+                    <div class="card-body">
+                        {% if active_assignment %}
+                            <p class="mb-1"><strong>{{ active_assignment.employee.first_name }} {{ active_assignment.employee.last_name }}</strong></p>
+                            <p class="mb-1 text-muted">{{ active_assignment.location.name }}</p>
+                            <p class="mb-0 text-muted">{{ active_assignment.assigned_at|date:"Y-m-d H:i" }}</p>
+                        {% else %}
+                            <p class="text-muted mb-0">Not assigned.</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-header card-header-wc">Photos</div>
+                    <div class="card-body">
+                        <div class="row g-2">
+                            {% for photo in asset.photos.all %}
+                                <div class="col-6">
+                                    <a href="{{ photo.image.url }}" target="_blank" rel="noopener">
+                                        <img class="img-fluid rounded border" src="{{ photo.image.url }}" alt="{{ photo.caption|default:'Asset photo' }}">
+                                    </a>
+                                    {% if photo.is_primary %}<span class="badge bg-primary mt-1">Primary</span>{% endif %}
+                                </div>
+                            {% empty %}
+                                <p class="text-muted mb-0">No photos.</p>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header card-header-wc">Audit</div>
+                    <div class="card-body">
+                        <ul class="list-unstyled mb-0 small">
+                            {% for log in audit_logs %}
+                                <li class="mb-2">
+                                    <strong>{{ log.get_action_display }}</strong>
+                                    <span class="text-muted">· {{ log.created_at|date:"Y-m-d H:i" }}</span>
+                                    {% if log.user %}<span class="text-muted">· {{ log.user.username }}</span>{% endif %}
+                                    {% if log.capture_device %}<span class="text-muted">· {{ log.capture_device.device_name }}</span>{% endif %}
+                                    {% if log.reason %}<div class="text-muted">{{ log.reason }}</div>{% endif %}
+                                </li>
+                            {% empty %}
+                                <li class="text-muted">No audit entries.</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if is_computer %}
+        <div class="tab-pane fade {% if technical_active %}show active{% endif %}" id="technical-pane" role="tabpanel" aria-labelledby="technical-tab">
+            <div class="card">
+                <div class="card-header card-header-wc d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span>Technical sheet</span>
+                    <span class="d-flex flex-wrap gap-2">
+                        <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#captureHelpModal">Get System Data / Update Data</button>
+                        <a class="btn btn-sm btn-outline-secondary" href="{% url 'assets:asset_technical_pdf' asset.pk %}">Export PDF</a>
+                    </span>
+                </div>
+                <div class="card-body">
+                    {% if computer_detail %}
+                        <div class="row mb-3 small">
+                            <div class="col-md-3"><span class="text-muted">Source:</span> {{ computer_detail.get_capture_source_display }}</div>
+                            <div class="col-md-3"><span class="text-muted">Last update:</span> {{ computer_detail.updated_at|date:"Y-m-d H:i" }}{% if computer_detail.updated_by %} by {{ computer_detail.updated_by.username }}{% endif %}</div>
+                            <div class="col-md-3"><span class="text-muted">Agent version:</span> {{ computer_detail.agent_version|default:"—" }}</div>
+                            <div class="col-md-3"><span class="text-muted">Capture date:</span> {{ computer_detail.captured_at|date:"Y-m-d H:i"|default:"—" }}</div>
+                        </div>
+                    {% else %}
+                        <div class="alert alert-info py-2">No technical data has been captured yet. Use the agent or enter the fields manually.</div>
+                    {% endif %}
+
+                    {% if can_manage %}
+                        <form method="post" novalidate>
+                            {% csrf_token %}
+                            {% if technical_form.non_field_errors %}
+                                <div class="alert alert-danger">{{ technical_form.non_field_errors }}</div>
+                            {% endif %}
+                            <div class="row">
+                                {% for field in technical_form %}
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                        {{ field }}
+                                        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                                        {% if field.errors %}<div class="text-danger small">{{ field.errors }}</div>{% endif %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                            <button class="btn btn-primary" type="submit">Save technical sheet</button>
+                        </form>
+                    {% else %}
+                        <dl class="row mb-0">
+                            <dt class="col-sm-3">Hostname</dt><dd class="col-sm-9">{{ computer_detail.hostname|default:"—" }}</dd>
+                            <dt class="col-sm-3">OS</dt><dd class="col-sm-9">{{ computer_detail.os_name|default:"—" }} {{ computer_detail.os_version|default:"" }}</dd>
+                            <dt class="col-sm-3">Architecture</dt><dd class="col-sm-9">{{ computer_detail.architecture|default:"—" }}</dd>
+                            <dt class="col-sm-3">Processor</dt><dd class="col-sm-9">{{ computer_detail.processor|default:"—" }}</dd>
+                            <dt class="col-sm-3">Cores / Threads</dt><dd class="col-sm-9">{{ computer_detail.cores|default:"—" }} / {{ computer_detail.threads|default:"—" }}</dd>
+                            <dt class="col-sm-3">RAM</dt><dd class="col-sm-9">{% if computer_detail.ram_total_mb %}{{ computer_detail.ram_total_mb }} MB{% else %}—{% endif %}</dd>
+                            <dt class="col-sm-3">Disks</dt><dd class="col-sm-9">{{ computer_detail.disks|default:"—" }}</dd>
+                            <dt class="col-sm-3">GPU</dt><dd class="col-sm-9">{{ computer_detail.gpu|default:"—" }}</dd>
+                            <dt class="col-sm-3">MAC addresses</dt><dd class="col-sm-9">{{ computer_detail.mac_addresses|default:"—" }}</dd>
+                            <dt class="col-sm-3">Detected serial</dt><dd class="col-sm-9">{{ computer_detail.detected_serial_number|default:"—" }}</dd>
+                        </dl>
+                    {% endif %}
                 </div>
             </div>
         </div>
 
-        <div class="card">
-            <div class="card-header card-header-wc">Audit</div>
-            <div class="card-body">
-                <ul class="list-unstyled mb-0 small">
-                    {% for log in audit_logs %}
-                        <li class="mb-2">
-                            <strong>{{ log.get_action_display }}</strong>
-                            <span class="text-muted">· {{ log.created_at|date:"Y-m-d H:i" }}</span>
-                            {% if log.user %}<span class="text-muted">· {{ log.user.username }}</span>{% endif %}
-                            {% if log.reason %}<div class="text-muted">{{ log.reason }}</div>{% endif %}
-                        </li>
-                    {% empty %}
-                        <li class="text-muted">No audit entries.</li>
-                    {% endfor %}
-                </ul>
+        <div class="tab-pane fade" id="history-pane" role="tabpanel" aria-labelledby="history-tab">
+            <div class="card">
+                <div class="card-header card-header-wc d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span>Version history</span>
+                    {% if current_version %}<span class="badge bg-primary">Current v{{ current_version.version_number }}</span>{% endif %}
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped mb-0">
+                        <thead>
+                            <tr>
+                                <th>Version</th>
+                                <th>Date</th>
+                                <th>User</th>
+                                <th>Source</th>
+                                <th>Changed fields</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for version in versions %}
+                                <tr>
+                                    <td>v{{ version.version_number }}{% if forloop.first %} <span class="badge bg-primary">Current</span>{% endif %}</td>
+                                    <td>{{ version.created_at|date:"Y-m-d H:i" }}</td>
+                                    <td>{% if version.created_by %}{{ version.created_by.username }}{% else %}—{% endif %}</td>
+                                    <td>{{ version.get_source_display }}</td>
+                                    <td><code class="small">{{ version.changed_fields }}</code></td>
+                                </tr>
+                            {% empty %}
+                                <tr><td colspan="5" class="text-center text-muted py-4">No versions recorded yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
-    </div>
+
+        <div class="modal fade" id="captureHelpModal" tabindex="-1" aria-labelledby="captureHelpModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="captureHelpModalLabel">Get System Data</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p>The browser cannot read hardware. The local Windows/WMI-CIM agent sends the capture to:</p>
+                        <p><code>POST {% url 'assets:api_capture' %}</code> with <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+                        <p class="mb-2">Agent status for your user:</p>
+                        {% for device in capture_devices %}
+                            {% if forloop.first %}
+                                <ul class="list-unstyled mb-3">
+                            {% endif %}
+                                    <li>
+                                        <strong>{{ device.device_name }}</strong>
+                                        · {% if device.is_active %}<span class="text-success">Active</span>{% else %}<span class="text-danger">Revoked</span>{% endif %}
+                                        · last seen {{ device.last_seen_at|date:"Y-m-d H:i"|default:"never" }}
+                                    </li>
+                            {% if forloop.last %}
+                                </ul>
+                            {% endif %}
+                        {% empty %}
+                            <p class="text-muted">No capture device is registered for your user. Request a token from an asset administrator.</p>
+                        {% endfor %}
+                        <p class="mb-0">The agent only sends technical fields. Inventory number and cost remain manual and protected. If no agent is available, complete the technical fields below.</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
 </div>
 {% endblock %}

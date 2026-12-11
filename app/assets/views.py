@@ -1,11 +1,14 @@
+import json
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.http import Http404
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from assets import forms, permissions, selectors, services
+from assets import forms, permissions, reports, selectors, services
 from assets.models import Asset, AssetAssignment, AssetCategory, Warehouse
 
 
@@ -36,6 +39,7 @@ def dashboard(request):
     context['pending_returns'] = selectors.pending_return_assignments(request.user)[:10]
     context['can_manage'] = permissions.can_manage_assets(request.user)
     context['can_assign'] = permissions.can_assign_assets(request.user)
+    context['can_report'] = permissions.can_view_reports(request.user)
     return render(request, 'assets/dashboard.html', context)
 
 
@@ -242,6 +246,32 @@ def asset_detail(request, asset_id):
         if Asset.objects.filter(pk=asset_id).exists():
             raise PermissionDenied('You do not have permission to view this asset.')
         raise Http404('Asset not found.')
+    can_manage = permissions.can_manage_assets(request.user)
+    is_computer = asset.category.kind in ('computer', 'tablet')
+    computer_detail = selectors.computer_detail_for_asset(asset) if is_computer else None
+    technical_form = None
+    if is_computer:
+        if request.method == 'POST':
+            _require_manage(request)
+            technical_form = forms.ComputerAssetDetailForm(
+                request.POST,
+                instance=computer_detail,
+            )
+            if technical_form.is_valid():
+                try:
+                    services.update_computer_detail(
+                        request.user,
+                        asset,
+                        technical_form.cleaned_data,
+                        request=request,
+                    )
+                    messages.success(request, 'Technical sheet updated.')
+                    return redirect('assets:asset_detail', asset_id=asset.pk)
+                except services.AssetServiceError as exc:
+                    technical_form.add_error(None, str(exc))
+        else:
+            technical_form = forms.ComputerAssetDetailForm(instance=computer_detail)
+    versions = list(selectors.asset_versions(asset)) if is_computer else []
     context = _base_context(request)
     context.update(
         {
@@ -250,12 +280,35 @@ def asset_detail(request, asset_id):
             'assignments': selectors.assignments_for_asset(asset),
             'movements': selectors.asset_movements(asset),
             'audit_logs': selectors.asset_audit_logs(asset),
-            'can_manage': permissions.can_manage_assets(request.user),
+            'can_manage': can_manage,
             'can_assign': permissions.can_assign_assets(request.user),
             'can_view_cost': permissions.can_view_cost(request.user),
+            'is_computer': is_computer,
+            'computer_detail': computer_detail,
+            'technical_form': technical_form,
+            'technical_active': bool(technical_form and technical_form.is_bound),
+            'versions': versions,
+            'current_version': versions[0] if versions else None,
+            'capture_devices': selectors.capture_devices_for_user(request.user),
         }
     )
     return render(request, 'assets/asset_detail.html', context)
+
+
+@login_required(login_url='/home/')
+def asset_technical_pdf(request, asset_id):
+    asset = selectors.asset_detail_for_user(request.user, asset_id)
+    if not asset:
+        if Asset.objects.filter(pk=asset_id).exists():
+            raise PermissionDenied('You do not have permission to view this asset.')
+        raise Http404('Asset not found.')
+    if asset.category.kind not in ('computer', 'tablet'):
+        raise Http404('Technical sheets are only available for computers and tablets.')
+    response = HttpResponse(content_type='application/pdf')
+    response['Content-Disposition'] = (
+        f'attachment; filename="{reports.report_filename(f"asset-{asset.pk}-technical", extension="pdf")}"'
+    )
+    return reports.write_asset_technical_pdf(response, request.user, asset)
 
 
 @login_required(login_url='/home/')
@@ -373,15 +426,23 @@ def assignment_list(request):
     scope = request.GET.get('scope', 'active')
     if scope not in ('active', 'history', 'pending'):
         scope = 'active'
+    assignments = list(
+        selectors.assignment_list_for_user(request.user, scope=scope).select_related(
+            'asset',
+            'asset__category',
+            'employee',
+            'location',
+        )
+    )
+    if scope == 'pending':
+        for assignment in assignments:
+            assignment.termination_date_display = selectors.format_termination_date(
+                assignment.employee.termination_date
+            )
     context = _base_context(request)
     context.update(
         {
-            'assignments': selectors.assignment_list_for_user(request.user, scope=scope).select_related(
-                'asset',
-                'asset__category',
-                'employee',
-                'location',
-            ),
+            'assignments': assignments,
             'scope': scope,
             'can_assign': permissions.can_assign_assets(request.user),
         }
@@ -495,3 +556,146 @@ def cost_manager_toggle(request, employee_id):
     except services.AssetServiceError as exc:
         messages.error(request, str(exc))
     return redirect('assets:cost_manager_list')
+
+
+@login_required(login_url='/home/')
+def report_list(request):
+    if not permissions.can_view_reports(request.user):
+        raise PermissionDenied('You do not have permission to view asset reports.')
+    filters = reports.clean_filters(request.GET)
+    queryset = reports.asset_report_queryset(request.user, filters)
+    rows = reports.asset_report_rows(request.user, queryset)
+    context = _base_context(request)
+    context.update(reports.report_filter_options())
+    context.update(
+        {
+            'rows': rows,
+            'filters': filters,
+            'can_view_cost': permissions.can_view_cost(request.user),
+            'report_count': len(rows),
+        }
+    )
+    return render(request, 'assets/report_list.html', context)
+
+
+@login_required(login_url='/home/')
+def report_export(request):
+    if not permissions.can_view_reports(request.user):
+        raise PermissionDenied('You do not have permission to export asset reports.')
+    filters = reports.clean_filters(request.GET)
+    queryset = reports.asset_report_queryset(request.user, filters)
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = f'attachment; filename="{reports.report_filename()}"'
+    return reports.write_asset_report_csv(response, request.user, queryset)
+
+
+@login_required(login_url='/home/')
+def report_export_excel(request):
+    if not permissions.can_view_reports(request.user):
+        raise PermissionDenied('You do not have permission to export asset reports.')
+    filters = reports.clean_filters(request.GET)
+    queryset = reports.asset_report_queryset(request.user, filters)
+    response = HttpResponse(content_type='application/vnd.ms-excel')
+    response['Content-Disposition'] = (
+        f'attachment; filename="{reports.report_filename(extension="xls")}"'
+    )
+    return reports.write_asset_report_excel(response, request.user, queryset)
+
+
+@login_required(login_url='/home/')
+def report_export_pdf(request):
+    if not permissions.can_view_reports(request.user):
+        raise PermissionDenied('You do not have permission to export asset reports.')
+    filters = reports.clean_filters(request.GET)
+    queryset = reports.asset_report_queryset(request.user, filters)
+    response = HttpResponse(content_type='application/pdf')
+    response['Content-Disposition'] = (
+        f'attachment; filename="{reports.report_filename(extension="pdf")}"'
+    )
+    return reports.write_asset_report_pdf(response, request.user, queryset)
+
+
+def _bearer_token(request):
+    header = request.META.get('HTTP_AUTHORIZATION', '').strip()
+    scheme, separator, token = header.partition(' ')
+    if not separator or scheme.lower() != 'bearer':
+        return None
+    return token.strip() or None
+
+
+@csrf_exempt
+@require_POST
+def api_capture(request):
+    token = _bearer_token(request)
+    device = services.authenticate_capture_device(token, request=request)
+    if not device:
+        return JsonResponse(
+            {
+                'error': 'A valid capture device token is required.',
+                'updated_fields': [],
+                'missing_fields': [],
+                'errors': ['A valid capture device token is required.'],
+            },
+            status=401,
+        )
+    if request.content_type != 'application/json':
+        message = 'Content-Type must be application/json.'
+        return JsonResponse(
+            {
+                'error': message,
+                'updated_fields': [],
+                'missing_fields': [],
+                'errors': [message],
+            },
+            status=400,
+        )
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        message = 'The request body is not valid JSON.'
+        return JsonResponse(
+            {
+                'error': message,
+                'updated_fields': [],
+                'missing_fields': [],
+                'errors': [message],
+            },
+            status=400,
+        )
+    if not isinstance(payload, dict):
+        message = 'The capture payload must be a JSON object.'
+        return JsonResponse(
+            {
+                'error': message,
+                'updated_fields': [],
+                'missing_fields': [],
+                'errors': [message],
+            },
+            status=400,
+        )
+    try:
+        asset, created, result = services.capture_asset(device, payload, request=request)
+    except services.AssetServiceError as exc:
+        return JsonResponse(
+            {
+                'error': str(exc),
+                'updated_fields': [],
+                'missing_fields': [],
+                'errors': [str(exc)],
+            },
+            status=400,
+        )
+    response = JsonResponse(
+        {
+            'asset_id': asset.pk,
+            'created': created,
+            'inventory_number': asset.inventory_number,
+            'status': asset.status,
+            'updated_fields': result['updated_fields'],
+            'missing_fields': result['missing_fields'],
+            'errors': [],
+        },
+        status=201 if created else 200,
+    )
+    response['Cache-Control'] = 'no-store'
+    return response

@@ -11,6 +11,9 @@ from assets.models import (
     AssetAssignment,
     AssetAuditLog,
     AssetCategory,
+    AssetVersion,
+    CaptureDevice,
+    ComputerAssetDetail,
     Warehouse,
     WarehouseMovement,
 )
@@ -70,6 +73,10 @@ def _visible_asset_queryset(user):
         assignments__employee=employee,
         assignments__returned_at__isnull=True,
     ).distinct()
+
+
+def report_asset_queryset(user):
+    return _visible_asset_queryset(user)
 
 
 def asset_list_for_user(
@@ -258,3 +265,18 @@ def dashboard_counts(user):
         'assignments_active': assignments.count(),
         'assignments_pending_return': pending.count(),
     }
+
+
+def computer_detail_for_asset(asset):
+    return ComputerAssetDetail.objects.select_related('updated_by').filter(asset=asset).first()
+
+
+def asset_versions(asset, limit=50):
+    return AssetVersion.objects.select_related('created_by').filter(asset=asset).order_by(
+        '-version_number',
+        '-id',
+    )[:limit]
+
+
+def capture_devices_for_user(user):
+    return CaptureDevice.objects.filter(user=user).order_by('-created_at', '-id')

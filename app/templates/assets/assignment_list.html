@@ -23,6 +23,7 @@
                     <th>Assigned</th>
                     <th>Returned</th>
                     <th>Status</th>
+                    {% if scope == 'pending' %}<th>Termination date</th>{% endif %}
                     <th></th>
                 </tr>
             </thead>
@@ -35,6 +36,7 @@
                         <td>{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
                         <td>{{ assignment.returned_at|date:"Y-m-d H:i"|default:"—" }}</td>
                         <td>{% if assignment.returned_at %}Closed{% else %}<span class="badge bg-primary">Active</span>{% endif %}</td>
+                        {% if scope == 'pending' %}<td>{{ assignment.termination_date_display }}</td>{% endif %}
                         <td class="text-end">
                             {% if can_assign and not assignment.returned_at %}
                                 <a class="btn btn-sm btn-outline-warning" href="{% url 'assets:assignment_return' assignment.pk %}">Return</a>
@@ -43,7 +45,7 @@
                         </td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="7" class="text-center text-muted py-4">No assignments found.</td></tr>
+                    <tr><td colspan="{% if scope == 'pending' %}8{% else %}7{% endif %}" class="text-center text-muted py-4">No assignments found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

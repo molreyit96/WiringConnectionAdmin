@@ -4,7 +4,7 @@ from django.utils import timezone
 
 from workOrder.models import Employee, Locations
 
-from assets.models import Asset, AssetCategory, AssetPhoto, Warehouse
+from assets.models import Asset, AssetCategory, AssetPhoto, ComputerAssetDetail, Warehouse
 
 
 class AssetFormMixin:
@@ -251,3 +251,31 @@ class DiscontinueForm(WarehouseMovementForm):
         self.fields['to_warehouse'].queryset = self.fields['to_warehouse'].queryset.filter(
             warehouse_type='discontinued',
         )
+
+
+class ComputerAssetDetailForm(AssetFormMixin, forms.ModelForm):
+    class Meta:
+        model = ComputerAssetDetail
+        fields = (
+            'hostname',
+            'os_name',
+            'os_version',
+            'architecture',
+            'processor',
+            'cores',
+            'threads',
+            'ram_total_mb',
+            'disks',
+            'gpu',
+            'mac_addresses',
+        )
+        widgets = {
+            'disks': forms.Textarea(attrs={'rows': 3}),
+            'mac_addresses': forms.Textarea(attrs={'rows': 2}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['disks'].help_text = 'JSON list of disk objects.'
+        self.fields['mac_addresses'].help_text = 'JSON list of MAC addresses.'
+        self.style_fields()

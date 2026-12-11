@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -5,8 +7,9 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
-from workOrder.models import Employee, Locations
+from workOrder.models import Employee, Locations, employeeLocation
 
 from assets import permissions, selectors
 from assets.models import (
@@ -16,6 +19,7 @@ from assets.models import (
     AssetCategory,
     AssetPhoto,
     AssetVersion,
+    CaptureDevice,
     ComputerAssetDetail,
     Warehouse,
     WarehouseMovement,
@@ -153,7 +157,7 @@ def _warehouse_snapshot(warehouse):
 
 
 def _asset_snapshot(asset):
-    return {
+    snapshot = {
         'category_id': asset.category_id,
         'category_code': asset.category.code,
         'name': asset.name,
@@ -166,6 +170,10 @@ def _asset_snapshot(asset):
         'current_warehouse_id': asset.current_warehouse_id,
         'is_active': asset.is_active,
     }
+    detail = ComputerAssetDetail.objects.filter(asset=asset).first()
+    if detail:
+        snapshot['computer_detail'] = _computer_detail_snapshot(detail)
+    return snapshot
 
 
 def _assignment_snapshot(assignment):
@@ -221,6 +229,24 @@ def _validate_chronology(assigned_at, returned_at):
         raise AssetValidationError('Return date cannot be before assignment date.')
 
 
+def _employee_can_use_location(employee, location):
+    if not employee or not location:
+        return False
+    if employee.Location_id == location.pk:
+        return True
+    return employeeLocation.objects.filter(
+        employeeID=employee,
+        LocationID=location,
+    ).exists()
+
+
+def _validate_employee_location(employee, location):
+    if not _employee_can_use_location(employee, location):
+        raise AssetValidationError(
+            'The selected location is not available for this employee.'
+        )
+
+
 def _validate_required_identifiers(category, serial_number, inventory_number):
     if category.requires_serial and not (serial_number or '').strip():
         raise AssetValidationError('Serial number is required for this category.')
@@ -237,7 +263,7 @@ def _create_version(asset, user, source='manual', changed_fields=None):
     version = AssetVersion.objects.create(
         asset=asset,
         version_number=_next_version_number(asset),
-        snapshot=_asset_snapshot(asset),
+        snapshot=_json_safe(_asset_snapshot(asset)),
         changed_fields=_json_safe(changed_fields or {}),
         source=source,
         created_by=user if getattr(user, 'is_authenticated', False) else None,
@@ -748,6 +774,7 @@ def assign_asset(
             'Managers can only assign available assets from the central warehouse.',
             request=request,
         )
+    _validate_employee_location(employee, location)
 
     try:
         with transaction.atomic():
@@ -936,6 +963,7 @@ def reassign_asset(
         )
     if not reason or not reason.strip():
         raise AssetValidationError('A reassignment reason is required.')
+    _validate_employee_location(employee, location)
 
     try:
         with transaction.atomic():
@@ -1020,3 +1048,432 @@ def set_cost_manager(user, employee, enabled, request=None):
         request=request,
     )
     return employee
+
+
+CAPTURE_ALLOWED_FIELDS = {
+    'asset_id',
+    'serial_number',
+    'hostname',
+    'os_name',
+    'os_version',
+    'architecture',
+    'processor',
+    'cores',
+    'threads',
+    'ram_total_mb',
+    'disks',
+    'gpu',
+    'mac_addresses',
+    'agent_version',
+    'captured_at',
+}
+CAPTURE_FORBIDDEN_FIELDS = {
+    'inventory_number',
+    'acquisition_cost',
+    'replacement_cost',
+    'purchase_date',
+    'supplier',
+    'supplier_id',
+    'cost',
+    'cost_center',
+    'depreciation',
+}
+
+
+def _hash_capture_token(token):
+    return hashlib.sha256(token.encode('utf-8')).hexdigest()
+
+
+def _capture_text(value, field_name, max_length):
+    if value is None:
+        return None
+    if isinstance(value, (list, dict)):
+        raise AssetValidationError(f'{field_name} must be a text value.')
+    text = str(value).strip()
+    if not text:
+        return None
+    if len(text) > max_length:
+        raise AssetValidationError(f'{field_name} must be at most {max_length} characters.')
+    return text
+
+
+def _capture_int(value, field_name):
+    if value is None or value == '':
+        return None
+    if isinstance(value, bool):
+        raise AssetValidationError(f'{field_name} must be a positive integer.')
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise AssetValidationError(f'{field_name} must be a positive integer.')
+    if number < 0:
+        raise AssetValidationError(f'{field_name} must be a positive integer.')
+    return number
+
+
+def _capture_list(value, field_name):
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise AssetValidationError(f'{field_name} must be a list.')
+    return value
+
+
+def _capture_datetime(value, field_name):
+    if value in (None, ''):
+        return timezone.now()
+    if not isinstance(value, str):
+        raise AssetValidationError(f'{field_name} must be an ISO-8601 datetime.')
+    parsed = parse_datetime(value.replace('Z', '+00:00'))
+    if not parsed:
+        raise AssetValidationError(f'{field_name} must be an ISO-8601 datetime.')
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+    return parsed
+
+
+def _capture_payload_values(payload):
+    if not isinstance(payload, dict):
+        raise AssetValidationError('The capture payload must be a JSON object.')
+    forbidden = sorted(CAPTURE_FORBIDDEN_FIELDS.intersection(payload))
+    if forbidden:
+        raise AssetValidationError(
+            'Agent capture cannot modify inventory or cost fields: '
+            + ', '.join(forbidden)
+        )
+    unexpected = sorted(set(payload) - CAPTURE_ALLOWED_FIELDS)
+    if unexpected:
+        raise AssetValidationError(
+            'Unexpected capture fields: ' + ', '.join(unexpected)
+        )
+    asset_id = _capture_int(payload.get('asset_id'), 'asset_id')
+    return {
+        'asset_id': asset_id,
+        'serial_number': _capture_text(payload.get('serial_number'), 'serial_number', 120),
+        'hostname': _capture_text(payload.get('hostname'), 'hostname', 150),
+        'os_name': _capture_text(payload.get('os_name'), 'os_name', 100),
+        'os_version': _capture_text(payload.get('os_version'), 'os_version', 100),
+        'architecture': _capture_text(payload.get('architecture'), 'architecture', 50),
+        'processor': _capture_text(payload.get('processor'), 'processor', 200),
+        'cores': _capture_int(payload.get('cores'), 'cores'),
+        'threads': _capture_int(payload.get('threads'), 'threads'),
+        'ram_total_mb': _capture_int(payload.get('ram_total_mb'), 'ram_total_mb'),
+        'disks': _capture_list(payload.get('disks'), 'disks'),
+        'gpu': _capture_text(payload.get('gpu'), 'gpu', 200),
+        'mac_addresses': _capture_list(payload.get('mac_addresses'), 'mac_addresses'),
+        'agent_version': _capture_text(payload.get('agent_version'), 'agent_version', 50),
+        'captured_at': _capture_datetime(payload.get('captured_at'), 'captured_at'),
+    }
+
+
+def _computer_detail_snapshot(detail):
+    if not detail:
+        return {}
+    return {
+        'os_name': detail.os_name,
+        'os_version': detail.os_version,
+        'architecture': detail.architecture,
+        'hostname': detail.hostname,
+        'processor': detail.processor,
+        'cores': detail.cores,
+        'threads': detail.threads,
+        'ram_total_mb': detail.ram_total_mb,
+        'disks': detail.disks,
+        'gpu': detail.gpu,
+        'mac_addresses': detail.mac_addresses,
+        'detected_serial_number': detail.detected_serial_number,
+        'agent_version': detail.agent_version,
+        'capture_source': detail.capture_source,
+        'captured_at': detail.captured_at,
+        'received_at': detail.received_at,
+    }
+
+
+def issue_capture_device(
+    user,
+    device_name,
+    device_identifier,
+    created_by=None,
+    request=None,
+):
+    if not user or not getattr(user, 'is_authenticated', False) or not user.is_active:
+        raise AssetValidationError('Select an active user for the capture device.')
+    device_name = (device_name or '').strip()
+    device_identifier = (device_identifier or '').strip()
+    if not device_name or not device_identifier:
+        raise AssetValidationError('Device name and identifier are required.')
+    if len(device_name) > 150 or len(device_identifier) > 150:
+        raise AssetValidationError('Device name and identifier must be at most 150 characters.')
+    token = secrets.token_urlsafe(32)
+    try:
+        with transaction.atomic():
+            device = CaptureDevice.objects.create(
+                user=user,
+                device_name=device_name,
+                device_identifier=device_identifier,
+                token_hash=_hash_capture_token(token),
+                is_active=True,
+                created_by=created_by if getattr(created_by, 'is_authenticated', False) else None,
+            )
+            write_audit(
+                entity_type='capture_device',
+                entity_id=device.pk,
+                action='create',
+                user=created_by or user,
+                after={
+                    'device_name': device.device_name,
+                    'device_identifier': device.device_identifier,
+                    'user_id': device.user_id,
+                    'is_active': device.is_active,
+                },
+                reason='Capture device token issued',
+                request=request,
+            )
+    except IntegrityError as exc:
+        _handle_integrity_error(exc, 'The device identifier or token is already registered.')
+    return device, token
+
+
+def revoke_capture_device(actor, device, request=None):
+    if not device:
+        raise AssetValidationError('Select a capture device.')
+    before = {
+        'is_active': device.is_active,
+        'revoked_at': device.revoked_at,
+    }
+    device.is_active = False
+    device.revoked_at = timezone.now()
+    device.save(update_fields=('is_active', 'revoked_at'))
+    write_audit(
+        entity_type='capture_device',
+        entity_id=device.pk,
+        action='revoke_token',
+        user=actor,
+        before=before,
+        after={'is_active': device.is_active, 'revoked_at': device.revoked_at},
+        reason='Capture device token revoked',
+        request=request,
+    )
+    return device
+
+
+def authenticate_capture_device(token, request=None):
+    if not token:
+        return None
+    device = CaptureDevice.objects.select_related('user').filter(
+        token_hash=_hash_capture_token(token),
+        is_active=True,
+        revoked_at__isnull=True,
+        user__is_active=True,
+    ).first()
+    if not device:
+        return None
+    device.last_seen_at = timezone.now()
+    device.save(update_fields=('last_seen_at',))
+    return device
+
+
+def capture_asset(device, payload, request=None):
+    if not device or not device.is_active or device.revoked_at or not device.user.is_active:
+        raise AssetValidationError('The capture device is not authorized.')
+    try:
+        values = _capture_payload_values(payload)
+    except AssetValidationError as exc:
+        write_audit(
+            entity_type='capture_device',
+            entity_id=device.pk,
+            action='denied',
+            user=device.user,
+            capture_device=device,
+            after={'payload_keys': sorted(payload) if isinstance(payload, dict) else []},
+            reason=str(exc),
+            request=request,
+        )
+        raise
+
+    now = timezone.now()
+    created = False
+    before_detail = {}
+    with transaction.atomic():
+        asset = None
+        if values['asset_id']:
+            asset = Asset.objects.select_for_update().select_related(
+                'category',
+                'current_warehouse',
+            ).filter(pk=values['asset_id']).first()
+            if not asset:
+                raise AssetValidationError('The requested asset does not exist.')
+        elif values['serial_number']:
+            asset = Asset.objects.select_for_update().select_related(
+                'category',
+                'current_warehouse',
+            ).filter(serial_number=values['serial_number']).first()
+
+        if asset:
+            if asset.category.kind not in ('computer', 'tablet'):
+                raise AssetValidationError('Agent capture only applies to computer or tablet assets.')
+            detail = ComputerAssetDetail.objects.filter(asset=asset).first()
+            before_detail = _computer_detail_snapshot(detail)
+            if not detail:
+                detail = ComputerAssetDetail(asset=asset)
+        else:
+            category = AssetCategory.objects.filter(
+                kind__in=('computer', 'tablet'),
+                is_active=True,
+            ).order_by('id').first()
+            if not category:
+                raise AssetValidationError('No active computer or tablet category is available.')
+            warehouse = Warehouse.objects.filter(
+                is_central=True,
+                is_active=True,
+            ).order_by('id').first()
+            if not warehouse:
+                raise AssetValidationError('No active central warehouse is available.')
+            asset = Asset(
+                category=category,
+                name=values['hostname'] or values['serial_number'] or 'Draft asset',
+                serial_number=values['serial_number'] or '',
+                inventory_number='',
+                status='available',
+                current_warehouse=warehouse,
+                created_by=device.user,
+                updated_by=device.user,
+            )
+            asset.save()
+            detail = ComputerAssetDetail(asset=asset)
+            created = True
+            _create_movement(
+                asset,
+                device.user,
+                'entry',
+                'Agent capture draft',
+                to_warehouse=warehouse,
+                notes=f'Draft created by {device.device_name}',
+            )
+
+        detail.os_name = values['os_name']
+        detail.os_version = values['os_version']
+        detail.architecture = values['architecture']
+        detail.hostname = values['hostname']
+        detail.processor = values['processor']
+        detail.cores = values['cores']
+        detail.threads = values['threads']
+        detail.ram_total_mb = values['ram_total_mb']
+        detail.disks = values['disks']
+        detail.gpu = values['gpu']
+        detail.mac_addresses = values['mac_addresses']
+        detail.detected_serial_number = values['serial_number']
+        detail.agent_version = values['agent_version']
+        detail.capture_source = 'agent'
+        detail.captured_at = values['captured_at']
+        detail.received_at = now
+        detail.raw_payload = payload
+        detail.updated_by = device.user
+        detail.save()
+
+        after_detail = _computer_detail_snapshot(detail)
+        changed_fields = {
+            'agent_capture': True,
+            'created': created,
+            'agent_version': values['agent_version'],
+            'captured_at': values['captured_at'],
+            'technical': after_detail,
+        }
+        _create_version(
+            asset,
+            device.user,
+            source='agent',
+            changed_fields=changed_fields,
+        )
+        write_audit(
+            entity_type='asset',
+            entity_id=asset.pk,
+            action='agent_capture',
+            user=device.user,
+            capture_device=device,
+            before=before_detail,
+            after=after_detail,
+            reason=f'Agent capture received from {device.device_name}',
+            request=request,
+        )
+        if created:
+            updated_fields = [
+                field
+                for field in COMPUTER_TECHNICAL_FIELDS
+                if after_detail.get(field) not in (None, '', [], {})
+            ]
+        else:
+            updated_fields = [
+                field
+                for field in COMPUTER_TECHNICAL_FIELDS
+                if before_detail.get(field) != after_detail.get(field)
+            ]
+        missing_fields = [
+            field
+            for field in COMPUTER_TECHNICAL_FIELDS
+            if after_detail.get(field) in (None, '', [], {})
+        ]
+    return asset, created, {
+        'updated_fields': updated_fields,
+        'missing_fields': missing_fields,
+    }
+
+
+COMPUTER_TECHNICAL_FIELDS = (
+    'hostname',
+    'os_name',
+    'os_version',
+    'architecture',
+    'processor',
+    'cores',
+    'threads',
+    'ram_total_mb',
+    'disks',
+    'gpu',
+    'mac_addresses',
+)
+
+
+def update_computer_detail(user, asset, data, request=None):
+    _assert_manage_assets(user, request=request, entity_type='asset', entity_id=asset.pk)
+    if asset.category.kind not in ('computer', 'tablet'):
+        raise AssetValidationError('Technical sheets are only available for computers and tablets.')
+    detail = ComputerAssetDetail.objects.filter(asset=asset).first()
+    before = _computer_detail_snapshot(detail)
+    created = detail is None
+    if created:
+        detail = ComputerAssetDetail(asset=asset, capture_source='manual')
+    for field in COMPUTER_TECHNICAL_FIELDS:
+        if field in data:
+            setattr(detail, field, data[field])
+    detail.updated_by = user if getattr(user, 'is_authenticated', False) else None
+    _clean(detail)
+    after = _computer_detail_snapshot(detail)
+    changed = {
+        field: after.get(field)
+        for field in COMPUTER_TECHNICAL_FIELDS
+        if before.get(field) != after.get(field)
+    }
+    with transaction.atomic():
+        detail.save()
+        if created or changed:
+            _create_version(
+                asset,
+                user,
+                source='manual',
+                changed_fields={
+                    'created': created,
+                    'technical': changed,
+                },
+            )
+            write_audit(
+                entity_type='asset',
+                entity_id=asset.pk,
+                action='update',
+                user=user,
+                before=before,
+                after=after,
+                reason='Technical sheet updated',
+                request=request,
+            )
+    return detail, changed

@@ -8,6 +8,9 @@
         <a class="btn btn-outline-secondary" href="{% url 'assets:warehouse_list' %}">Warehouses</a>
         <a class="btn btn-outline-secondary" href="{% url 'assets:category_list' %}">Categories</a>
     {% endif %}
+    {% if can_report %}
+        <a class="btn btn-outline-secondary" href="{% url 'assets:report_list' %}">Reports</a>
+    {% endif %}
 {% endblock %}
 
 {% block assets_content %}
