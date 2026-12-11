@@ -50,6 +50,7 @@ urlpatterns = [
     path('consumables/materials/<int:material_id>/edit/', views.consumable_material_update, name='consumable_material_update'),
     path('consumables/materials/<int:material_id>/toggle/', views.consumable_material_toggle, name='consumable_material_toggle'),
     path('consumables/receive/', views.consumable_receive, name='consumable_receive'),
+    path('consumables/reconciliation/', views.consumable_reconciliation, name='consumable_reconciliation'),
     path('consumables/lots/export/', views.consumable_lot_export, name='consumable_lot_export'),
     path('consumables/lots/<int:lot_id>/', views.consumable_lot_detail, name='consumable_lot_detail'),
     path('consumables/lots/<int:lot_id>/consume/', views.consumable_consume, name='consumable_consume'),

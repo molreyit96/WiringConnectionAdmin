@@ -4,6 +4,7 @@ import json
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -27,6 +28,16 @@ from workOrder.models import workOrder
 
 def _base_context(request):
     return {'emp': permissions.get_employee(request.user)}
+
+
+def _paginate(request, items, per_page=25):
+    return Paginator(items, per_page).get_page(request.GET.get('page'))
+
+
+def _pagination_context(request, page_obj):
+    params = request.GET.copy()
+    params.pop('page', None)
+    return {'page_obj': page_obj, 'querystring': params.urlencode()}
 
 
 def _require_manage(request):
@@ -1221,10 +1232,14 @@ def _consumable_lot_filters(request):
 def consumable_lot_list(request):
     _require_consumable_view(request)
     filters = _consumable_lot_filters(request)
-    lots = list(selectors.consumable_lot_list_for_user(request.user, **filters))
+    lots = _paginate(
+        request,
+        selectors.consumable_lot_list_for_user(request.user, **filters),
+    )
     for lot in lots:
         lot.is_low_stock = lot.quantity_on_hand <= lot.material.minimum_stock
     context = _base_context(request)
+    context.update(_pagination_context(request, lots))
     context.update(
         {
             'lots': lots,
@@ -1423,10 +1438,12 @@ def _consumable_report_context(request):
 def consumable_report(request):
     _require_consumable_view(request)
     filters, movements, totals = _consumable_report_context(request)
+    page = _paginate(request, movements)
     context = _base_context(request)
+    context.update(_pagination_context(request, page))
     context.update(
         {
-            'movements': movements,
+            'movements': page,
             'totals': totals,
             'filters': filters,
             'materials': selectors.consumable_material_list(include_inactive=True),
@@ -1440,6 +1457,46 @@ def consumable_report(request):
         }
     )
     return render(request, 'assets/consumable_report.html', context)
+
+
+@login_required(login_url='/home/')
+def consumable_reconciliation(request):
+    _require_consumable_view(request)
+    filters = _consumable_lot_filters(request)
+    mismatch_only = request.GET.get('mismatch') == '1'
+    rows = []
+    mismatch_count = 0
+    for lot in selectors.consumable_reconciliation_for_user(request.user, **filters):
+        expected = (
+            lot.received_total
+            + lot.returned_total
+            + lot.adjustment_increase_total
+            - lot.consumed_total
+            - lot.adjustment_decrease_total
+        )
+        lot.expected_on_hand = expected
+        lot.reconciliation_difference = lot.quantity_on_hand - expected
+        lot.is_reconciled = lot.reconciliation_difference == 0
+        if not lot.is_reconciled:
+            mismatch_count += 1
+        if not mismatch_only or not lot.is_reconciled:
+            rows.append(lot)
+    page = _paginate(request, rows)
+    context = _base_context(request)
+    context.update(_pagination_context(request, page))
+    context.update(
+        {
+            'lots': page,
+            'filters': filters,
+            'mismatch_only': mismatch_only,
+            'mismatch_count': mismatch_count,
+            'materials': selectors.consumable_material_list(include_inactive=True),
+            'warehouses': selectors.warehouse_list(),
+            'providers': selectors.provider_list(include_inactive=True),
+            'projects': _visible_projects(request.user),
+        }
+    )
+    return render(request, 'assets/consumable_reconciliation.html', context)
 
 
 @login_required(login_url='/home/')

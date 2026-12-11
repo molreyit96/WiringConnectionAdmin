@@ -6,6 +6,7 @@
         <a class="btn btn-primary" href="{% url 'assets:consumable_receive' %}">Receive</a>
     {% endif %}
     <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_report' %}">Movement report</a>
+    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_reconciliation' %}">Reconciliation</a>
     <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_export' %}?{{ request.GET.urlencode }}">Export CSV</a>
     {% if can_manage_catalog %}
         <a class="btn btn-outline-secondary" href="{% url 'assets:provider_list' %}">Providers</a>
@@ -120,4 +121,5 @@
         </table>
     </div>
 </div>
+{% include 'assets/_pagination.html' with page_obj=lots querystring=querystring %}
 {% endblock %}

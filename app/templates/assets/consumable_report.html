@@ -3,6 +3,7 @@
 {% block assets_title %}Consumable Movement Report{% endblock %}
 {% block assets_actions %}
     <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_report_export' %}?{{ request.GET.urlencode }}">Export CSV</a>
+    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_reconciliation' %}">Reconciliation</a>
     <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_list' %}">Stock</a>
 {% endblock %}
 
@@ -105,4 +106,5 @@
         </table>
     </div>
 </div>
+{% include 'assets/_pagination.html' with page_obj=movements querystring=querystring %}
 {% endblock %}

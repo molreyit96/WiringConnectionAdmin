@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
+from decimal import Decimal
 
-from django.db.models import F, Q
+from django.db.models import DecimalField, F, Q, Sum, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
@@ -430,6 +432,53 @@ def consumable_lot_list_for_user(
 
 def low_stock_consumable_lots(user):
     return consumable_lot_list_for_user(user, low_stock=True)
+
+
+def consumable_reconciliation_for_user(user, **filters):
+    zero = Value(Decimal('0'), output_field=DecimalField(max_digits=14, decimal_places=2))
+    return consumable_lot_list_for_user(user, **filters).annotate(
+        received_total=Coalesce(
+            Sum(
+                'movements__quantity',
+                filter=Q(movements__movement_type='receipt'),
+            ),
+            zero,
+        ),
+        consumed_total=Coalesce(
+            Sum(
+                'movements__quantity',
+                filter=Q(movements__movement_type='consumption'),
+            ),
+            zero,
+        ),
+        returned_total=Coalesce(
+            Sum(
+                'movements__quantity',
+                filter=Q(movements__movement_type='return'),
+            ),
+            zero,
+        ),
+        adjustment_increase_total=Coalesce(
+            Sum(
+                'movements__quantity',
+                filter=Q(
+                    movements__movement_type='adjustment',
+                    movements__direction='increase',
+                ),
+            ),
+            zero,
+        ),
+        adjustment_decrease_total=Coalesce(
+            Sum(
+                'movements__quantity',
+                filter=Q(
+                    movements__movement_type='adjustment',
+                    movements__direction='decrease',
+                ),
+            ),
+            zero,
+        ),
+    )
 
 
 def provider_list(include_inactive=False):

@@ -64,6 +64,7 @@
             <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:vehicle_list' %}"><i class="icon ion-md-car"></i> Vehicles</a></li>
             {% if emp.is_superAdmin or emp.is_admin or emp.is_manager or emp.is_supervisor or user.is_staff %}
               <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:consumable_lot_list' %}"><i class="icon ion-md-archive"></i> Consumables</a></li>
+              <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:consumable_reconciliation' %}"><i class="icon ion-md-git-compare"></i> Reconciliation</a></li>
             {% endif %}
             {% if emp.is_superAdmin or emp.is_admin or emp.is_manager or emp.is_supervisor or user.is_staff %}
               <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:assignment_list' %}"><i class="icon ion-md-swap"></i> Assignments</a></li>

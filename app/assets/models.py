@@ -50,6 +50,11 @@ CONSUMABLE_MOVEMENT_TYPE_CHOICES = (
     ('adjustment', 'Adjustment'),
 )
 
+CONSUMABLE_MOVEMENT_DIRECTION_CHOICES = (
+    ('increase', 'Increase'),
+    ('decrease', 'Decrease'),
+)
+
 CAPTURE_SOURCE_CHOICES = (
     ('manual', 'Manual'),
     ('agent', 'Agent'),
@@ -616,6 +621,12 @@ class ConsumableMovement(models.Model):
     movement_type = models.CharField(
         max_length=20,
         choices=CONSUMABLE_MOVEMENT_TYPE_CHOICES,
+    )
+    direction = models.CharField(
+        max_length=10,
+        choices=CONSUMABLE_MOVEMENT_DIRECTION_CHOICES,
+        blank=True,
+        null=True,
     )
     quantity = models.DecimalField(max_digits=12, decimal_places=2)
     movement_date = models.DateField()

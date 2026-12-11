@@ -1881,6 +1881,8 @@ class AssetConsumableServiceTests(TestCase):
         lot.refresh_from_db()
         self.assertEqual(lot.quantity_on_hand, Decimal('80'))
         self.assertEqual(lot.movements.count(), 5)
+        self.assertEqual(lot.movements.filter(direction='increase').count(), 3)
+        self.assertEqual(lot.movements.filter(direction='decrease').count(), 2)
         with self.assertRaises(services.AssetValidationError):
             services.adjust_consumable(
                 self.admin_user,
@@ -2179,3 +2181,43 @@ class AssetConsumableViewTests(TestCase):
             self.client.get(reverse('assets:consumable_lot_list')).status_code,
             403,
         )
+
+    def test_reconciliation_reports_mismatches(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:consumable_reconciliation'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'All visible lots reconcile')
+        self.lot.quantity_on_hand += Decimal('5')
+        self.lot.save(update_fields=('quantity_on_hand',))
+        response = self.client.get(reverse('assets:consumable_reconciliation'))
+        self.assertContains(response, 'Mismatch')
+        self.assertContains(response, '5.00')
+        filtered = self.client.get(
+            reverse('assets:consumable_reconciliation'),
+            {'mismatch': '1'},
+        )
+        self.assertContains(filtered, 'LOT-9601')
+        self.assertNotContains(filtered, 'LOT-9602')
+
+    def test_consumable_lists_are_paginated(self):
+        for index in range(30):
+            ConsumableLot.objects.create(
+                material=self.material,
+                lot_code=f'PAGE-{index:02d}',
+                warehouse=self.warehouse,
+                provider=self.provider,
+                project=self.project,
+                quantity_received=Decimal('1'),
+                quantity_on_hand=Decimal('1'),
+                received_date=date.today(),
+            )
+        self.client.force_login(self.admin_user)
+        first_page = self.client.get(reverse('assets:consumable_lot_list'))
+        self.assertEqual(first_page.status_code, 200)
+        self.assertEqual(len(first_page.context['lots']), 25)
+        second_page = self.client.get(
+            reverse('assets:consumable_lot_list'),
+            {'page': '2'},
+        )
+        self.assertEqual(second_page.status_code, 200)
+        self.assertEqual(len(second_page.context['lots']), 7)
