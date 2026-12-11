@@ -279,3 +279,18 @@ class ComputerAssetDetailForm(AssetFormMixin, forms.ModelForm):
         self.fields['disks'].help_text = 'JSON list of disk objects.'
         self.fields['mac_addresses'].help_text = 'JSON list of MAC addresses.'
         self.style_fields()
+
+
+class CaptureDeviceForm(AssetFormMixin, forms.Form):
+    employee = forms.ModelChoiceField(queryset=Employee.objects.none())
+    device_name = forms.CharField(max_length=150)
+    device_identifier = forms.CharField(max_length=150)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['employee'].queryset = Employee.objects.filter(
+            is_active=True,
+            user__isnull=False,
+            user__is_active=True,
+        ).select_related('user').order_by('first_name', 'last_name')
+        self.style_fields()

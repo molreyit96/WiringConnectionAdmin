@@ -766,6 +766,39 @@ class AssetViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
 
+    def test_capture_device_list_forbidden_for_manager(self):
+        self.client.force_login(self.manager_user)
+        response = self.client.get(reverse('assets:capture_device_list'))
+        self.assertEqual(response.status_code, 403)
+
+    def test_capture_device_issue_and_revoke(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:capture_device_list'),
+            {
+                'employee': self.admin.pk,
+                'device_name': 'Admin workstation',
+                'device_identifier': 'admin-workstation-001',
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        token = response.context['issued_token']
+        self.assertTrue(token)
+        self.assertContains(response, 'Token issued')
+        device = CaptureDevice.objects.get(device_identifier='admin-workstation-001')
+        self.assertEqual(device.user, self.admin_user)
+        self.assertEqual(device.created_by, self.admin_user)
+        self.assertNotEqual(device.token_hash, token)
+        self.assertEqual(services.authenticate_capture_device(token), device)
+
+        revoke = self.client.post(
+            reverse('assets:capture_device_revoke', args=[device.pk]),
+        )
+        self.assertEqual(revoke.status_code, 302)
+        device.refresh_from_db()
+        self.assertFalse(device.is_active)
+        self.assertIsNone(services.authenticate_capture_device(token))
+
     def test_asset_detail_technical_tab_renders(self):
         asset = self.create_asset()
         ComputerAssetDetail.objects.update_or_create(

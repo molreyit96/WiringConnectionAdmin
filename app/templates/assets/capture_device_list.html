@@ -1,0 +1,111 @@
+{% extends 'assets/base_assets.html' %}
+
+{% block assets_title %}Capture Devices{% endblock %}
+{% block assets_subtitle %}<p class="text-muted mb-0">Issue and revoke agent tokens. Tokens are stored hashed and shown only once.</p>{% endblock %}
+{% block assets_actions %}
+    <a class="btn btn-outline-secondary" href="{% url 'assets:dashboard' %}">Back</a>
+{% endblock %}
+
+{% block assets_content %}
+{% if issued_token %}
+    <div class="alert alert-success">
+        <h6 class="alert-heading">Token issued for {{ issued_device.device_name }}</h6>
+        <p class="mb-2">Copy this token now. It will not be shown again.</p>
+        <div class="input-group mb-0">
+            <input class="form-control font-monospace" id="issued-token" type="text" value="{{ issued_token }}" readonly>
+            <button class="btn btn-outline-dark" id="copy-token" type="button">Copy</button>
+        </div>
+    </div>
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header card-header-wc">New device token</div>
+            <div class="card-body">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                    {% endif %}
+                    {% for field in form %}
+                        <div class="mb-3">
+                            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            {{ field }}
+                            {% if field.errors %}<div class="text-danger small">{{ field.errors }}</div>{% endif %}
+                        </div>
+                    {% endfor %}
+                    <button class="btn btn-primary" type="submit">Issue token</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header card-header-wc">Registered devices</div>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>User</th>
+                            <th>Device</th>
+                            <th>Status</th>
+                            <th>Last seen</th>
+                            <th>Created</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for device in devices %}
+                            <tr>
+                                <td>
+                                    {{ device.user.username }}
+                                    {% if device.user.get_full_name %}<div class="text-muted small">{{ device.user.get_full_name }}</div>{% endif %}
+                                </td>
+                                <td>
+                                    <strong>{{ device.device_name }}</strong>
+                                    <div class="text-muted small font-monospace">{{ device.device_identifier }}</div>
+                                </td>
+                                <td>
+                                    {% if device.is_active %}
+                                        <span class="badge bg-success">Active</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">Revoked</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ device.last_seen_at|date:"Y-m-d H:i"|default:"Never" }}</td>
+                                <td>
+                                    {{ device.created_at|date:"Y-m-d H:i" }}
+                                    {% if device.created_by %}<div class="text-muted small">by {{ device.created_by.username }}</div>{% endif %}
+                                </td>
+                                <td class="text-end">
+                                    {% if device.is_active %}
+                                        <form method="post" action="{% url 'assets:capture_device_revoke' device.pk %}">
+                                            {% csrf_token %}
+                                            <button class="btn btn-sm btn-outline-danger" type="submit">Revoke</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6" class="text-center text-muted py-4">No capture devices registered yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const copyButton = document.getElementById('copy-token');
+    if (copyButton) {
+        copyButton.addEventListener('click', () => {
+            const input = document.getElementById('issued-token');
+            input.select();
+            navigator.clipboard.writeText(input.value);
+        });
+    }
+</script>
+{% endblock %}

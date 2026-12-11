@@ -32,6 +32,8 @@ urlpatterns = [
     path('assignments/<int:assignment_id>/return/', views.assignment_return, name='assignment_return'),
     path('assignments/<int:assignment_id>/reassign/', views.assignment_reassign, name='assignment_reassign'),
     path('my-assets/', views.my_assets, name='my_assets'),
+    path('capture-devices/', views.capture_device_list, name='capture_device_list'),
+    path('capture-devices/<int:device_id>/revoke/', views.capture_device_revoke, name='capture_device_revoke'),
     path('cost-managers/', views.cost_manager_list, name='cost_manager_list'),
     path('cost-managers/<int:employee_id>/toggle/', views.cost_manager_toggle, name='cost_manager_toggle'),
 ]

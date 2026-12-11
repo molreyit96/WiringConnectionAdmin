@@ -9,7 +9,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from assets import forms, permissions, reports, selectors, services
-from assets.models import Asset, AssetAssignment, AssetCategory, Warehouse
+from assets.models import Asset, AssetAssignment, AssetCategory, CaptureDevice, Warehouse
 
 
 def _base_context(request):
@@ -699,3 +699,48 @@ def api_capture(request):
     )
     response['Cache-Control'] = 'no-store'
     return response
+
+
+@login_required(login_url='/home/')
+def capture_device_list(request):
+    _require_manage(request)
+    form = forms.CaptureDeviceForm(request.POST or None)
+    issued_device = None
+    issued_token = None
+    if request.method == 'POST' and form.is_valid():
+        employee = form.cleaned_data['employee']
+        try:
+            issued_device, issued_token = services.issue_capture_device(
+                employee.user,
+                form.cleaned_data['device_name'],
+                form.cleaned_data['device_identifier'],
+                created_by=request.user,
+                request=request,
+            )
+            messages.success(request, 'Capture device token issued. Copy it now; it will not be shown again.')
+            form = forms.CaptureDeviceForm()
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update(
+        {
+            'form': form,
+            'devices': selectors.capture_devices(),
+            'issued_device': issued_device,
+            'issued_token': issued_token,
+        }
+    )
+    return render(request, 'assets/capture_device_list.html', context)
+
+
+@login_required(login_url='/home/')
+@require_POST
+def capture_device_revoke(request, device_id):
+    _require_manage(request)
+    device = get_object_or_404(CaptureDevice, pk=device_id)
+    try:
+        services.revoke_capture_device(request.user, device, request=request)
+        messages.success(request, 'Capture device token revoked.')
+    except services.AssetServiceError as exc:
+        messages.error(request, str(exc))
+    return redirect('assets:capture_device_list')

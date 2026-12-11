@@ -280,3 +280,10 @@ def asset_versions(asset, limit=50):
 
 def capture_devices_for_user(user):
     return CaptureDevice.objects.filter(user=user).order_by('-created_at', '-id')
+
+
+def capture_devices():
+    return CaptureDevice.objects.select_related('user', 'created_by').order_by(
+        '-created_at',
+        '-id',
+    )
