@@ -2182,9 +2182,25 @@ class AssetConsumableViewTests(TestCase):
         stock_response = self.client.get(reverse('assets:consumable_lot_export'))
         self.assertEqual(stock_response.status_code, 200)
         self.assertNotIn('Unit cost', stock_response.content.decode())
+        excel_response = self.client.get(reverse('assets:consumable_lot_export_excel'))
+        self.assertEqual(excel_response.status_code, 200)
+        self.assertEqual(excel_response['Content-Type'], 'application/vnd.ms-excel')
+        self.assertTrue(excel_response.content.startswith(b'\xd0\xcf\x11\xe0'))
+        pdf_response = self.client.get(reverse('assets:consumable_lot_export_pdf'))
+        self.assertEqual(pdf_response.status_code, 200)
+        self.assertEqual(pdf_response['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf_response.content.startswith(b'%PDF'))
         report_response = self.client.get(reverse('assets:consumable_report_export'))
         self.assertEqual(report_response.status_code, 200)
         self.assertIn('Receipt', report_response.content.decode())
+        movement_excel = self.client.get(
+            reverse('assets:consumable_report_export_excel'),
+        )
+        self.assertEqual(movement_excel.status_code, 200)
+        self.assertTrue(movement_excel.content.startswith(b'\xd0\xcf\x11\xe0'))
+        movement_pdf = self.client.get(reverse('assets:consumable_report_export_pdf'))
+        self.assertEqual(movement_pdf.status_code, 200)
+        self.assertTrue(movement_pdf.content.startswith(b'%PDF'))
 
     def test_manager_scope_and_plain_user_forbidden(self):
         self.client.force_login(self.manager_user)

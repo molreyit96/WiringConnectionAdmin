@@ -8,6 +8,8 @@
     <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_report' %}">Movement report</a>
     <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_reconciliation' %}">Reconciliation</a>
     <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_export' %}?{{ request.GET.urlencode }}">Export CSV</a>
+    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_export_excel' %}?{{ request.GET.urlencode }}">Export Excel</a>
+    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_export_pdf' %}?{{ request.GET.urlencode }}">Export PDF</a>
     {% if can_manage_catalog %}
         <a class="btn btn-outline-secondary" href="{% url 'assets:provider_list' %}">Providers</a>
         <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_material_list' %}">Materials</a>

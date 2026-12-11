@@ -1,4 +1,3 @@
-import csv
 import json
 
 from django.contrib import messages
@@ -1526,40 +1525,34 @@ def consumable_lot_export(request):
     filters = _consumable_lot_filters(request)
     lots = selectors.consumable_lot_list_for_user(request.user, **filters)
     response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = 'attachment; filename="consumable-stock.csv"'
-    writer = csv.writer(response)
-    header = [
-        'Material',
-        'Material code',
-        'Lot',
-        'Warehouse',
-        'Provider',
-        'Project',
-        'On hand',
-        'Minimum stock',
-        'Unit',
-        'Status',
-    ]
-    if permissions.can_view_cost(request.user):
-        header.append('Unit cost')
-    writer.writerow(header)
-    for lot in lots:
-        row = [
-            lot.material.name,
-            lot.material.code,
-            lot.lot_code,
-            lot.warehouse.name,
-            lot.provider.name,
-            lot.project.workOrderId if lot.project else '',
-            lot.quantity_on_hand,
-            lot.material.minimum_stock,
-            lot.material.unit_of_measure,
-            'Low' if lot.quantity_on_hand <= lot.material.minimum_stock else 'OK',
-        ]
-        if permissions.can_view_cost(request.user):
-            row.append(lot.unit_cost if lot.unit_cost is not None else '')
-        writer.writerow(row)
-    return response
+    response['Content-Disposition'] = (
+        f'attachment; filename="{reports.report_filename(prefix="consumable-stock")}"'
+    )
+    return reports.write_consumable_stock_csv(response, request.user, lots)
+
+
+@login_required(login_url='/home/')
+def consumable_lot_export_excel(request):
+    _require_consumable_view(request)
+    filters = _consumable_lot_filters(request)
+    lots = selectors.consumable_lot_list_for_user(request.user, **filters)
+    response = HttpResponse(content_type='application/vnd.ms-excel')
+    response['Content-Disposition'] = (
+        f'attachment; filename="{reports.report_filename(prefix="consumable-stock", extension="xls")}"'
+    )
+    return reports.write_consumable_stock_excel(response, request.user, lots)
+
+
+@login_required(login_url='/home/')
+def consumable_lot_export_pdf(request):
+    _require_consumable_view(request)
+    filters = _consumable_lot_filters(request)
+    lots = selectors.consumable_lot_list_for_user(request.user, **filters)
+    response = HttpResponse(content_type='application/pdf')
+    response['Content-Disposition'] = (
+        f'attachment; filename="{reports.report_filename(prefix="consumable-stock", extension="pdf")}"'
+    )
+    return reports.write_consumable_stock_pdf(response, request.user, lots)
 
 
 @login_required(login_url='/home/')
@@ -1567,37 +1560,29 @@ def consumable_report_export(request):
     _require_consumable_view(request)
     _, movements, _ = _consumable_report_context(request)
     response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = 'attachment; filename="consumable-movements.csv"'
-    writer = csv.writer(response)
-    writer.writerow(
-        [
-            'Date',
-            'Type',
-            'Material',
-            'Lot',
-            'Warehouse',
-            'Provider',
-            'Project',
-            'Employee',
-            'Quantity',
-            'Unit',
-            'Notes',
-        ]
+    response['Content-Disposition'] = (
+        f'attachment; filename="{reports.report_filename(prefix="consumable-movements")}"'
     )
-    for movement in movements:
-        writer.writerow(
-            [
-                movement.movement_date,
-                movement.get_movement_type_display(),
-                movement.material.name,
-                movement.lot.lot_code,
-                movement.lot.warehouse.name,
-                movement.provider.name if movement.provider else '',
-                movement.project.workOrderId if movement.project else '',
-                str(movement.employee) if movement.employee else '',
-                movement.quantity,
-                movement.material.unit_of_measure,
-                movement.notes or '',
-            ]
-        )
-    return response
+    return reports.write_consumable_movement_csv(response, movements)
+
+
+@login_required(login_url='/home/')
+def consumable_report_export_excel(request):
+    _require_consumable_view(request)
+    _, movements, _ = _consumable_report_context(request)
+    response = HttpResponse(content_type='application/vnd.ms-excel')
+    response['Content-Disposition'] = (
+        f'attachment; filename="{reports.report_filename(prefix="consumable-movements", extension="xls")}"'
+    )
+    return reports.write_consumable_movement_excel(response, movements)
+
+
+@login_required(login_url='/home/')
+def consumable_report_export_pdf(request):
+    _require_consumable_view(request)
+    _, movements, _ = _consumable_report_context(request)
+    response = HttpResponse(content_type='application/pdf')
+    response['Content-Disposition'] = (
+        f'attachment; filename="{reports.report_filename(prefix="consumable-movements", extension="pdf")}"'
+    )
+    return reports.write_consumable_movement_pdf(response, movements)

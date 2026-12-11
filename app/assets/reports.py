@@ -266,6 +266,222 @@ def write_asset_report_pdf(response, user, queryset):
     return response
 
 
+def consumable_stock_headers(user):
+    headers = [
+        'Material',
+        'Material code',
+        'Lot',
+        'Warehouse',
+        'Provider',
+        'Project',
+        'On hand',
+        'Minimum stock',
+        'Unit',
+        'Status',
+    ]
+    if permissions.can_view_cost(user):
+        headers.append('Unit cost')
+    return headers
+
+
+def consumable_stock_rows(user, lots):
+    include_cost = permissions.can_view_cost(user)
+    for lot in lots:
+        row = [
+            lot.material.name,
+            lot.material.code,
+            lot.lot_code,
+            lot.warehouse.name,
+            lot.provider.name,
+            lot.project.workOrderId if lot.project else '',
+            lot.quantity_on_hand,
+            lot.material.minimum_stock,
+            lot.material.unit_of_measure,
+            'Low' if lot.quantity_on_hand <= lot.material.minimum_stock else 'OK',
+        ]
+        if include_cost:
+            row.append(lot.unit_cost if lot.unit_cost is not None else '')
+        yield row
+
+
+def consumable_movement_headers():
+    return [
+        'Date',
+        'Type',
+        'Material',
+        'Lot',
+        'Warehouse',
+        'Provider',
+        'Project',
+        'Employee',
+        'Quantity',
+        'Unit',
+        'Notes',
+    ]
+
+
+def consumable_movement_rows(movements):
+    for movement in movements:
+        yield [
+            movement.movement_date,
+            movement.get_movement_type_display(),
+            movement.material.name,
+            movement.lot.lot_code,
+            movement.lot.warehouse.name,
+            movement.provider.name if movement.provider else '',
+            movement.project.workOrderId if movement.project else '',
+            str(movement.employee) if movement.employee else '',
+            movement.quantity,
+            movement.material.unit_of_measure,
+            movement.notes or '',
+        ]
+
+
+def write_consumable_stock_csv(response, user, lots):
+    response.write('\ufeff')
+    writer = csv.writer(response)
+    writer.writerow(consumable_stock_headers(user))
+    writer.writerows(consumable_stock_rows(user, lots))
+    return response
+
+
+def write_consumable_stock_excel(response, user, lots):
+    return _write_table_excel(
+        response,
+        'Consumable stock',
+        consumable_stock_headers(user),
+        consumable_stock_rows(user, lots),
+    )
+
+
+def write_consumable_stock_pdf(response, user, lots):
+    rows = list(consumable_stock_rows(user, lots))
+    return _write_table_pdf(
+        response,
+        'Consumable Stock',
+        f'Generated {timezone.localtime().strftime("%Y-%m-%d %H:%M")} - {len(rows)} lot(s)',
+        consumable_stock_headers(user),
+        rows,
+    )
+
+
+def write_consumable_movement_csv(response, movements):
+    writer = csv.writer(response)
+    writer.writerow(consumable_movement_headers())
+    writer.writerows(consumable_movement_rows(movements))
+    return response
+
+
+def write_consumable_movement_excel(response, movements):
+    return _write_table_excel(
+        response,
+        'Consumable movements',
+        consumable_movement_headers(),
+        consumable_movement_rows(movements),
+    )
+
+
+def write_consumable_movement_pdf(response, movements):
+    rows = list(consumable_movement_rows(movements))
+    return _write_table_pdf(
+        response,
+        'Consumable Movement Report',
+        f'Generated {timezone.localtime().strftime("%Y-%m-%d %H:%M")} - {len(rows)} movement(s)',
+        consumable_movement_headers(),
+        rows,
+    )
+
+
+def _write_table_excel(response, sheet_name, headers, rows):
+    import xlwt
+
+    workbook = xlwt.Workbook(encoding='utf-8')
+    sheet = workbook.add_sheet(sheet_name[:31])
+    header_style = xlwt.easyxf(
+        'font: bold on; pattern: pattern solid, fore_colour gray25; '
+        'borders: bottom thin, top thin, left thin, right thin;'
+    )
+    for column, header in enumerate(headers):
+        sheet.write(0, column, header, header_style)
+        sheet.col(column).width = 4200
+    for row_index, values in enumerate(rows, start=1):
+        for column, value in enumerate(values):
+            sheet.write(row_index, column, str(value))
+    workbook.save(response)
+    return response
+
+
+def _write_table_pdf(response, title, meta, headers, rows):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import landscape, letter
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import inch
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
+
+    buffer = io.BytesIO()
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=landscape(letter),
+        leftMargin=0.3 * inch,
+        rightMargin=0.3 * inch,
+        topMargin=0.35 * inch,
+        bottomMargin=0.35 * inch,
+    )
+    title_style = ParagraphStyle(
+        'ConsumableReportTitle',
+        fontName='Helvetica-Bold',
+        fontSize=12,
+        leading=14,
+        spaceAfter=4,
+    )
+    meta_style = ParagraphStyle(
+        'ConsumableReportMeta',
+        fontName='Helvetica',
+        fontSize=7,
+        leading=9,
+        textColor=colors.grey,
+        spaceAfter=6,
+    )
+    cell_style = ParagraphStyle(
+        'ConsumableReportCell',
+        fontName='Helvetica',
+        fontSize=5.5,
+        leading=6.5,
+    )
+    header_style = ParagraphStyle(
+        'ConsumableReportHeader',
+        parent=cell_style,
+        fontName='Helvetica-Bold',
+        textColor=colors.black,
+    )
+    data = [[Paragraph(escape(str(header)), header_style) for header in headers]]
+    for values in rows:
+        data.append([Paragraph(escape(str(value)), cell_style) for value in values])
+    table = Table(data, repeatRows=1)
+    table.setStyle(
+        TableStyle(
+            [
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#d9e7f5')),
+                ('GRID', (0, 0), (-1, -1), 0.25, colors.HexColor('#9aa7b5')),
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('LEFTPADDING', (0, 0), (-1, -1), 2),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 2),
+                ('TOPPADDING', (0, 0), (-1, -1), 1.5),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
+            ]
+        )
+    )
+    document.build(
+        [
+            Paragraph(title, title_style),
+            Paragraph(meta, meta_style),
+            table,
+        ]
+    )
+    response.write(buffer.getvalue())
+    return response
+
+
 def report_filename(prefix='assets-report', extension='csv'):
     return f'{prefix}-{timezone.localdate().isoformat()}.{extension}'
 
