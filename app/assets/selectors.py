@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
@@ -15,6 +15,10 @@ from assets.models import (
     AssetVersion,
     CaptureDevice,
     ComputerAssetDetail,
+    ConsumableLot,
+    ConsumableMaterial,
+    ConsumableMovement,
+    Provider,
     Warehouse,
     WarehouseMovement,
 )
@@ -363,3 +367,130 @@ def vehicle_document_alerts(detail, days=30):
             }
         )
     return alerts
+
+
+def _consumable_lot_scope(user, queryset):
+    if permissions.is_admin(user):
+        return queryset
+    employee = permissions.get_employee(user)
+    if not employee:
+        return queryset.none()
+    if permissions.is_manager(user) or permissions.is_supervisor(user):
+        return queryset.filter(project__Location=employee.Location)
+    return queryset.none()
+
+
+def consumable_lot_queryset(user, include_cost=None):
+    queryset = ConsumableLot.objects.select_related(
+        'material',
+        'warehouse',
+        'provider',
+        'project',
+        'project__Location',
+    )
+    if include_cost is None:
+        include_cost = permissions.can_view_cost(user)
+    if not include_cost:
+        queryset = queryset.defer('unit_cost')
+    return _consumable_lot_scope(user, queryset)
+
+
+def consumable_lot_list_for_user(
+    user,
+    material=None,
+    warehouse=None,
+    provider=None,
+    project=None,
+    search=None,
+    low_stock=False,
+    include_inactive=False,
+):
+    queryset = consumable_lot_queryset(user)
+    if not include_inactive:
+        queryset = queryset.filter(is_active=True, material__is_active=True)
+    if material:
+        queryset = queryset.filter(material_id=material)
+    if warehouse:
+        queryset = queryset.filter(warehouse_id=warehouse)
+    if provider:
+        queryset = queryset.filter(provider_id=provider)
+    if project:
+        queryset = queryset.filter(project_id=project)
+    if low_stock:
+        queryset = queryset.filter(quantity_on_hand__lte=F('material__minimum_stock'))
+    if search:
+        queryset = queryset.filter(
+            Q(material__name__icontains=search)
+            | Q(material__code__icontains=search)
+            | Q(lot_code__icontains=search)
+            | Q(provider__name__icontains=search)
+        )
+    return queryset.order_by('material__name', 'lot_code', 'id')
+
+
+def low_stock_consumable_lots(user):
+    return consumable_lot_list_for_user(user, low_stock=True)
+
+
+def provider_list(include_inactive=False):
+    queryset = Provider.objects.all()
+    if not include_inactive:
+        queryset = queryset.filter(is_active=True)
+    return queryset.order_by('name', 'id')
+
+
+def consumable_material_list(include_inactive=False):
+    queryset = ConsumableMaterial.objects.all()
+    if not include_inactive:
+        queryset = queryset.filter(is_active=True)
+    return queryset.order_by('name', 'id')
+
+
+def consumable_movements_for_lot(lot):
+    return ConsumableMovement.objects.select_related(
+        'employee',
+        'project',
+        'provider',
+        'created_by',
+    ).filter(lot=lot).order_by('-movement_date', '-created_at', '-id')
+
+
+def consumable_movement_list_for_user(
+    user,
+    movement_type=None,
+    material=None,
+    project=None,
+    date_from=None,
+    date_to=None,
+):
+    queryset = ConsumableMovement.objects.select_related(
+        'material',
+        'lot',
+        'lot__warehouse',
+        'employee',
+        'project',
+        'project__Location',
+        'provider',
+        'created_by',
+    )
+    if permissions.is_admin(user):
+        pass
+    else:
+        employee = permissions.get_employee(user)
+        if not employee:
+            return queryset.none()
+        if permissions.is_manager(user) or permissions.is_supervisor(user):
+            queryset = queryset.filter(lot__project__Location=employee.Location)
+        else:
+            return queryset.none()
+    if movement_type:
+        queryset = queryset.filter(movement_type=movement_type)
+    if material:
+        queryset = queryset.filter(material_id=material)
+    if project:
+        queryset = queryset.filter(project_id=project)
+    if date_from:
+        queryset = queryset.filter(movement_date__gte=date_from)
+    if date_to:
+        queryset = queryset.filter(movement_date__lte=date_to)
+    return queryset.order_by('-movement_date', '-created_at', '-id')

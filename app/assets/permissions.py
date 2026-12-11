@@ -92,3 +92,11 @@ def require_assignment_permission(user):
 def require_location_permission(user, location):
     if not can_access_location(user, location):
         raise PermissionDenied('You can only operate within your assigned location.')
+
+
+def can_view_consumables(user):
+    return bool(is_admin(user) or is_manager(user) or is_supervisor(user))
+
+
+def can_operate_consumables(user):
+    return bool((is_admin(user) or is_manager(user)) and not is_read_only(user))

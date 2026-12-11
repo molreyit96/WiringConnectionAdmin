@@ -1,3 +1,4 @@
+import csv
 import json
 
 from django.contrib import messages
@@ -7,10 +8,21 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
+from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from assets import forms, permissions, reports, selectors, services
-from assets.models import Asset, AssetAssignment, AssetCategory, CaptureDevice, Warehouse
+from assets.models import (
+    Asset,
+    AssetAssignment,
+    AssetCategory,
+    CaptureDevice,
+    ConsumableLot,
+    ConsumableMaterial,
+    Provider,
+    Warehouse,
+)
+from workOrder.models import workOrder
 
 
 def _base_context(request):
@@ -1043,3 +1055,471 @@ def vehicle_return(request, assignment_id):
     context = _base_context(request)
     context.update({'form': form, 'assignment': assignment, 'title': 'Return Vehicle'})
     return render(request, 'assets/return_form.html', context)
+
+
+def _require_consumable_view(request):
+    if not permissions.can_view_consumables(request.user):
+        raise PermissionDenied('You do not have permission to view consumables.')
+
+
+def _require_consumable_operate(request):
+    if not permissions.can_operate_consumables(request.user):
+        raise PermissionDenied('You do not have permission to operate consumable stock.')
+
+
+def _require_consumable_manage(request):
+    if not permissions.can_manage_catalog(request.user):
+        raise PermissionDenied('You do not have permission to manage consumable catalogs.')
+
+
+def _manager_location(user):
+    if not permissions.is_manager(user):
+        return None
+    employee = permissions.get_employee(user)
+    return employee.Location if employee else None
+
+
+def _visible_projects(user):
+    projects = workOrder.objects.select_related('Location').order_by('workOrderId', 'id')
+    if permissions.is_admin(user):
+        return projects
+    employee = permissions.get_employee(user)
+    if employee and employee.Location_id:
+        return projects.filter(Location=employee.Location)
+    return projects.none()
+
+
+@login_required(login_url='/home/')
+def provider_list(request):
+    _require_consumable_manage(request)
+    context = _base_context(request)
+    context['providers'] = selectors.provider_list(include_inactive=True)
+    return render(request, 'assets/provider_list.html', context)
+
+
+@login_required(login_url='/home/')
+def provider_create(request):
+    _require_consumable_manage(request)
+    form = forms.ProviderForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.create_provider(request.user, form.cleaned_data, request=request)
+            messages.success(request, 'Provider created.')
+            return redirect('assets:provider_list')
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'title': 'New Provider'})
+    return render(request, 'assets/provider_form.html', context)
+
+
+@login_required(login_url='/home/')
+def provider_update(request, provider_id):
+    _require_consumable_manage(request)
+    provider = get_object_or_404(Provider, pk=provider_id)
+    form = forms.ProviderForm(request.POST or None, instance=provider)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.update_provider(request.user, provider, form.cleaned_data, request=request)
+            messages.success(request, 'Provider updated.')
+            return redirect('assets:provider_list')
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'provider': provider, 'title': 'Edit Provider'})
+    return render(request, 'assets/provider_form.html', context)
+
+
+@login_required(login_url='/home/')
+@require_POST
+def provider_toggle(request, provider_id):
+    _require_consumable_manage(request)
+    provider = get_object_or_404(Provider, pk=provider_id)
+    try:
+        services.toggle_provider(request.user, provider, request=request)
+        messages.success(request, 'Provider status updated.')
+    except services.AssetServiceError as exc:
+        messages.error(request, str(exc))
+    return redirect('assets:provider_list')
+
+
+@login_required(login_url='/home/')
+def consumable_material_list(request):
+    _require_consumable_manage(request)
+    context = _base_context(request)
+    context['materials'] = selectors.consumable_material_list(include_inactive=True)
+    return render(request, 'assets/consumable_material_list.html', context)
+
+
+@login_required(login_url='/home/')
+def consumable_material_create(request):
+    _require_consumable_manage(request)
+    form = forms.ConsumableMaterialForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.create_consumable_material(
+                request.user,
+                form.cleaned_data,
+                request=request,
+            )
+            messages.success(request, 'Consumable material created.')
+            return redirect('assets:consumable_material_list')
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'title': 'New Consumable Material'})
+    return render(request, 'assets/consumable_material_form.html', context)
+
+
+@login_required(login_url='/home/')
+def consumable_material_update(request, material_id):
+    _require_consumable_manage(request)
+    material = get_object_or_404(ConsumableMaterial, pk=material_id)
+    form = forms.ConsumableMaterialForm(request.POST or None, instance=material)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.update_consumable_material(
+                request.user,
+                material,
+                form.cleaned_data,
+                request=request,
+            )
+            messages.success(request, 'Consumable material updated.')
+            return redirect('assets:consumable_material_list')
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'material': material, 'title': 'Edit Consumable Material'})
+    return render(request, 'assets/consumable_material_form.html', context)
+
+
+@login_required(login_url='/home/')
+@require_POST
+def consumable_material_toggle(request, material_id):
+    _require_consumable_manage(request)
+    material = get_object_or_404(ConsumableMaterial, pk=material_id)
+    try:
+        services.toggle_consumable_material(request.user, material, request=request)
+        messages.success(request, 'Consumable material status updated.')
+    except services.AssetServiceError as exc:
+        messages.error(request, str(exc))
+    return redirect('assets:consumable_material_list')
+
+
+def _consumable_lot_filters(request):
+    return {
+        'material': request.GET.get('material') or None,
+        'warehouse': request.GET.get('warehouse') or None,
+        'provider': request.GET.get('provider') or None,
+        'project': request.GET.get('project') or None,
+        'search': request.GET.get('search') or None,
+        'low_stock': request.GET.get('low_stock') == '1',
+    }
+
+
+@login_required(login_url='/home/')
+def consumable_lot_list(request):
+    _require_consumable_view(request)
+    filters = _consumable_lot_filters(request)
+    lots = list(selectors.consumable_lot_list_for_user(request.user, **filters))
+    for lot in lots:
+        lot.is_low_stock = lot.quantity_on_hand <= lot.material.minimum_stock
+    context = _base_context(request)
+    context.update(
+        {
+            'lots': lots,
+            'filters': filters,
+            'materials': selectors.consumable_material_list(include_inactive=True),
+            'warehouses': selectors.warehouse_list(),
+            'providers': selectors.provider_list(include_inactive=True),
+            'projects': _visible_projects(request.user),
+            'can_operate': permissions.can_operate_consumables(request.user),
+            'can_manage_catalog': permissions.can_manage_catalog(request.user),
+            'can_view_cost': permissions.can_view_cost(request.user),
+            'low_stock_count': selectors.low_stock_consumable_lots(request.user).count(),
+        }
+    )
+    return render(request, 'assets/consumable_lot_list.html', context)
+
+
+@login_required(login_url='/home/')
+def consumable_lot_detail(request, lot_id):
+    _require_consumable_view(request)
+    lot = (
+        selectors.consumable_lot_queryset(request.user)
+        .filter(pk=lot_id)
+        .first()
+    )
+    if not lot:
+        if ConsumableLot.objects.filter(pk=lot_id).exists():
+            raise PermissionDenied('You do not have permission to view this lot.')
+        raise Http404('Consumable lot not found.')
+    movements = selectors.consumable_movements_for_lot(lot)
+    context = _base_context(request)
+    context.update(
+        {
+            'lot': lot,
+            'movements': movements,
+            'can_operate': permissions.can_operate_consumables(request.user),
+            'can_view_cost': permissions.can_view_cost(request.user),
+            'is_low_stock': lot.quantity_on_hand <= lot.material.minimum_stock,
+        }
+    )
+    return render(request, 'assets/consumable_lot_detail.html', context)
+
+
+@login_required(login_url='/home/')
+def consumable_receive(request):
+    _require_consumable_operate(request)
+    can_manage_cost = permissions.can_view_cost(request.user)
+    form = forms.ConsumableReceiptForm(
+        request.POST or None,
+        can_manage_cost=can_manage_cost,
+        manager_location=_manager_location(request.user),
+    )
+    if request.method == 'POST' and form.is_valid():
+        try:
+            lot = services.receive_consumable(request.user, form.cleaned_data, request=request)
+            messages.success(request, 'Consumable stock received.')
+            return redirect('assets:consumable_lot_detail', lot_id=lot.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update(
+        {
+            'form': form,
+            'title': 'Receive Consumables',
+            'can_view_cost': can_manage_cost,
+            'cancel_url': reverse('assets:consumable_lot_list'),
+        }
+    )
+    return render(request, 'assets/consumable_operation_form.html', context)
+
+
+@login_required(login_url='/home/')
+def consumable_consume(request, lot_id):
+    _require_consumable_operate(request)
+    lot = selectors.consumable_lot_queryset(request.user).filter(pk=lot_id).first()
+    if not lot:
+        if ConsumableLot.objects.filter(pk=lot_id).exists():
+            raise PermissionDenied('You do not have permission to operate this lot.')
+        raise Http404('Consumable lot not found.')
+    form = forms.ConsumableConsumptionForm(
+        request.POST or None,
+        lot=lot,
+        manager_location=_manager_location(request.user),
+    )
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.consume_consumable(
+                request.user,
+                lot,
+                form.cleaned_data['quantity'],
+                form.cleaned_data['project'],
+                form.cleaned_data['employee'],
+                movement_date=form.cleaned_data['movement_date'],
+                notes=form.cleaned_data.get('notes'),
+                request=request,
+            )
+            messages.success(request, 'Consumable stock consumed.')
+            return redirect('assets:consumable_lot_detail', lot_id=lot.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'lot': lot, 'title': 'Consume Consumables'})
+    return render(request, 'assets/consumable_operation_form.html', context)
+
+
+@login_required(login_url='/home/')
+def consumable_return(request, lot_id):
+    _require_consumable_operate(request)
+    lot = selectors.consumable_lot_queryset(request.user).filter(pk=lot_id).first()
+    if not lot:
+        if ConsumableLot.objects.filter(pk=lot_id).exists():
+            raise PermissionDenied('You do not have permission to operate this lot.')
+        raise Http404('Consumable lot not found.')
+    form = forms.ConsumableReturnForm(
+        request.POST or None,
+        lot=lot,
+        manager_location=_manager_location(request.user),
+    )
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.return_consumable(
+                request.user,
+                lot,
+                form.cleaned_data['quantity'],
+                project=form.cleaned_data.get('project'),
+                employee=form.cleaned_data.get('employee'),
+                movement_date=form.cleaned_data['movement_date'],
+                notes=form.cleaned_data.get('notes'),
+                request=request,
+            )
+            messages.success(request, 'Consumable stock returned.')
+            return redirect('assets:consumable_lot_detail', lot_id=lot.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'lot': lot, 'title': 'Return Consumables'})
+    return render(request, 'assets/consumable_operation_form.html', context)
+
+
+@login_required(login_url='/home/')
+def consumable_adjust(request, lot_id):
+    _require_consumable_operate(request)
+    lot = selectors.consumable_lot_queryset(request.user).filter(pk=lot_id).first()
+    if not lot:
+        if ConsumableLot.objects.filter(pk=lot_id).exists():
+            raise PermissionDenied('You do not have permission to operate this lot.')
+        raise Http404('Consumable lot not found.')
+    form = forms.ConsumableAdjustmentForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.adjust_consumable(
+                request.user,
+                lot,
+                form.cleaned_data['quantity'],
+                form.cleaned_data['direction'],
+                form.cleaned_data['reason'],
+                movement_date=form.cleaned_data['movement_date'],
+                notes=form.cleaned_data.get('notes'),
+                request=request,
+            )
+            messages.success(request, 'Consumable stock adjusted.')
+            return redirect('assets:consumable_lot_detail', lot_id=lot.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'lot': lot, 'title': 'Adjust Consumable Stock'})
+    return render(request, 'assets/consumable_operation_form.html', context)
+
+
+def _consumable_report_filters(request):
+    date_from = parse_date(request.GET.get('date_from') or '')
+    date_to = parse_date(request.GET.get('date_to') or '')
+    return {
+        'movement_type': request.GET.get('movement_type') or None,
+        'material': request.GET.get('material') or None,
+        'project': request.GET.get('project') or None,
+        'date_from': date_from,
+        'date_to': date_to,
+    }
+
+
+def _consumable_report_context(request):
+    filters = _consumable_report_filters(request)
+    movements = list(
+        selectors.consumable_movement_list_for_user(request.user, **filters)
+    )
+    totals = {}
+    for movement in movements:
+        totals[movement.movement_type] = (
+            totals.get(movement.movement_type, 0) + movement.quantity
+        )
+    return filters, movements, totals
+
+
+@login_required(login_url='/home/')
+def consumable_report(request):
+    _require_consumable_view(request)
+    filters, movements, totals = _consumable_report_context(request)
+    context = _base_context(request)
+    context.update(
+        {
+            'movements': movements,
+            'totals': totals,
+            'filters': filters,
+            'materials': selectors.consumable_material_list(include_inactive=True),
+            'projects': _visible_projects(request.user),
+            'movement_types': (
+                ('receipt', 'Receipt'),
+                ('consumption', 'Consumption'),
+                ('return', 'Return'),
+                ('adjustment', 'Adjustment'),
+            ),
+        }
+    )
+    return render(request, 'assets/consumable_report.html', context)
+
+
+@login_required(login_url='/home/')
+def consumable_lot_export(request):
+    _require_consumable_view(request)
+    filters = _consumable_lot_filters(request)
+    lots = selectors.consumable_lot_list_for_user(request.user, **filters)
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = 'attachment; filename="consumable-stock.csv"'
+    writer = csv.writer(response)
+    header = [
+        'Material',
+        'Material code',
+        'Lot',
+        'Warehouse',
+        'Provider',
+        'Project',
+        'On hand',
+        'Minimum stock',
+        'Unit',
+        'Status',
+    ]
+    if permissions.can_view_cost(request.user):
+        header.append('Unit cost')
+    writer.writerow(header)
+    for lot in lots:
+        row = [
+            lot.material.name,
+            lot.material.code,
+            lot.lot_code,
+            lot.warehouse.name,
+            lot.provider.name,
+            lot.project.workOrderId if lot.project else '',
+            lot.quantity_on_hand,
+            lot.material.minimum_stock,
+            lot.material.unit_of_measure,
+            'Low' if lot.quantity_on_hand <= lot.material.minimum_stock else 'OK',
+        ]
+        if permissions.can_view_cost(request.user):
+            row.append(lot.unit_cost if lot.unit_cost is not None else '')
+        writer.writerow(row)
+    return response
+
+
+@login_required(login_url='/home/')
+def consumable_report_export(request):
+    _require_consumable_view(request)
+    _, movements, _ = _consumable_report_context(request)
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = 'attachment; filename="consumable-movements.csv"'
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            'Date',
+            'Type',
+            'Material',
+            'Lot',
+            'Warehouse',
+            'Provider',
+            'Project',
+            'Employee',
+            'Quantity',
+            'Unit',
+            'Notes',
+        ]
+    )
+    for movement in movements:
+        writer.writerow(
+            [
+                movement.movement_date,
+                movement.get_movement_type_display(),
+                movement.material.name,
+                movement.lot.lot_code,
+                movement.lot.warehouse.name,
+                movement.provider.name if movement.provider else '',
+                movement.project.workOrderId if movement.project else '',
+                str(movement.employee) if movement.employee else '',
+                movement.quantity,
+                movement.material.unit_of_measure,
+                movement.notes or '',
+            ]
+        )
+    return response

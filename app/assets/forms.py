@@ -1,14 +1,18 @@
+from decimal import Decimal
+
 from django import forms
 from django.db import models
 from django.utils import timezone
 
-from workOrder.models import Employee, Locations
+from workOrder.models import Employee, Locations, workOrder
 
 from assets.models import (
     Asset,
     AssetCategory,
     AssetPhoto,
     ComputerAssetDetail,
+    ConsumableMaterial,
+    Provider,
     UniformDetail,
     VehicleDetail,
     Warehouse,
@@ -436,4 +440,164 @@ class VehicleReturnForm(ReturnForm):
         super().__init__(*args, asset=asset, **kwargs)
         if asset and hasattr(asset, 'vehicle_detail'):
             self.fields['final_mileage'].initial = asset.vehicle_detail.mileage
+        self.style_fields()
+
+
+class ProviderForm(AssetFormMixin, forms.ModelForm):
+    class Meta:
+        model = Provider
+        fields = (
+            'code',
+            'name',
+            'tax_id',
+            'vendor',
+            'subcontractor',
+            'contact_name',
+            'phone',
+            'email',
+            'is_active',
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.style_fields()
+
+
+class ConsumableMaterialForm(AssetFormMixin, forms.ModelForm):
+    class Meta:
+        model = ConsumableMaterial
+        fields = (
+            'code',
+            'name',
+            'description',
+            'unit_of_measure',
+            'ownership',
+            'minimum_stock',
+            'is_active',
+        )
+        widgets = {
+            'description': forms.Textarea(attrs={'rows': 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.style_fields()
+
+
+class ConsumableReceiptForm(AssetFormMixin, forms.Form):
+    material = forms.ModelChoiceField(queryset=ConsumableMaterial.objects.none())
+    provider = forms.ModelChoiceField(queryset=Provider.objects.none())
+    warehouse = forms.ModelChoiceField(queryset=Warehouse.objects.none())
+    project = forms.ModelChoiceField(
+        queryset=workOrder.objects.none(),
+        required=False,
+        label='Project / work order',
+    )
+    lot_code = forms.CharField(max_length=80)
+    quantity = forms.DecimalField(min_value=Decimal('0.01'), max_digits=12, decimal_places=2)
+    unit_cost = forms.DecimalField(
+        required=False,
+        min_value=Decimal('0'),
+        max_digits=12,
+        decimal_places=2,
+    )
+    received_date = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}))
+    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 3}))
+
+    def __init__(self, *args, can_manage_cost=False, manager_location=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['material'].queryset = ConsumableMaterial.objects.filter(
+            is_active=True,
+        ).order_by('name')
+        self.fields['provider'].queryset = Provider.objects.filter(
+            is_active=True,
+        ).order_by('name')
+        self.fields['warehouse'].queryset = Warehouse.objects.filter(
+            is_active=True,
+        ).exclude(warehouse_type='discontinued').order_by('name')
+        projects = workOrder.objects.select_related('Location').order_by('workOrderId', 'id')
+        if manager_location:
+            projects = projects.filter(Location=manager_location)
+            self.fields['project'].required = True
+        self.fields['project'].queryset = projects
+        self.fields['received_date'].initial = timezone.localdate()
+        if not can_manage_cost:
+            self.fields.pop('unit_cost', None)
+        self.style_fields()
+
+
+class ConsumableConsumptionForm(AssetFormMixin, forms.Form):
+    project = forms.ModelChoiceField(
+        queryset=workOrder.objects.none(),
+        label='Project / work order',
+    )
+    employee = forms.ModelChoiceField(queryset=Employee.objects.none(), label='Responsible employee')
+    quantity = forms.DecimalField(min_value=Decimal('0.01'), max_digits=12, decimal_places=2)
+    movement_date = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}))
+    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 3}))
+
+    def __init__(self, *args, lot=None, manager_location=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        projects = workOrder.objects.select_related('Location').order_by('workOrderId', 'id')
+        if lot and lot.project_id:
+            projects = projects.filter(pk=lot.project_id)
+        elif manager_location:
+            projects = projects.filter(Location=manager_location)
+        self.fields['project'].queryset = projects
+        if lot and lot.project_id:
+            self.fields['project'].initial = lot.project_id
+        self.fields['employee'].queryset = Employee.objects.filter(
+            is_active=True,
+        ).order_by('first_name', 'last_name')
+        self.fields['movement_date'].initial = timezone.localdate()
+        self.style_fields()
+
+
+class ConsumableReturnForm(AssetFormMixin, forms.Form):
+    project = forms.ModelChoiceField(
+        queryset=workOrder.objects.none(),
+        required=False,
+        label='Project / work order',
+    )
+    employee = forms.ModelChoiceField(
+        queryset=Employee.objects.none(),
+        required=False,
+        label='Employee returning',
+    )
+    quantity = forms.DecimalField(min_value=Decimal('0.01'), max_digits=12, decimal_places=2)
+    movement_date = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}))
+    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 3}))
+
+    def __init__(self, *args, lot=None, manager_location=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        projects = workOrder.objects.select_related('Location').order_by('workOrderId', 'id')
+        if lot and lot.project_id:
+            projects = projects.filter(pk=lot.project_id)
+        elif manager_location:
+            projects = projects.filter(Location=manager_location)
+        self.fields['project'].queryset = projects
+        if lot and lot.project_id:
+            self.fields['project'].initial = lot.project_id
+        self.fields['employee'].queryset = Employee.objects.filter(
+            is_active=True,
+        ).order_by('first_name', 'last_name')
+        self.fields['movement_date'].initial = timezone.localdate()
+        self.style_fields()
+
+
+class ConsumableAdjustmentForm(AssetFormMixin, forms.Form):
+    direction = forms.ChoiceField(
+        choices=(
+            ('increase', 'Increase'),
+            ('decrease', 'Decrease'),
+        ),
+    )
+    quantity = forms.DecimalField(min_value=Decimal('0.01'), max_digits=12, decimal_places=2)
+    reason = forms.CharField(max_length=250, widget=forms.Textarea(attrs={'rows': 2}))
+    movement_date = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}))
+    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 3}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['movement_date'].initial = timezone.localdate()
         self.style_fields()

@@ -63,6 +63,9 @@
             <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:uniform_list' %}"><i class="icon ion-md-shirt"></i> Uniforms</a></li>
             <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:vehicle_list' %}"><i class="icon ion-md-car"></i> Vehicles</a></li>
             {% if emp.is_superAdmin or emp.is_admin or emp.is_manager or emp.is_supervisor or user.is_staff %}
+              <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:consumable_lot_list' %}"><i class="icon ion-md-archive"></i> Consumables</a></li>
+            {% endif %}
+            {% if emp.is_superAdmin or emp.is_admin or emp.is_manager or emp.is_supervisor or user.is_staff %}
               <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:assignment_list' %}"><i class="icon ion-md-swap"></i> Assignments</a></li>
               <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:report_list' %}"><i class="icon ion-md-stats"></i> Reports</a></li>
             {% endif %}
@@ -74,6 +77,8 @@
               <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:warehouse_list' %}"><i class="icon ion-md-home"></i> Warehouses</a></li>
               <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:cost_manager_list' %}"><i class="icon ion-md-key"></i> Cost Permissions</a></li>
               <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:capture_device_list' %}"><i class="icon ion-md-finger-print"></i> Capture Devices</a></li>
+              <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:provider_list' %}"><i class="icon ion-md-people"></i> Providers</a></li>
+              <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:consumable_material_list' %}"><i class="icon ion-md-list-box"></i> Consumable Materials</a></li>
             {% endif %}
           </ul>
         </li>

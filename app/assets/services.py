@@ -21,6 +21,10 @@ from assets.models import (
     AssetVersion,
     CaptureDevice,
     ComputerAssetDetail,
+    ConsumableLot,
+    ConsumableMaterial,
+    ConsumableMovement,
+    Provider,
     UniformDetail,
     VehicleDetail,
     Warehouse,
@@ -1983,3 +1987,549 @@ def return_vehicle(
             request=request,
         )
     return assignment
+
+
+def _provider_snapshot(provider):
+    return {
+        'code': provider.code,
+        'name': provider.name,
+        'tax_id': provider.tax_id,
+        'vendor_id': provider.vendor_id,
+        'subcontractor_id': provider.subcontractor_id,
+        'contact_name': provider.contact_name,
+        'phone': provider.phone,
+        'email': provider.email,
+        'is_active': provider.is_active,
+    }
+
+
+def _consumable_material_snapshot(material):
+    return {
+        'code': material.code,
+        'name': material.name,
+        'unit_of_measure': material.unit_of_measure,
+        'ownership': material.ownership,
+        'minimum_stock': material.minimum_stock,
+        'is_active': material.is_active,
+    }
+
+
+def _consumable_lot_snapshot(lot):
+    if not lot:
+        return {}
+    return {
+        'material_id': lot.material_id,
+        'material_code': lot.material.code,
+        'lot_code': lot.lot_code,
+        'warehouse_id': lot.warehouse_id,
+        'provider_id': lot.provider_id,
+        'project_id': lot.project_id,
+        'quantity_received': lot.quantity_received,
+        'quantity_on_hand': lot.quantity_on_hand,
+        'unit_cost': lot.unit_cost,
+        'received_date': lot.received_date,
+        'is_active': lot.is_active,
+    }
+
+
+def _positive_decimal(value, label='Quantity'):
+    try:
+        quantity = Decimal(str(value))
+    except Exception:
+        raise AssetValidationError(f'{label} must be a valid number.')
+    if quantity <= 0:
+        raise AssetValidationError(f'{label} must be greater than zero.')
+    return quantity
+
+
+def _consumable_date(value):
+    return value or timezone.localdate()
+
+
+def _assert_manage_consumable_catalog(user, entity_type='consumable', entity_id=''):
+    if not permissions.can_manage_catalog(user):
+        _deny(
+            user,
+            entity_type,
+            entity_id or 'permission',
+            'denied',
+            'You do not have permission to manage consumable catalogs.',
+        )
+
+
+def _assert_operate_consumables(user, entity_type='consumable', entity_id=''):
+    if not permissions.can_operate_consumables(user):
+        _deny(
+            user,
+            entity_type,
+            entity_id or 'permission',
+            'denied',
+            'You do not have permission to operate consumable stock.',
+        )
+
+
+def _validate_consumable_project(user, project, lot=None, required=False):
+    if required and not project:
+        raise AssetValidationError('Select a project for this consumable operation.')
+    if not permissions.is_manager(user):
+        return
+    employee = permissions.get_employee(user)
+    target_location_id = None
+    if project and project.Location_id:
+        target_location_id = project.Location_id
+    elif lot and lot.project_id and lot.project.Location_id:
+        target_location_id = lot.project.Location_id
+    if (
+        not employee
+        or not employee.Location_id
+        or not target_location_id
+        or employee.Location_id != target_location_id
+    ):
+        _deny(
+            user,
+            'consumable',
+            lot.pk if lot else 'project',
+            'denied',
+            'Managers can only operate consumables within their exact location.',
+        )
+
+
+def create_provider(user, data, request=None):
+    _assert_manage_consumable_catalog(user, entity_type='provider', entity_id='provider')
+    provider = Provider(
+        code=(data.get('code') or '').strip(),
+        name=(data.get('name') or '').strip(),
+        tax_id=(data.get('tax_id') or '').strip() or None,
+        vendor=data.get('vendor'),
+        subcontractor=data.get('subcontractor'),
+        contact_name=(data.get('contact_name') or '').strip() or None,
+        phone=(data.get('phone') or '').strip() or None,
+        email=(data.get('email') or '').strip() or None,
+        is_active=data.get('is_active', True),
+    )
+    _clean(provider)
+    try:
+        with transaction.atomic():
+            provider.save()
+            write_audit(
+                entity_type='provider',
+                entity_id=provider.pk,
+                action='create',
+                user=user,
+                after=_provider_snapshot(provider),
+                reason='Provider created',
+                request=request,
+            )
+    except IntegrityError as exc:
+        _handle_integrity_error(exc, 'Provider code must be unique.')
+    return provider
+
+
+def update_provider(user, provider, data, request=None):
+    _assert_manage_consumable_catalog(user, entity_type='provider', entity_id=provider.pk)
+    before = _provider_snapshot(provider)
+    for field in (
+        'code',
+        'name',
+        'tax_id',
+        'vendor',
+        'subcontractor',
+        'contact_name',
+        'phone',
+        'email',
+        'is_active',
+    ):
+        if field in data:
+            setattr(provider, field, data[field])
+    _clean(provider)
+    try:
+        with transaction.atomic():
+            provider.save()
+            write_audit(
+                entity_type='provider',
+                entity_id=provider.pk,
+                action='update',
+                user=user,
+                before=before,
+                after=_provider_snapshot(provider),
+                reason='Provider updated',
+                request=request,
+            )
+    except IntegrityError as exc:
+        _handle_integrity_error(exc, 'Provider code must be unique.')
+    return provider
+
+
+def toggle_provider(user, provider, request=None):
+    _assert_manage_consumable_catalog(user, entity_type='provider', entity_id=provider.pk)
+    before = _provider_snapshot(provider)
+    provider.is_active = not provider.is_active
+    provider.save(update_fields=('is_active', 'updated_at'))
+    write_audit(
+        entity_type='provider',
+        entity_id=provider.pk,
+        action='update',
+        user=user,
+        before=before,
+        after=_provider_snapshot(provider),
+        reason='Provider status toggled',
+        request=request,
+    )
+    return provider
+
+
+def create_consumable_material(user, data, request=None):
+    _assert_manage_consumable_catalog(user, entity_id='material')
+    material = ConsumableMaterial(
+        code=(data.get('code') or '').strip(),
+        name=(data.get('name') or '').strip(),
+        description=data.get('description'),
+        unit_of_measure=(data.get('unit_of_measure') or '').strip(),
+        ownership=data.get('ownership', 'company'),
+        minimum_stock=data.get('minimum_stock', 0),
+        is_active=data.get('is_active', True),
+    )
+    _clean(material)
+    try:
+        with transaction.atomic():
+            material.save()
+            write_audit(
+                entity_type='consumable',
+                entity_id=material.pk,
+                action='create',
+                user=user,
+                after=_consumable_material_snapshot(material),
+                reason='Consumable material created',
+                request=request,
+            )
+    except IntegrityError as exc:
+        _handle_integrity_error(exc, 'Material code must be unique.')
+    return material
+
+
+def update_consumable_material(user, material, data, request=None):
+    _assert_manage_consumable_catalog(user, entity_id=material.pk)
+    before = _consumable_material_snapshot(material)
+    for field in (
+        'code',
+        'name',
+        'description',
+        'unit_of_measure',
+        'ownership',
+        'minimum_stock',
+        'is_active',
+    ):
+        if field in data:
+            setattr(material, field, data[field])
+    _clean(material)
+    try:
+        with transaction.atomic():
+            material.save()
+            write_audit(
+                entity_type='consumable',
+                entity_id=material.pk,
+                action='update',
+                user=user,
+                before=before,
+                after=_consumable_material_snapshot(material),
+                reason='Consumable material updated',
+                request=request,
+            )
+    except IntegrityError as exc:
+        _handle_integrity_error(exc, 'Material code must be unique.')
+    return material
+
+
+def toggle_consumable_material(user, material, request=None):
+    _assert_manage_consumable_catalog(user, entity_id=material.pk)
+    before = _consumable_material_snapshot(material)
+    material.is_active = not material.is_active
+    material.save(update_fields=('is_active', 'updated_at'))
+    write_audit(
+        entity_type='consumable',
+        entity_id=material.pk,
+        action='update',
+        user=user,
+        before=before,
+        after=_consumable_material_snapshot(material),
+        reason='Consumable material status toggled',
+        request=request,
+    )
+    return material
+
+
+def receive_consumable(user, data, request=None):
+    _assert_operate_consumables(user)
+    material = data.get('material')
+    provider = data.get('provider')
+    warehouse = data.get('warehouse')
+    project = data.get('project')
+    if not material or not material.is_active:
+        raise AssetValidationError('Select an active consumable material.')
+    if not provider or not provider.is_active:
+        raise AssetValidationError('Select an active provider.')
+    _validate_warehouse(warehouse)
+    _validate_consumable_project(
+        user,
+        project,
+        required=permissions.is_manager(user),
+    )
+    quantity = _positive_decimal(data.get('quantity'))
+    lot_code = (data.get('lot_code') or '').strip()
+    if not lot_code:
+        raise AssetValidationError('Lot code is required.')
+    received_date = _consumable_date(data.get('received_date'))
+    unit_cost = data.get('unit_cost')
+    if unit_cost in ('', None):
+        unit_cost = None
+    if unit_cost is not None and not permissions.can_view_cost(user):
+        _deny(
+            user,
+            'cost',
+            'consumable',
+            'cost_change',
+            'You do not have permission to set consumable costs.',
+            request=request,
+        )
+    try:
+        with transaction.atomic():
+            lot = (
+                ConsumableLot.objects.select_for_update()
+                .select_related('material', 'warehouse', 'provider', 'project')
+                .filter(
+                    material=material,
+                    lot_code=lot_code,
+                    warehouse=warehouse,
+                    provider=provider,
+                )
+                .first()
+            )
+            created = lot is None
+            if lot:
+                if not lot.is_active:
+                    raise AssetValidationError('This consumable lot is inactive.')
+                if lot.project_id and project and lot.project_id != project.pk:
+                    raise AssetValidationError(
+                        'This lot already belongs to a different project.'
+                    )
+                before = _consumable_lot_snapshot(lot)
+                lot.quantity_received += quantity
+                lot.quantity_on_hand += quantity
+                if lot.project_id is None and project:
+                    lot.project = project
+                if unit_cost is not None:
+                    lot.unit_cost = unit_cost
+                lot.save()
+            else:
+                before = {}
+                lot = ConsumableLot(
+                    material=material,
+                    lot_code=lot_code,
+                    warehouse=warehouse,
+                    provider=provider,
+                    project=project,
+                    quantity_received=quantity,
+                    quantity_on_hand=quantity,
+                    unit_cost=unit_cost,
+                    received_date=received_date,
+                    is_active=True,
+                )
+                _clean(lot)
+                lot.save()
+            movement = ConsumableMovement(
+                material=material,
+                lot=lot,
+                movement_type='receipt',
+                quantity=quantity,
+                movement_date=received_date,
+                project=project or lot.project,
+                provider=provider,
+                notes=data.get('notes'),
+                created_by=user if getattr(user, 'is_authenticated', False) else None,
+            )
+            _clean(movement)
+            movement.save()
+            write_audit(
+                entity_type='consumable',
+                entity_id=lot.pk,
+                action='create' if created else 'update',
+                user=user,
+                before=before,
+                after=_consumable_lot_snapshot(lot),
+                reason=f'Receipt of {quantity} {material.unit_of_measure}',
+                request=request,
+            )
+    except IntegrityError as exc:
+        _handle_integrity_error(exc, 'This consumable lot already exists.')
+    return lot
+
+
+def consume_consumable(
+    user,
+    lot,
+    quantity,
+    project,
+    employee,
+    movement_date=None,
+    notes=None,
+    request=None,
+):
+    _assert_operate_consumables(user, entity_id=lot.pk)
+    quantity = _positive_decimal(quantity)
+    if not lot.is_active or not lot.material.is_active:
+        raise AssetValidationError('This consumable lot is inactive.')
+    project = project or lot.project
+    if not project:
+        raise AssetValidationError('Consumption requires a project.')
+    if lot.project_id and project.pk != lot.project_id:
+        raise AssetValidationError('Consumption must use the project assigned to the lot.')
+    if not employee or not employee.is_active:
+        raise AssetValidationError('Select an active responsible employee.')
+    _validate_consumable_project(user, project, lot=lot)
+    with transaction.atomic():
+        lot = (
+            ConsumableLot.objects.select_for_update()
+            .select_related('material', 'project')
+            .get(pk=lot.pk)
+        )
+        before = _consumable_lot_snapshot(lot)
+        if quantity > lot.quantity_on_hand:
+            raise AssetValidationError('Consumption cannot exceed the available stock.')
+        lot.quantity_on_hand -= quantity
+        lot.save(update_fields=('quantity_on_hand', 'updated_at'))
+        movement = ConsumableMovement(
+            material=lot.material,
+            lot=lot,
+            movement_type='consumption',
+            quantity=quantity,
+            movement_date=_consumable_date(movement_date),
+            employee=employee,
+            project=project,
+            provider=lot.provider,
+            notes=notes,
+            created_by=user if getattr(user, 'is_authenticated', False) else None,
+        )
+        _clean(movement)
+        movement.save()
+        write_audit(
+            entity_type='consumable',
+            entity_id=lot.pk,
+            action='update',
+            user=user,
+            before=before,
+            after=_consumable_lot_snapshot(lot),
+            reason=f'Consumption of {quantity} {lot.material.unit_of_measure}',
+            request=request,
+        )
+    return movement
+
+
+def return_consumable(
+    user,
+    lot,
+    quantity,
+    project=None,
+    employee=None,
+    movement_date=None,
+    notes=None,
+    request=None,
+):
+    _assert_operate_consumables(user, entity_id=lot.pk)
+    quantity = _positive_decimal(quantity)
+    project = project or lot.project
+    _validate_consumable_project(user, project, lot=lot)
+    with transaction.atomic():
+        lot = (
+            ConsumableLot.objects.select_for_update()
+            .select_related('material', 'project')
+            .get(pk=lot.pk)
+        )
+        if not lot.is_active or not lot.material.is_active:
+            raise AssetValidationError('This consumable lot is inactive.')
+        before = _consumable_lot_snapshot(lot)
+        lot.quantity_on_hand += quantity
+        lot.save(update_fields=('quantity_on_hand', 'updated_at'))
+        movement = ConsumableMovement(
+            material=lot.material,
+            lot=lot,
+            movement_type='return',
+            quantity=quantity,
+            movement_date=_consumable_date(movement_date),
+            employee=employee if employee and employee.is_active else None,
+            project=project,
+            provider=lot.provider,
+            notes=notes,
+            created_by=user if getattr(user, 'is_authenticated', False) else None,
+        )
+        _clean(movement)
+        movement.save()
+        write_audit(
+            entity_type='consumable',
+            entity_id=lot.pk,
+            action='update',
+            user=user,
+            before=before,
+            after=_consumable_lot_snapshot(lot),
+            reason=f'Return of {quantity} {lot.material.unit_of_measure}',
+            request=request,
+        )
+    return movement
+
+
+def adjust_consumable(
+    user,
+    lot,
+    quantity,
+    direction,
+    reason,
+    movement_date=None,
+    notes=None,
+    request=None,
+):
+    _assert_operate_consumables(user, entity_id=lot.pk)
+    quantity = _positive_decimal(quantity)
+    if direction not in ('increase', 'decrease'):
+        raise AssetValidationError('Select a valid adjustment direction.')
+    if not reason or not reason.strip():
+        raise AssetValidationError('An adjustment reason is required.')
+    _validate_consumable_project(user, lot.project, lot=lot)
+    with transaction.atomic():
+        lot = (
+            ConsumableLot.objects.select_for_update()
+            .select_related('material', 'project')
+            .get(pk=lot.pk)
+        )
+        if not lot.is_active or not lot.material.is_active:
+            raise AssetValidationError('This consumable lot is inactive.')
+        before = _consumable_lot_snapshot(lot)
+        if direction == 'decrease':
+            if quantity > lot.quantity_on_hand:
+                raise AssetValidationError('Adjustment cannot exceed the available stock.')
+            lot.quantity_on_hand -= quantity
+        else:
+            lot.quantity_on_hand += quantity
+        lot.save(update_fields=('quantity_on_hand', 'updated_at'))
+        movement = ConsumableMovement(
+            material=lot.material,
+            lot=lot,
+            movement_type='adjustment',
+            quantity=quantity,
+            movement_date=_consumable_date(movement_date),
+            project=lot.project,
+            provider=lot.provider,
+            notes=notes or f'{direction.title()}: {reason.strip()}',
+            created_by=user if getattr(user, 'is_authenticated', False) else None,
+        )
+        _clean(movement)
+        movement.save()
+        write_audit(
+            entity_type='consumable',
+            entity_id=lot.pk,
+            action='update',
+            user=user,
+            before=before,
+            after=_consumable_lot_snapshot(lot),
+            reason=f'Stock adjustment ({direction}): {reason.strip()}',
+            request=request,
+        )
+    return movement

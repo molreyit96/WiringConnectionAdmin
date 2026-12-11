@@ -1,0 +1,72 @@
+{% extends 'assets/base_assets.html' %}
+
+{% block assets_title %}{{ lot.material.name }} · {{ lot.lot_code }}{% endblock %}
+{% block assets_subtitle %}<p class="text-muted mb-0">{{ lot.warehouse.name }} · {{ lot.provider.name }} · {% if lot.project %}{{ lot.project.workOrderId }}{% else %}No project{% endif %}</p>{% endblock %}
+{% block assets_actions %}
+    {% if can_operate %}
+        <a class="btn btn-primary" href="{% url 'assets:consumable_consume' lot.pk %}">Consume</a>
+        <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_return' lot.pk %}">Return</a>
+        <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_adjust' lot.pk %}">Adjust</a>
+    {% endif %}
+    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_list' %}">Back</a>
+{% endblock %}
+
+{% block assets_content %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card mb-4">
+            <div class="card-header card-header-wc">Lot information</div>
+            <div class="card-body">
+                {% if is_low_stock %}<div class="alert alert-warning py-2">Stock is at or below the minimum level.</div>{% endif %}
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Material</dt><dd class="col-sm-8">{{ lot.material.name }} ({{ lot.material.code }})</dd>
+                    <dt class="col-sm-4">Ownership</dt><dd class="col-sm-8">{{ lot.material.get_ownership_display }}</dd>
+                    <dt class="col-sm-4">Lot</dt><dd class="col-sm-8">{{ lot.lot_code }}</dd>
+                    <dt class="col-sm-4">Warehouse</dt><dd class="col-sm-8">{{ lot.warehouse.name }}</dd>
+                    <dt class="col-sm-4">Provider</dt><dd class="col-sm-8">{{ lot.provider.name }}</dd>
+                    <dt class="col-sm-4">Project</dt><dd class="col-sm-8">{{ lot.project.workOrderId|default:"—" }}</dd>
+                    <dt class="col-sm-4">Received</dt><dd class="col-sm-8">{{ lot.quantity_received }} {{ lot.material.unit_of_measure }}</dd>
+                    <dt class="col-sm-4">On hand</dt><dd class="col-sm-8"><strong>{{ lot.quantity_on_hand }} {{ lot.material.unit_of_measure }}</strong></dd>
+                    <dt class="col-sm-4">Minimum</dt><dd class="col-sm-8">{{ lot.material.minimum_stock }} {{ lot.material.unit_of_measure }}</dd>
+                    <dt class="col-sm-4">Received date</dt><dd class="col-sm-8">{{ lot.received_date|date:"Y-m-d" }}</dd>
+                    {% if can_view_cost %}<dt class="col-sm-4">Unit cost</dt><dd class="col-sm-8">{{ lot.unit_cost|default:"—" }}</dd>{% endif %}
+                    <dt class="col-sm-4">Status</dt><dd class="col-sm-8">{% if lot.is_active %}Active{% else %}Inactive{% endif %}</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header card-header-wc">Movements</div>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Quantity</th>
+                            <th>Project</th>
+                            <th>Employee</th>
+                            <th>Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for movement in movements %}
+                            <tr>
+                                <td>{{ movement.movement_date|date:"Y-m-d" }}</td>
+                                <td>{{ movement.get_movement_type_display }}</td>
+                                <td>{{ movement.quantity }} {{ lot.material.unit_of_measure }}</td>
+                                <td>{{ movement.project.workOrderId|default:"—" }}</td>
+                                <td>{{ movement.employee|default:"—" }}</td>
+                                <td>{{ movement.notes|default:"—" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6" class="text-center text-muted py-4">No movements yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

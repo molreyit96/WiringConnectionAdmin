@@ -26,7 +26,7 @@ from assets.models import (
     Warehouse,
     WarehouseMovement,
 )
-from workOrder.models import Employee, Locations, employeeLocation
+from workOrder.models import Employee, Locations, employeeLocation, workOrder
 
 
 class AssetModelConstraintTests(TestCase):
@@ -1688,3 +1688,494 @@ class AssetUniformVehicleViewTests(TestCase):
         )
         self.assertEqual(uniform_response.status_code, 403)
         self.assertEqual(vehicle_response.status_code, 403)
+
+
+class AssetConsumableServiceTests(TestCase):
+    def setUp(self):
+        self.location = Locations.objects.create(LocationID=9501, name='Consumable Main')
+        self.other_location = Locations.objects.create(LocationID=9502, name='Consumable Other')
+        self.warehouse = Warehouse.objects.create(
+            code='consumable-central',
+            name='Consumable Central',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.project = workOrder.objects.create(
+            prismID='PR-9501',
+            workOrderId='WO-9501',
+            PO='PO-9501',
+            Location=self.location,
+        )
+        self.other_project = workOrder.objects.create(
+            prismID='PR-9502',
+            workOrderId='WO-9502',
+            PO='PO-9502',
+            Location=self.other_location,
+        )
+        self.admin_user = User.objects.create_user(username='consumable-admin', password='test')
+        self.admin = Employee.objects.create(
+            employeeID=9501,
+            first_name='Consumable',
+            last_name='Admin',
+            Location=self.location,
+            user=self.admin_user,
+            is_admin=True,
+        )
+        self.cost_admin_user = User.objects.create_user(
+            username='consumable-cost-admin',
+            password='test',
+        )
+        self.cost_admin = Employee.objects.create(
+            employeeID=9502,
+            first_name='Consumable',
+            last_name='Cost Admin',
+            Location=self.location,
+            user=self.cost_admin_user,
+            is_admin=True,
+            is_asset_cost_manager=True,
+        )
+        self.manager_user = User.objects.create_user(username='consumable-manager', password='test')
+        self.manager = Employee.objects.create(
+            employeeID=9503,
+            first_name='Consumable',
+            last_name='Manager',
+            Location=self.location,
+            user=self.manager_user,
+            is_manager=True,
+        )
+        self.supervisor_user = User.objects.create_user(
+            username='consumable-supervisor',
+            password='test',
+        )
+        self.supervisor = Employee.objects.create(
+            employeeID=9504,
+            first_name='Consumable',
+            last_name='Supervisor',
+            Location=self.location,
+            user=self.supervisor_user,
+            is_supervisor=True,
+        )
+        self.employee = Employee.objects.create(
+            employeeID=9505,
+            first_name='Consumable',
+            last_name='Employee',
+            Location=self.location,
+            is_active=True,
+        )
+        self.provider = services.create_provider(
+            self.admin_user,
+            {'code': 'PROV-9501', 'name': 'Provider 9501', 'is_active': True},
+        )
+        self.provider_two = services.create_provider(
+            self.admin_user,
+            {'code': 'PROV-9502', 'name': 'Provider 9502', 'is_active': True},
+        )
+        self.material = services.create_consumable_material(
+            self.admin_user,
+            {
+                'code': 'MAT-9501',
+                'name': 'Cable 9501',
+                'unit_of_measure': 'm',
+                'ownership': 'company',
+                'minimum_stock': Decimal('10'),
+                'is_active': True,
+            },
+        )
+
+    def receipt_data(self, **overrides):
+        data = {
+            'material': self.material,
+            'provider': self.provider,
+            'warehouse': self.warehouse,
+            'project': self.project,
+            'lot_code': 'LOT-9501',
+            'quantity': Decimal('100'),
+            'received_date': date.today(),
+        }
+        data.update(overrides)
+        return data
+
+    def receive(self, **overrides):
+        return services.receive_consumable(self.admin_user, self.receipt_data(**overrides))
+
+    def test_receive_creates_lot_movement_and_audit(self):
+        lot = self.receive()
+        self.assertEqual(lot.quantity_received, Decimal('100'))
+        self.assertEqual(lot.quantity_on_hand, Decimal('100'))
+        self.assertTrue(
+            lot.movements.filter(movement_type='receipt', quantity=Decimal('100')).exists()
+        )
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='consumable',
+                entity_id=str(lot.pk),
+                action='create',
+            ).exists()
+        )
+
+    def test_receipt_accumulates_existing_lot(self):
+        self.receive()
+        lot = self.receive(quantity=Decimal('50'))
+        self.assertEqual(ConsumableLot.objects.count(), 1)
+        self.assertEqual(lot.quantity_received, Decimal('150'))
+        self.assertEqual(lot.quantity_on_hand, Decimal('150'))
+        self.assertEqual(lot.movements.count(), 2)
+
+    def test_same_material_can_have_multiple_providers(self):
+        self.receive()
+        self.receive(provider=self.provider_two)
+        self.assertEqual(ConsumableLot.objects.filter(material=self.material).count(), 2)
+
+    def test_consumption_never_goes_negative(self):
+        lot = self.receive()
+        movement = services.consume_consumable(
+            self.admin_user,
+            lot,
+            Decimal('30'),
+            self.project,
+            self.employee,
+        )
+        lot.refresh_from_db()
+        self.assertEqual(lot.quantity_on_hand, Decimal('70'))
+        self.assertEqual(movement.movement_type, 'consumption')
+        with self.assertRaises(services.AssetValidationError):
+            services.consume_consumable(
+                self.admin_user,
+                lot,
+                Decimal('100'),
+                self.project,
+                self.employee,
+            )
+        lot.refresh_from_db()
+        self.assertEqual(lot.quantity_on_hand, Decimal('70'))
+
+    def test_return_and_adjustment_update_stock(self):
+        lot = self.receive()
+        services.consume_consumable(
+            self.admin_user,
+            lot,
+            Decimal('30'),
+            self.project,
+            self.employee,
+        )
+        services.return_consumable(
+            self.admin_user,
+            lot,
+            Decimal('10'),
+            employee=self.employee,
+        )
+        services.adjust_consumable(
+            self.admin_user,
+            lot,
+            Decimal('5'),
+            'decrease',
+            'Damaged units',
+        )
+        services.adjust_consumable(
+            self.admin_user,
+            lot,
+            Decimal('5'),
+            'increase',
+            'Recount',
+        )
+        lot.refresh_from_db()
+        self.assertEqual(lot.quantity_on_hand, Decimal('80'))
+        self.assertEqual(lot.movements.count(), 5)
+        with self.assertRaises(services.AssetValidationError):
+            services.adjust_consumable(
+                self.admin_user,
+                lot,
+                Decimal('1000'),
+                'decrease',
+                'Invalid',
+            )
+
+    def test_manager_is_scoped_to_project_location(self):
+        lot = services.receive_consumable(
+            self.manager_user,
+            self.receipt_data(quantity=Decimal('20')),
+        )
+        self.assertEqual(lot.quantity_on_hand, Decimal('20'))
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.receive_consumable(
+                self.manager_user,
+                self.receipt_data(
+                    project=self.other_project,
+                    lot_code='LOT-OTHER',
+                    quantity=Decimal('5'),
+                ),
+            )
+        other_lot = self.receive(
+            project=self.other_project,
+            lot_code='LOT-OTHER-2',
+            quantity=Decimal('5'),
+        )
+        self.assertFalse(
+            selectors.consumable_lot_list_for_user(self.manager_user)
+            .filter(pk=other_lot.pk)
+            .exists()
+        )
+
+    def test_supervisor_cannot_operate_consumables(self):
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.receive_consumable(
+                self.supervisor_user,
+                self.receipt_data(),
+            )
+
+    def test_consumable_cost_requires_cost_permission(self):
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.receive_consumable(
+                self.admin_user,
+                self.receipt_data(unit_cost=Decimal('2.00')),
+            )
+        self.assertFalse(ConsumableLot.objects.exists())
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='cost', action='denied').exists()
+        )
+        lot = services.receive_consumable(
+            self.cost_admin_user,
+            self.receipt_data(unit_cost=Decimal('2.00')),
+        )
+        self.assertEqual(lot.unit_cost, Decimal('2.00'))
+
+    def test_low_stock_selector(self):
+        self.receive(quantity=Decimal('5'))
+        self.assertTrue(
+            selectors.low_stock_consumable_lots(self.admin_user)
+            .filter(material=self.material)
+            .exists()
+        )
+
+    def test_provider_and_material_catalog_are_unique(self):
+        with self.assertRaises(services.AssetValidationError):
+            services.create_provider(
+                self.admin_user,
+                {'code': 'PROV-9501', 'name': 'Duplicate'},
+            )
+        with self.assertRaises(services.AssetValidationError):
+            services.create_consumable_material(
+                self.admin_user,
+                {
+                    'code': 'MAT-9501',
+                    'name': 'Duplicate',
+                    'unit_of_measure': 'm',
+                },
+            )
+
+
+class AssetConsumableViewTests(TestCase):
+    def setUp(self):
+        self.location = Locations.objects.create(LocationID=9601, name='Consumable View Main')
+        self.other_location = Locations.objects.create(LocationID=9602, name='Consumable View Other')
+        self.warehouse = Warehouse.objects.create(
+            code='consumable-view-central',
+            name='Consumable View Central',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.project = workOrder.objects.create(
+            prismID='PR-9601',
+            workOrderId='WO-9601',
+            PO='PO-9601',
+            Location=self.location,
+        )
+        self.other_project = workOrder.objects.create(
+            prismID='PR-9602',
+            workOrderId='WO-9602',
+            PO='PO-9602',
+            Location=self.other_location,
+        )
+        self.admin_user = User.objects.create_user(username='consumable-view-admin', password='test')
+        self.admin = Employee.objects.create(
+            employeeID=9601,
+            first_name='Consumable',
+            last_name='View Admin',
+            Location=self.location,
+            user=self.admin_user,
+            is_admin=True,
+        )
+        self.manager_user = User.objects.create_user(
+            username='consumable-view-manager',
+            password='test',
+        )
+        self.manager = Employee.objects.create(
+            employeeID=9602,
+            first_name='Consumable',
+            last_name='View Manager',
+            Location=self.location,
+            user=self.manager_user,
+            is_manager=True,
+        )
+        self.plain_user = User.objects.create_user(username='consumable-view-plain', password='test')
+        self.plain_employee = Employee.objects.create(
+            employeeID=9603,
+            first_name='Consumable',
+            last_name='View Plain',
+            Location=self.location,
+            user=self.plain_user,
+            is_active=True,
+        )
+        self.employee = Employee.objects.create(
+            employeeID=9604,
+            first_name='Consumable',
+            last_name='Responsible',
+            Location=self.location,
+            is_active=True,
+        )
+        self.provider = services.create_provider(
+            self.admin_user,
+            {'code': 'PROV-9601', 'name': 'View Provider', 'is_active': True},
+        )
+        self.material = services.create_consumable_material(
+            self.admin_user,
+            {
+                'code': 'MAT-9601',
+                'name': 'View Cable',
+                'unit_of_measure': 'm',
+                'ownership': 'company',
+                'minimum_stock': Decimal('10'),
+                'is_active': True,
+            },
+        )
+        self.lot = services.receive_consumable(
+            self.admin_user,
+            {
+                'material': self.material,
+                'provider': self.provider,
+                'warehouse': self.warehouse,
+                'project': self.project,
+                'lot_code': 'LOT-9601',
+                'quantity': Decimal('100'),
+                'received_date': date.today(),
+            },
+        )
+        self.other_lot = services.receive_consumable(
+            self.admin_user,
+            {
+                'material': self.material,
+                'provider': self.provider,
+                'warehouse': self.warehouse,
+                'project': self.other_project,
+                'lot_code': 'LOT-9602',
+                'quantity': Decimal('20'),
+                'received_date': date.today(),
+            },
+        )
+
+    def test_consumable_list_detail_and_report_render(self):
+        self.client.force_login(self.admin_user)
+        list_response = self.client.get(reverse('assets:consumable_lot_list'))
+        self.assertEqual(list_response.status_code, 200)
+        self.assertContains(list_response, 'LOT-9601')
+        detail_response = self.client.get(
+            reverse('assets:consumable_lot_detail', args=[self.lot.pk]),
+        )
+        self.assertContains(detail_response, 'Lot information')
+        report_response = self.client.get(reverse('assets:consumable_report'))
+        self.assertEqual(report_response.status_code, 200)
+        self.assertContains(report_response, 'Receipt')
+
+    def test_receipt_consume_return_adjust_views(self):
+        self.client.force_login(self.admin_user)
+        self.assertEqual(self.client.get(reverse('assets:consumable_receive')).status_code, 200)
+        response = self.client.post(
+            reverse('assets:consumable_receive'),
+            {
+                'material': self.material.pk,
+                'provider': self.provider.pk,
+                'warehouse': self.warehouse.pk,
+                'project': self.project.pk,
+                'lot_code': 'LOT-VIEW-2',
+                'quantity': '50',
+                'received_date': date.today().isoformat(),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        lot = ConsumableLot.objects.get(lot_code='LOT-VIEW-2')
+        for url_name in ('consumable_consume', 'consumable_return', 'consumable_adjust'):
+            self.assertEqual(self.client.get(reverse(f'assets:{url_name}', args=[lot.pk])).status_code, 200)
+        consume_response = self.client.post(
+            reverse('assets:consumable_consume', args=[lot.pk]),
+            {
+                'project': self.project.pk,
+                'employee': self.employee.pk,
+                'quantity': '10',
+                'movement_date': date.today().isoformat(),
+            },
+        )
+        self.assertEqual(consume_response.status_code, 302)
+        return_response = self.client.post(
+            reverse('assets:consumable_return', args=[lot.pk]),
+            {
+                'project': self.project.pk,
+                'employee': self.employee.pk,
+                'quantity': '5',
+                'movement_date': date.today().isoformat(),
+            },
+        )
+        self.assertEqual(return_response.status_code, 302)
+        adjust_response = self.client.post(
+            reverse('assets:consumable_adjust', args=[lot.pk]),
+            {
+                'direction': 'decrease',
+                'quantity': '5',
+                'reason': 'Damaged',
+                'movement_date': date.today().isoformat(),
+            },
+        )
+        self.assertEqual(adjust_response.status_code, 302)
+        lot.refresh_from_db()
+        self.assertEqual(lot.quantity_on_hand, Decimal('40'))
+
+    def test_provider_and_material_catalog_views(self):
+        self.client.force_login(self.admin_user)
+        self.assertEqual(self.client.get(reverse('assets:provider_list')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('assets:provider_create')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('assets:provider_update', args=[self.provider.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse('assets:consumable_material_list')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('assets:consumable_material_create')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('assets:consumable_material_update', args=[self.material.pk])).status_code, 200)
+        response = self.client.post(
+            reverse('assets:provider_create'),
+            {'code': 'PROV-VIEW-2', 'name': 'New View Provider', 'is_active': 'on'},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Provider.objects.filter(code='PROV-VIEW-2').exists())
+        response = self.client.post(
+            reverse('assets:consumable_material_create'),
+            {
+                'code': 'MAT-VIEW-2',
+                'name': 'New View Material',
+                'unit_of_measure': 'unit',
+                'ownership': 'company',
+                'minimum_stock': '5',
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(ConsumableMaterial.objects.filter(code='MAT-VIEW-2').exists())
+
+    def test_exports_work_and_hide_cost(self):
+        self.client.force_login(self.admin_user)
+        stock_response = self.client.get(reverse('assets:consumable_lot_export'))
+        self.assertEqual(stock_response.status_code, 200)
+        self.assertNotIn('Unit cost', stock_response.content.decode())
+        report_response = self.client.get(reverse('assets:consumable_report_export'))
+        self.assertEqual(report_response.status_code, 200)
+        self.assertIn('Receipt', report_response.content.decode())
+
+    def test_manager_scope_and_plain_user_forbidden(self):
+        self.client.force_login(self.manager_user)
+        list_response = self.client.get(reverse('assets:consumable_lot_list'))
+        self.assertContains(list_response, 'LOT-9601')
+        self.assertNotContains(list_response, 'LOT-9602')
+        other_response = self.client.get(
+            reverse('assets:consumable_lot_detail', args=[self.other_lot.pk]),
+        )
+        self.assertEqual(other_response.status_code, 403)
+        self.client.force_login(self.plain_user)
+        self.assertEqual(
+            self.client.get(reverse('assets:consumable_lot_list')).status_code,
+            403,
+        )
