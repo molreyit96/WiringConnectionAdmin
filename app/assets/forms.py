@@ -4,7 +4,15 @@ from django.utils import timezone
 
 from workOrder.models import Employee, Locations
 
-from assets.models import Asset, AssetCategory, AssetPhoto, ComputerAssetDetail, Warehouse
+from assets.models import (
+    Asset,
+    AssetCategory,
+    AssetPhoto,
+    ComputerAssetDetail,
+    UniformDetail,
+    VehicleDetail,
+    Warehouse,
+)
 
 
 class AssetFormMixin:
@@ -293,4 +301,139 @@ class CaptureDeviceForm(AssetFormMixin, forms.Form):
             user__isnull=False,
             user__is_active=True,
         ).select_related('user').order_by('first_name', 'last_name')
+        self.style_fields()
+
+
+class UniformUnitForm(AssetFormMixin, forms.Form):
+    category = forms.ModelChoiceField(queryset=AssetCategory.objects.none())
+    current_warehouse = forms.ModelChoiceField(queryset=Warehouse.objects.none())
+    name = forms.CharField(required=False, max_length=200)
+    description = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 3}))
+    brand = forms.CharField(required=False, max_length=120)
+    model = forms.CharField(required=False, max_length=120)
+    serial_number = forms.CharField(required=False, max_length=120)
+    inventory_number = forms.CharField(required=False, max_length=80)
+    acquisition_cost = forms.DecimalField(required=False, min_value=0, max_digits=12, decimal_places=2)
+    purchase_date = forms.DateField(required=False, widget=forms.DateInput(attrs={'type': 'date'}))
+    supplier = forms.CharField(required=False, max_length=200)
+    replacement_cost = forms.DecimalField(required=False, min_value=0, max_digits=12, decimal_places=2)
+    uniform_code = forms.CharField(max_length=80)
+    garment_type = forms.CharField(max_length=120)
+    size = forms.CharField(max_length=30)
+    color = forms.CharField(required=False, max_length=50)
+    lot_code = forms.CharField(max_length=80)
+    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 3}))
+
+    def __init__(self, *args, can_manage_cost=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['category'].queryset = AssetCategory.objects.filter(
+            is_active=True,
+            kind='uniform',
+        ).order_by('name')
+        warehouses = Warehouse.objects.filter(is_active=True, is_central=True).order_by('name')
+        self.fields['current_warehouse'].queryset = warehouses
+        central = warehouses.first()
+        if central:
+            self.fields['current_warehouse'].initial = central
+        if not can_manage_cost:
+            for field in ('acquisition_cost', 'purchase_date', 'supplier', 'replacement_cost'):
+                self.fields.pop(field, None)
+        self.style_fields()
+
+
+class VehicleForm(AssetFormMixin, forms.Form):
+    license_plate = forms.CharField(max_length=20)
+    vin = forms.CharField(max_length=50)
+    year = forms.IntegerField(required=False, min_value=0, max_value=32767)
+    color = forms.CharField(required=False, max_length=50)
+    vehicle_type = forms.CharField(required=False, max_length=80)
+    mileage = forms.IntegerField(required=False, min_value=0)
+    soat_number = forms.CharField(required=False, max_length=80)
+    soat_expiry = forms.DateField(required=False, widget=forms.DateInput(attrs={'type': 'date'}))
+    technomechanical_number = forms.CharField(required=False, max_length=80)
+    technomechanical_expiry = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={'type': 'date'}),
+    )
+    insurance_number = forms.CharField(required=False, max_length=80)
+    insurance_expiry = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={'type': 'date'}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.style_fields()
+
+
+class VehicleCreateForm(VehicleForm):
+    category = forms.ModelChoiceField(queryset=AssetCategory.objects.none())
+    current_warehouse = forms.ModelChoiceField(queryset=Warehouse.objects.none())
+    name = forms.CharField(required=False, max_length=200)
+    description = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 3}))
+    brand = forms.CharField(required=False, max_length=120)
+    model = forms.CharField(required=False, max_length=120)
+    serial_number = forms.CharField(required=False, max_length=120)
+    inventory_number = forms.CharField(required=False, max_length=80)
+    acquisition_cost = forms.DecimalField(required=False, min_value=0, max_digits=12, decimal_places=2)
+    purchase_date = forms.DateField(required=False, widget=forms.DateInput(attrs={'type': 'date'}))
+    supplier = forms.CharField(required=False, max_length=200)
+    replacement_cost = forms.DecimalField(required=False, min_value=0, max_digits=12, decimal_places=2)
+
+    def __init__(self, *args, can_manage_cost=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['category'].queryset = AssetCategory.objects.filter(
+            is_active=True,
+            kind='vehicle',
+        ).order_by('name')
+        warehouses = Warehouse.objects.filter(is_active=True, is_central=True).order_by('name')
+        self.fields['current_warehouse'].queryset = warehouses
+        central = warehouses.first()
+        if central:
+            self.fields['current_warehouse'].initial = central
+        if not can_manage_cost:
+            for field in ('acquisition_cost', 'purchase_date', 'supplier', 'replacement_cost'):
+                self.fields.pop(field, None)
+        self.style_fields()
+
+
+class UniformReplacementForm(AssetFormMixin, forms.Form):
+    new_uniform = forms.ModelChoiceField(queryset=Asset.objects.none())
+    reason = forms.CharField(max_length=250, widget=forms.Textarea(attrs={'rows': 2}))
+    observations = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={'rows': 3}),
+    )
+
+    def __init__(self, *args, assignment=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        queryset = Asset.objects.filter(
+            is_active=True,
+            status='available',
+            category__kind='uniform',
+            uniform_detail__isnull=False,
+        ).select_related('category', 'current_warehouse')
+        if assignment:
+            queryset = queryset.exclude(pk=assignment.asset_id)
+        self.fields['new_uniform'].queryset = queryset.order_by('name')
+        self.style_fields()
+
+
+class VehicleAssignForm(AssignmentForm):
+    initial_mileage = forms.IntegerField(min_value=0)
+
+    def __init__(self, *args, asset=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if asset and hasattr(asset, 'vehicle_detail'):
+            self.fields['initial_mileage'].initial = asset.vehicle_detail.mileage
+        self.style_fields()
+
+
+class VehicleReturnForm(ReturnForm):
+    final_mileage = forms.IntegerField(min_value=0)
+
+    def __init__(self, *args, asset=None, **kwargs):
+        super().__init__(*args, asset=asset, **kwargs)
+        if asset and hasattr(asset, 'vehicle_detail'):
+            self.fields['final_mileage'].initial = asset.vehicle_detail.mileage
         self.style_fields()

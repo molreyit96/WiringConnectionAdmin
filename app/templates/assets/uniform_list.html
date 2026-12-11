@@ -1,0 +1,69 @@
+{% extends 'assets/base_assets.html' %}
+
+{% block assets_title %}Uniforms{% endblock %}
+{% block assets_actions %}
+    {% if can_manage %}
+        <a class="btn btn-primary" href="{% url 'assets:uniform_create' %}">New Uniform Unit</a>
+    {% endif %}
+    <a class="btn btn-outline-secondary" href="{% url 'assets:dashboard' %}">Back</a>
+{% endblock %}
+
+{% block assets_content %}
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label" for="status">Status</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="">All statuses</option>
+                    {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="search">Search</label>
+                <input class="form-control" id="search" name="search" value="{{ search }}" placeholder="Code, garment type, lot or name">
+            </div>
+            <div class="col-md-1">
+                <button class="btn btn-primary w-100" type="submit">Filter</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle mb-0">
+            <thead class="table-primary">
+                <tr>
+                    <th>Uniform code</th>
+                    <th>Name</th>
+                    <th>Garment / Size</th>
+                    <th>Lot</th>
+                    <th>Warehouse</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for asset in uniforms %}
+                    <tr>
+                        <td>{{ asset.uniform_detail.uniform_code|default:"—" }}</td>
+                        <td><a href="{% url 'assets:asset_detail' asset.pk %}">{{ asset.name }}</a></td>
+                        <td>{{ asset.uniform_detail.garment_type|default:"—" }} / {{ asset.uniform_detail.size|default:"—" }}</td>
+                        <td>{{ asset.uniform_detail.lot_code|default:"—" }}</td>
+                        <td>{{ asset.current_warehouse.name }}</td>
+                        <td><span class="badge bg-secondary">{{ asset.get_status_display }}</span></td>
+                        <td class="text-end">
+                            <a class="btn btn-sm btn-outline-primary" href="{% url 'assets:asset_detail' asset.pk %}">View</a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="7" class="text-center text-muted py-4">No uniform units found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

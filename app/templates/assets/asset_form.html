@@ -2,7 +2,9 @@
 
 {% block assets_title %}{{ title }}{% endblock %}
 {% block assets_actions %}
-    {% if asset %}
+    {% if cancel_url %}
+        <a class="btn btn-outline-secondary" href="{{ cancel_url }}">Cancel</a>
+    {% elif asset %}
         <a class="btn btn-outline-secondary" href="{% url 'assets:asset_detail' asset.pk %}">Cancel</a>
     {% else %}
         <a class="btn btn-outline-secondary" href="{% url 'assets:asset_list' %}">Cancel</a>
@@ -23,7 +25,9 @@
             {% endif %}
             <div class="d-flex gap-2 mt-3">
                 <button class="btn btn-primary" type="submit">Save</button>
-                {% if asset %}
+                {% if cancel_url %}
+                    <a class="btn btn-outline-secondary" href="{{ cancel_url }}">Cancel</a>
+                {% elif asset %}
                     <a class="btn btn-outline-secondary" href="{% url 'assets:asset_detail' asset.pk %}">Cancel</a>
                 {% else %}
                     <a class="btn btn-outline-secondary" href="{% url 'assets:asset_list' %}">Cancel</a>

@@ -5,15 +5,29 @@
 {% block assets_actions %}
     {% if can_manage %}
         <a class="btn btn-primary" href="{% url 'assets:asset_update' asset.pk %}">Edit</a>
+        {% if is_vehicle %}
+            <a class="btn btn-outline-primary" href="{% url 'assets:vehicle_update' asset.pk %}">Edit Vehicle Sheet</a>
+        {% endif %}
         <a class="btn btn-outline-secondary" href="{% url 'assets:asset_photo_add' asset.pk %}">Add Photo</a>
         <a class="btn btn-outline-secondary" href="{% url 'assets:asset_move' asset.pk %}">Move</a>
         <a class="btn btn-outline-danger" href="{% url 'assets:asset_discontinue' asset.pk %}">Discontinue / Retire</a>
     {% endif %}
     {% if can_assign and asset.status == 'available' %}
-        <a class="btn btn-success" href="{% url 'assets:assign_asset' asset.pk %}">Assign</a>
+        {% if is_vehicle %}
+            <a class="btn btn-success" href="{% url 'assets:vehicle_assign' asset.pk %}">Assign</a>
+        {% else %}
+            <a class="btn btn-success" href="{% url 'assets:assign_asset' asset.pk %}">Assign</a>
+        {% endif %}
     {% endif %}
     {% if can_assign and active_assignment %}
-        <a class="btn btn-warning" href="{% url 'assets:assignment_return' active_assignment.pk %}">Return</a>
+        {% if is_vehicle %}
+            <a class="btn btn-warning" href="{% url 'assets:vehicle_return' active_assignment.pk %}">Return</a>
+        {% else %}
+            <a class="btn btn-warning" href="{% url 'assets:assignment_return' active_assignment.pk %}">Return</a>
+            {% if is_uniform %}
+                <a class="btn btn-outline-warning" href="{% url 'assets:uniform_replace' active_assignment.pk %}">Replace Uniform</a>
+            {% endif %}
+        {% endif %}
     {% endif %}
     <a class="btn btn-outline-secondary" href="{% url 'assets:asset_list' %}">Back</a>
 {% endblock %}
@@ -27,6 +41,8 @@
         <li class="nav-item" role="presentation">
             <button class="nav-link {% if technical_active %}active{% endif %}" id="technical-tab" data-bs-toggle="tab" data-bs-target="#technical-pane" type="button" role="tab" aria-controls="technical-pane" aria-selected="{% if technical_active %}true{% else %}false{% endif %}">Technical</button>
         </li>
+    {% endif %}
+    {% if show_history %}
         <li class="nav-item" role="presentation">
             <button class="nav-link" id="history-tab" data-bs-toggle="tab" data-bs-target="#history-pane" type="button" role="tab" aria-controls="history-pane" aria-selected="false">History</button>
         </li>
@@ -51,6 +67,55 @@
                         </dl>
                     </div>
                 </div>
+
+                {% if is_uniform and uniform_detail %}
+                    <div class="card mb-4">
+                        <div class="card-header card-header-wc">Uniform unit</div>
+                        <div class="card-body">
+                            <dl class="row mb-0">
+                                <dt class="col-sm-3">Uniform code</dt><dd class="col-sm-9">{{ uniform_detail.uniform_code }}</dd>
+                                <dt class="col-sm-3">Garment type</dt><dd class="col-sm-9">{{ uniform_detail.garment_type }}</dd>
+                                <dt class="col-sm-3">Size</dt><dd class="col-sm-9">{{ uniform_detail.size }}</dd>
+                                <dt class="col-sm-3">Color</dt><dd class="col-sm-9">{{ uniform_detail.color|default:"—" }}</dd>
+                                <dt class="col-sm-3">Lot code</dt><dd class="col-sm-9">{{ uniform_detail.lot_code }}</dd>
+                                <dt class="col-sm-3">Replaces</dt><dd class="col-sm-9">{{ uniform_detail.replaces_uniform.uniform_code|default:"—" }}</dd>
+                                <dt class="col-sm-3">Notes</dt><dd class="col-sm-9">{{ uniform_detail.notes|default:"—"|linebreaksbr }}</dd>
+                            </dl>
+                        </div>
+                    </div>
+                {% endif %}
+
+                {% if is_vehicle and vehicle_detail %}
+                    <div class="card mb-4">
+                        <div class="card-header card-header-wc">Vehicle sheet</div>
+                        <div class="card-body">
+                            <dl class="row mb-0">
+                                <dt class="col-sm-3">License plate</dt><dd class="col-sm-9">{{ vehicle_detail.license_plate }}</dd>
+                                <dt class="col-sm-3">VIN</dt><dd class="col-sm-9">{{ vehicle_detail.vin }}</dd>
+                                <dt class="col-sm-3">Year / Color</dt><dd class="col-sm-9">{{ vehicle_detail.year|default:"—" }} / {{ vehicle_detail.color|default:"—" }}</dd>
+                                <dt class="col-sm-3">Vehicle type</dt><dd class="col-sm-9">{{ vehicle_detail.vehicle_type|default:"—" }}</dd>
+                                <dt class="col-sm-3">Mileage</dt><dd class="col-sm-9">{{ vehicle_detail.mileage }} km</dd>
+                                <dt class="col-sm-3">SOAT</dt><dd class="col-sm-9">{{ vehicle_detail.soat_number|default:"—" }} · expires {{ vehicle_detail.soat_expiry|date:"Y-m-d"|default:"—" }}</dd>
+                                <dt class="col-sm-3">Technomechanical</dt><dd class="col-sm-9">{{ vehicle_detail.technomechanical_number|default:"—" }} · expires {{ vehicle_detail.technomechanical_expiry|date:"Y-m-d"|default:"—" }}</dd>
+                                <dt class="col-sm-3">Insurance</dt><dd class="col-sm-9">{{ vehicle_detail.insurance_number|default:"—" }} · expires {{ vehicle_detail.insurance_expiry|date:"Y-m-d"|default:"—" }}</dd>
+                            </dl>
+                            {% if vehicle_alerts %}
+                                <hr>
+                                <div class="d-flex flex-wrap gap-2">
+                                    {% for alert in vehicle_alerts %}
+                                        {% if alert.state == 'expired' %}
+                                            <span class="badge bg-danger">{{ alert.label }} expired {{ alert.expiry|date:"Y-m-d" }}</span>
+                                        {% elif alert.state == 'due' %}
+                                            <span class="badge bg-warning text-dark">{{ alert.label }} expires in {{ alert.remaining_days }} day{{ alert.remaining_days|pluralize }}</span>
+                                        {% else %}
+                                            <span class="badge bg-success">{{ alert.label }} valid until {{ alert.expiry|date:"Y-m-d" }}</span>
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
 
                 {% if can_view_cost %}
                     <div class="card mb-4">
@@ -239,7 +304,9 @@
                 </div>
             </div>
         </div>
+    {% endif %}
 
+    {% if show_history %}
         <div class="tab-pane fade" id="history-pane" role="tabpanel" aria-labelledby="history-tab">
             <div class="card">
                 <div class="card-header card-header-wc d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -274,7 +341,9 @@
                 </div>
             </div>
         </div>
+    {% endif %}
 
+    {% if is_computer %}
         <div class="modal fade" id="captureHelpModal" tabindex="-1" aria-labelledby="captureHelpModalLabel" aria-hidden="true">
             <div class="modal-dialog modal-lg">
                 <div class="modal-content">

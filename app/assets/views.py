@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
@@ -248,7 +249,11 @@ def asset_detail(request, asset_id):
         raise Http404('Asset not found.')
     can_manage = permissions.can_manage_assets(request.user)
     is_computer = asset.category.kind in ('computer', 'tablet')
+    is_uniform = asset.category.kind == 'uniform'
+    is_vehicle = asset.category.kind == 'vehicle'
     computer_detail = selectors.computer_detail_for_asset(asset) if is_computer else None
+    uniform_detail = asset.uniform_detail if is_uniform and hasattr(asset, 'uniform_detail') else None
+    vehicle_detail = asset.vehicle_detail if is_vehicle and hasattr(asset, 'vehicle_detail') else None
     technical_form = None
     if is_computer:
         if request.method == 'POST':
@@ -271,7 +276,8 @@ def asset_detail(request, asset_id):
                     technical_form.add_error(None, str(exc))
         else:
             technical_form = forms.ComputerAssetDetailForm(instance=computer_detail)
-    versions = list(selectors.asset_versions(asset)) if is_computer else []
+    show_history = is_computer or is_uniform or is_vehicle
+    versions = list(selectors.asset_versions(asset)) if show_history else []
     context = _base_context(request)
     context.update(
         {
@@ -284,7 +290,13 @@ def asset_detail(request, asset_id):
             'can_assign': permissions.can_assign_assets(request.user),
             'can_view_cost': permissions.can_view_cost(request.user),
             'is_computer': is_computer,
+            'is_uniform': is_uniform,
+            'is_vehicle': is_vehicle,
+            'show_history': show_history,
             'computer_detail': computer_detail,
+            'uniform_detail': uniform_detail,
+            'vehicle_detail': vehicle_detail,
+            'vehicle_alerts': selectors.vehicle_document_alerts(vehicle_detail),
             'technical_form': technical_form,
             'technical_active': bool(technical_form and technical_form.is_bound),
             'versions': versions,
@@ -744,3 +756,290 @@ def capture_device_revoke(request, device_id):
     except services.AssetServiceError as exc:
         messages.error(request, str(exc))
     return redirect('assets:capture_device_list')
+
+
+@login_required(login_url='/home/')
+def uniform_list(request):
+    if not permissions.can_view_assets(request.user):
+        raise PermissionDenied('You do not have permission to view asset inventory.')
+    status = request.GET.get('status') or None
+    search = request.GET.get('search') or None
+    context = _base_context(request)
+    context.update(
+        {
+            'uniforms': selectors.uniform_asset_list_for_user(
+                request.user,
+                status=status,
+                search=search,
+            ),
+            'status_choices': Asset._meta.get_field('status').choices,
+            'selected_status': status,
+            'search': search or '',
+            'can_manage': permissions.can_manage_assets(request.user),
+            'can_assign': permissions.can_assign_assets(request.user),
+        }
+    )
+    return render(request, 'assets/uniform_list.html', context)
+
+
+@login_required(login_url='/home/')
+def uniform_create(request):
+    _require_manage(request)
+    can_manage_cost = permissions.can_view_cost(request.user)
+    form = forms.UniformUnitForm(
+        request.POST or None,
+        can_manage_cost=can_manage_cost,
+    )
+    if request.method == 'POST' and form.is_valid():
+        try:
+            asset = services.create_uniform_unit(request.user, form.cleaned_data, request=request)
+            messages.success(request, 'Uniform unit created.')
+            return redirect('assets:asset_detail', asset_id=asset.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update(
+        {
+            'form': form,
+            'title': 'New Uniform Unit',
+            'can_view_cost': can_manage_cost,
+            'cancel_url': reverse('assets:uniform_list'),
+        }
+    )
+    return render(request, 'assets/asset_form.html', context)
+
+
+@login_required(login_url='/home/')
+def uniform_replace(request, assignment_id):
+    _require_assign(request)
+    assignment = get_object_or_404(
+        AssetAssignment.objects.select_related(
+            'asset',
+            'asset__category',
+            'employee',
+            'location',
+        ),
+        pk=assignment_id,
+    )
+    if assignment.asset.category.kind != 'uniform':
+        raise Http404('This assignment does not belong to a uniform unit.')
+    if not permissions.can_access_location(request.user, assignment.location):
+        raise PermissionDenied('You do not have permission to replace this uniform.')
+    form = forms.UniformReplacementForm(
+        request.POST or None,
+        assignment=assignment,
+    )
+    if request.method == 'POST' and form.is_valid():
+        try:
+            new_assignment = services.replace_uniform(
+                request.user,
+                assignment,
+                form.cleaned_data['new_uniform'],
+                form.cleaned_data['reason'],
+                observations=form.cleaned_data.get('observations'),
+                request=request,
+            )
+            messages.success(request, 'Uniform replaced.')
+            return redirect('assets:asset_detail', asset_id=new_assignment.asset_id)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update(
+        {
+            'form': form,
+            'assignment': assignment,
+            'title': 'Replace Uniform',
+        }
+    )
+    return render(request, 'assets/uniform_replace_form.html', context)
+
+
+@login_required(login_url='/home/')
+def vehicle_list(request):
+    if not permissions.can_view_assets(request.user):
+        raise PermissionDenied('You do not have permission to view asset inventory.')
+    status = request.GET.get('status') or None
+    search = request.GET.get('search') or None
+    due = request.GET.get('due') or None
+    due_days = int(due) if due and due.isdigit() else None
+    vehicles = list(
+        selectors.vehicle_asset_list_for_user(
+            request.user,
+            status=status,
+            search=search,
+            due_days=due_days,
+        )
+    )
+    for vehicle in vehicles:
+        vehicle.document_alerts = selectors.vehicle_document_alerts(vehicle.vehicle_detail)
+    context = _base_context(request)
+    context.update(
+        {
+            'vehicles': vehicles,
+            'status_choices': Asset._meta.get_field('status').choices,
+            'selected_status': status,
+            'selected_due': due,
+            'search': search or '',
+            'due_options': (30, 60, 90),
+            'can_manage': permissions.can_manage_assets(request.user),
+            'can_assign': permissions.can_assign_assets(request.user),
+        }
+    )
+    return render(request, 'assets/vehicle_list.html', context)
+
+
+@login_required(login_url='/home/')
+def vehicle_create(request):
+    _require_manage(request)
+    can_manage_cost = permissions.can_view_cost(request.user)
+    form = forms.VehicleCreateForm(
+        request.POST or None,
+        can_manage_cost=can_manage_cost,
+    )
+    if request.method == 'POST' and form.is_valid():
+        try:
+            asset = services.create_vehicle(request.user, form.cleaned_data, request=request)
+            messages.success(request, 'Vehicle created.')
+            return redirect('assets:asset_detail', asset_id=asset.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update(
+        {
+            'form': form,
+            'title': 'New Vehicle',
+            'can_view_cost': can_manage_cost,
+            'cancel_url': reverse('assets:vehicle_list'),
+        }
+    )
+    return render(request, 'assets/asset_form.html', context)
+
+
+def _vehicle_initial(detail):
+    return {
+        'license_plate': detail.license_plate,
+        'vin': detail.vin,
+        'year': detail.year,
+        'color': detail.color,
+        'vehicle_type': detail.vehicle_type,
+        'mileage': detail.mileage,
+        'soat_number': detail.soat_number,
+        'soat_expiry': detail.soat_expiry,
+        'technomechanical_number': detail.technomechanical_number,
+        'technomechanical_expiry': detail.technomechanical_expiry,
+        'insurance_number': detail.insurance_number,
+        'insurance_expiry': detail.insurance_expiry,
+    }
+
+
+@login_required(login_url='/home/')
+def vehicle_update(request, asset_id):
+    _require_manage(request)
+    asset = selectors.asset_detail_for_user(request.user, asset_id)
+    if not asset:
+        if Asset.objects.filter(pk=asset_id).exists():
+            raise PermissionDenied('You do not have permission to view this asset.')
+        raise Http404('Asset not found.')
+    if asset.category.kind != 'vehicle' or not hasattr(asset, 'vehicle_detail'):
+        raise Http404('Vehicle sheets are only available for vehicles.')
+    detail = asset.vehicle_detail
+    form = forms.VehicleForm(request.POST or None, initial=_vehicle_initial(detail))
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.update_vehicle(request.user, asset, form.cleaned_data, request=request)
+            messages.success(request, 'Vehicle sheet updated.')
+            return redirect('assets:asset_detail', asset_id=asset.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update(
+        {
+            'form': form,
+            'asset': asset,
+            'title': 'Edit Vehicle Sheet',
+        }
+    )
+    return render(request, 'assets/asset_form.html', context)
+
+
+@login_required(login_url='/home/')
+def vehicle_assign(request, asset_id):
+    _require_assign(request)
+    asset = get_object_or_404(
+        Asset.objects.select_related('category', 'current_warehouse'),
+        pk=asset_id,
+    )
+    if asset.category.kind != 'vehicle' or not hasattr(asset, 'vehicle_detail'):
+        raise Http404('Vehicle assignments are only available for vehicles.')
+    if not selectors.can_view_asset(request.user, asset):
+        raise PermissionDenied('You do not have permission to assign this vehicle.')
+    employee = permissions.get_employee(request.user)
+    manager_location = None
+    if permissions.is_manager(request.user):
+        manager_location = employee.Location if employee else None
+    form = forms.VehicleAssignForm(
+        request.POST or None,
+        asset=asset,
+        manager_location=manager_location,
+    )
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.assign_vehicle(
+                request.user,
+                asset,
+                form.cleaned_data['employee'],
+                form.cleaned_data['location'],
+                initial_mileage=form.cleaned_data['initial_mileage'],
+                assigned_at=form.cleaned_data['assigned_at'],
+                observations=form.cleaned_data.get('observations'),
+                request=request,
+            )
+            messages.success(request, 'Vehicle assigned.')
+            return redirect('assets:asset_detail', asset_id=asset.pk)
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'asset': asset, 'title': 'Assign Vehicle'})
+    return render(request, 'assets/assignment_form.html', context)
+
+
+@login_required(login_url='/home/')
+def vehicle_return(request, assignment_id):
+    _require_assign(request)
+    assignment = get_object_or_404(
+        AssetAssignment.objects.select_related(
+            'asset',
+            'asset__category',
+            'employee',
+            'location',
+        ),
+        pk=assignment_id,
+    )
+    if assignment.asset.category.kind != 'vehicle':
+        raise Http404('Vehicle returns are only available for vehicles.')
+    if not permissions.can_access_location(request.user, assignment.location):
+        raise PermissionDenied('You do not have permission to return this vehicle.')
+    form = forms.VehicleReturnForm(
+        request.POST or None,
+        asset=assignment.asset,
+        can_discontinue=permissions.can_manage_assets(request.user),
+    )
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.return_vehicle(
+                request.user,
+                assignment,
+                form.cleaned_data['reason'],
+                form.cleaned_data['final_mileage'],
+                returned_at=form.cleaned_data['returned_at'],
+                final_status=form.cleaned_data['final_status'],
+                destination_warehouse=form.cleaned_data.get('destination_warehouse'),
+                request=request,
+            )
+            messages.success(request, 'Vehicle returned.')
+            return redirect('assets:assignment_list')
+        except services.AssetServiceError as exc:
+            form.add_error(None, str(exc))
+    context = _base_context(request)
+    context.update({'form': form, 'assignment': assignment, 'title': 'Return Vehicle'})
+    return render(request, 'assets/return_form.html', context)

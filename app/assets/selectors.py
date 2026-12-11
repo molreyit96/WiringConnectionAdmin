@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.db.models import Q
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from workOrder.models import Employee
@@ -287,3 +288,78 @@ def capture_devices():
         '-created_at',
         '-id',
     )
+
+
+def uniform_asset_list_for_user(user, status=None, search=None):
+    queryset = _visible_asset_queryset(user).filter(category__kind='uniform')
+    if status:
+        queryset = queryset.filter(status=status)
+    if search:
+        queryset = queryset.filter(
+            Q(name__icontains=search)
+            | Q(uniform_detail__uniform_code__icontains=search)
+            | Q(uniform_detail__garment_type__icontains=search)
+            | Q(uniform_detail__lot_code__icontains=search)
+        )
+    return queryset.select_related(
+        'category',
+        'current_warehouse',
+        'uniform_detail',
+    ).order_by('name', 'id')
+
+
+def vehicle_asset_list_for_user(user, status=None, search=None, due_days=None):
+    queryset = _visible_asset_queryset(user).filter(category__kind='vehicle')
+    if status:
+        queryset = queryset.filter(status=status)
+    if search:
+        queryset = queryset.filter(
+            Q(name__icontains=search)
+            | Q(vehicle_detail__license_plate__icontains=search)
+            | Q(vehicle_detail__vin__icontains=search)
+            | Q(vehicle_detail__vehicle_type__icontains=search)
+        )
+    if due_days:
+        cutoff = timezone.localdate() + timedelta(days=due_days)
+        queryset = queryset.filter(
+            Q(vehicle_detail__soat_expiry__lte=cutoff)
+            | Q(vehicle_detail__technomechanical_expiry__lte=cutoff)
+            | Q(vehicle_detail__insurance_expiry__lte=cutoff)
+        )
+    return queryset.select_related(
+        'category',
+        'current_warehouse',
+        'vehicle_detail',
+    ).order_by('name', 'id')
+
+
+def vehicle_document_alerts(detail, days=30):
+    if not detail:
+        return []
+    today = timezone.localdate()
+    cutoff = today + timedelta(days=days)
+    alerts = []
+    documents = (
+        ('SOAT', detail.soat_expiry),
+        ('Technomechanical inspection', detail.technomechanical_expiry),
+        ('Insurance', detail.insurance_expiry),
+    )
+    for label, expiry in documents:
+        if not expiry:
+            continue
+        remaining = (expiry - today).days
+        if remaining < 0:
+            state = 'expired'
+        elif expiry <= cutoff:
+            state = 'due'
+        else:
+            state = 'ok'
+        alerts.append(
+            {
+                'label': label,
+                'expiry': expiry,
+                'remaining_days': remaining,
+                'state': state,
+            }
+        )
+    return alerts

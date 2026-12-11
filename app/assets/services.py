@@ -21,6 +21,8 @@ from assets.models import (
     AssetVersion,
     CaptureDevice,
     ComputerAssetDetail,
+    UniformDetail,
+    VehicleDetail,
     Warehouse,
     WarehouseMovement,
 )
@@ -173,6 +175,12 @@ def _asset_snapshot(asset):
     detail = ComputerAssetDetail.objects.filter(asset=asset).first()
     if detail:
         snapshot['computer_detail'] = _computer_detail_snapshot(detail)
+    uniform_detail = UniformDetail.objects.filter(asset=asset).first()
+    if uniform_detail:
+        snapshot['uniform_detail'] = _uniform_detail_snapshot(uniform_detail)
+    vehicle_detail = VehicleDetail.objects.filter(asset=asset).first()
+    if vehicle_detail:
+        snapshot['vehicle_detail'] = _vehicle_detail_snapshot(vehicle_detail)
     return snapshot
 
 
@@ -1477,3 +1485,501 @@ def update_computer_detail(user, asset, data, request=None):
                 request=request,
             )
     return detail, changed
+
+
+def _uniform_detail_snapshot(detail):
+    if not detail:
+        return {}
+    return {
+        'uniform_code': detail.uniform_code,
+        'garment_type': detail.garment_type,
+        'size': detail.size,
+        'color': detail.color,
+        'lot_code': detail.lot_code,
+        'replaces_uniform_id': detail.replaces_uniform_id,
+        'notes': detail.notes,
+    }
+
+
+def _vehicle_detail_snapshot(detail):
+    if not detail:
+        return {}
+    return {
+        'license_plate': detail.license_plate,
+        'vin': detail.vin,
+        'year': detail.year,
+        'color': detail.color,
+        'vehicle_type': detail.vehicle_type,
+        'mileage': detail.mileage,
+        'soat_number': detail.soat_number,
+        'soat_expiry': detail.soat_expiry,
+        'technomechanical_number': detail.technomechanical_number,
+        'technomechanical_expiry': detail.technomechanical_expiry,
+        'insurance_number': detail.insurance_number,
+        'insurance_expiry': detail.insurance_expiry,
+    }
+
+
+def _vehicle_cost_fields():
+    return ('acquisition_cost', 'purchase_date', 'supplier', 'replacement_cost')
+
+
+def _validate_vehicle_cost_permission(user, data, request=None):
+    if any(data.get(field) not in (None, '') for field in _vehicle_cost_fields()) and not permissions.can_view_cost(user):
+        _deny(
+            user,
+            'cost',
+            'vehicle',
+            'cost_change',
+            'You do not have permission to set asset costs.',
+            request=request,
+        )
+
+
+def create_uniform_unit(user, data, request=None):
+    _assert_manage_assets(user, request=request, entity_type='asset', entity_id='uniform')
+    category = data.get('category')
+    current_warehouse = data.get('current_warehouse')
+    _validate_category(category)
+    if category.kind != 'uniform':
+        raise AssetValidationError('Select a uniform category.')
+    _validate_warehouse(current_warehouse)
+    if not current_warehouse.is_central:
+        raise AssetValidationError('New uniform units must be placed in the central warehouse.')
+    serial_number = (data.get('serial_number') or '').strip()
+    inventory_number = (data.get('inventory_number') or '').strip()
+    _validate_required_identifiers(category, serial_number, inventory_number)
+    _validate_vehicle_cost_permission(user, data, request=request)
+
+    uniform_code = (data.get('uniform_code') or '').strip()
+    garment_type = (data.get('garment_type') or '').strip()
+    size = (data.get('size') or '').strip()
+    lot_code = (data.get('lot_code') or '').strip()
+    if not uniform_code:
+        raise AssetValidationError('Uniform code is required.')
+    if not garment_type:
+        raise AssetValidationError('Garment type is required.')
+    if not size:
+        raise AssetValidationError('Size is required.')
+    if not lot_code:
+        raise AssetValidationError('Lot code is required.')
+
+    name = (data.get('name') or '').strip() or f'{garment_type} {size}'.strip()
+    asset = Asset(
+        category=category,
+        name=name,
+        description=data.get('description'),
+        brand=data.get('brand'),
+        model=data.get('model'),
+        serial_number=serial_number,
+        inventory_number=inventory_number,
+        status='available',
+        current_warehouse=current_warehouse,
+        acquisition_cost=data.get('acquisition_cost'),
+        purchase_date=data.get('purchase_date'),
+        supplier=data.get('supplier'),
+        replacement_cost=data.get('replacement_cost'),
+        created_by=user if getattr(user, 'is_authenticated', False) else None,
+        updated_by=user if getattr(user, 'is_authenticated', False) else None,
+    )
+    if asset.acquisition_cost is not None or asset.replacement_cost is not None:
+        asset.cost_updated_at = timezone.now()
+        asset.cost_updated_by = user if getattr(user, 'is_authenticated', False) else None
+    detail = UniformDetail(
+        uniform_code=uniform_code,
+        garment_type=garment_type,
+        size=size,
+        color=data.get('color'),
+        lot_code=lot_code,
+        notes=data.get('notes'),
+    )
+    _clean(asset)
+    try:
+        with transaction.atomic():
+            asset.save()
+            detail.asset = asset
+            _clean(detail)
+            detail.save()
+            _create_movement(
+                asset=asset,
+                user=user,
+                movement_type='entry',
+                reason='Initial uniform entry',
+                to_warehouse=current_warehouse,
+            )
+            _create_version(
+                asset,
+                user,
+                source='manual',
+                changed_fields={'created': True, 'uniform': _uniform_detail_snapshot(detail)},
+            )
+            write_audit(
+                entity_type='asset',
+                entity_id=asset.pk,
+                action='create',
+                user=user,
+                after=_asset_snapshot(asset),
+                reason='Uniform unit created',
+                request=request,
+            )
+    except IntegrityError as exc:
+        _handle_integrity_error(
+            exc,
+            'Uniform code, serial number and inventory number must be unique.',
+        )
+    return asset
+
+
+def replace_uniform(
+    user,
+    assignment,
+    new_asset,
+    reason,
+    assigned_at=None,
+    observations=None,
+    request=None,
+):
+    _assert_assign_assets(user, request=request, entity_type='asset', entity_id=new_asset.pk)
+    if not reason or not reason.strip():
+        raise AssetValidationError('A replacement reason is required.')
+    if assignment.returned_at:
+        raise AssetValidationError('This uniform assignment is already closed.')
+    old_asset = assignment.asset
+    if old_asset.pk == new_asset.pk:
+        raise AssetValidationError('Select a different uniform unit for the replacement.')
+    if old_asset.category.kind != 'uniform' or new_asset.category.kind != 'uniform':
+        raise AssetValidationError('Both assets must be uniform units.')
+    old_detail = UniformDetail.objects.filter(asset=old_asset).first()
+    new_detail = UniformDetail.objects.filter(asset=new_asset).first()
+    if not old_detail or not new_detail:
+        raise AssetValidationError('Both uniform assets must have a uniform detail.')
+    if not assignment.employee.is_active:
+        raise AssetValidationError('The employee must be active.')
+    if not assignment.location or not assignment.location.is_active:
+        raise AssetValidationError('Select an active assignment location.')
+
+    now = assigned_at or timezone.now()
+    try:
+        with transaction.atomic():
+            return_assignment(
+                user,
+                assignment,
+                reason.strip(),
+                returned_at=now,
+                final_status='available',
+                destination_warehouse=old_asset.current_warehouse,
+                request=request,
+            )
+            new_assignment = assign_asset(
+                user,
+                new_asset,
+                assignment.employee,
+                location=assignment.location,
+                assigned_at=now,
+                observations=observations or f'Replacement for {old_detail.uniform_code}',
+                request=request,
+            )
+            new_detail.replaces_uniform = old_detail
+            new_detail.save(update_fields=('replaces_uniform', 'updated_at'))
+            new_asset = Asset.objects.select_related('category', 'current_warehouse').get(
+                pk=new_asset.pk,
+            )
+            _create_version(
+                new_asset,
+                user,
+                source='manual',
+                changed_fields={
+                    'replacement': {
+                        'from': old_detail.uniform_code,
+                        'to': new_detail.uniform_code,
+                    },
+                },
+            )
+            write_audit(
+                entity_type='asset',
+                entity_id=new_asset.pk,
+                action='replacement',
+                user=user,
+                before=_uniform_detail_snapshot(old_detail),
+                after=_uniform_detail_snapshot(new_detail),
+                reason=reason.strip(),
+                request=request,
+            )
+    except IntegrityError as exc:
+        _handle_integrity_error(exc, 'The uniform could not be replaced.')
+    return new_assignment
+
+
+def create_vehicle(user, data, request=None):
+    _assert_manage_assets(user, request=request, entity_type='asset', entity_id='vehicle')
+    category = data.get('category')
+    current_warehouse = data.get('current_warehouse')
+    _validate_category(category)
+    if category.kind != 'vehicle':
+        raise AssetValidationError('Select a vehicle category.')
+    _validate_warehouse(current_warehouse)
+    if not current_warehouse.is_central:
+        raise AssetValidationError('New vehicles must be placed in the central warehouse.')
+    serial_number = (data.get('serial_number') or '').strip()
+    inventory_number = (data.get('inventory_number') or '').strip()
+    _validate_required_identifiers(category, serial_number, inventory_number)
+    _validate_vehicle_cost_permission(user, data, request=request)
+
+    license_plate = (data.get('license_plate') or '').strip().upper()
+    vin = (data.get('vin') or '').strip().upper()
+    if not license_plate:
+        raise AssetValidationError('License plate is required.')
+    if not vin:
+        raise AssetValidationError('VIN is required.')
+    mileage = data.get('mileage')
+    mileage = 0 if mileage in (None, '') else int(mileage)
+    if mileage < 0:
+        raise AssetValidationError('Mileage cannot be negative.')
+
+    name = (data.get('name') or '').strip() or f'{license_plate} {vin}'.strip()
+    asset = Asset(
+        category=category,
+        name=name,
+        description=data.get('description'),
+        brand=data.get('brand'),
+        model=data.get('model'),
+        serial_number=serial_number,
+        inventory_number=inventory_number,
+        status='available',
+        current_warehouse=current_warehouse,
+        acquisition_cost=data.get('acquisition_cost'),
+        purchase_date=data.get('purchase_date'),
+        supplier=data.get('supplier'),
+        replacement_cost=data.get('replacement_cost'),
+        created_by=user if getattr(user, 'is_authenticated', False) else None,
+        updated_by=user if getattr(user, 'is_authenticated', False) else None,
+    )
+    if asset.acquisition_cost is not None or asset.replacement_cost is not None:
+        asset.cost_updated_at = timezone.now()
+        asset.cost_updated_by = user if getattr(user, 'is_authenticated', False) else None
+    detail = VehicleDetail(
+        license_plate=license_plate,
+        vin=vin,
+        year=data.get('year'),
+        color=data.get('color'),
+        vehicle_type=data.get('vehicle_type'),
+        mileage=mileage,
+        soat_number=data.get('soat_number'),
+        soat_expiry=data.get('soat_expiry'),
+        technomechanical_number=data.get('technomechanical_number'),
+        technomechanical_expiry=data.get('technomechanical_expiry'),
+        insurance_number=data.get('insurance_number'),
+        insurance_expiry=data.get('insurance_expiry'),
+        updated_by=user if getattr(user, 'is_authenticated', False) else None,
+    )
+    _clean(asset)
+    try:
+        with transaction.atomic():
+            asset.save()
+            detail.asset = asset
+            _clean(detail)
+            detail.save()
+            _create_movement(
+                asset=asset,
+                user=user,
+                movement_type='entry',
+                reason='Initial vehicle entry',
+                to_warehouse=current_warehouse,
+            )
+            _create_version(
+                asset,
+                user,
+                source='manual',
+                changed_fields={'created': True, 'vehicle': _vehicle_detail_snapshot(detail)},
+            )
+            write_audit(
+                entity_type='asset',
+                entity_id=asset.pk,
+                action='create',
+                user=user,
+                after=_asset_snapshot(asset),
+                reason='Vehicle created',
+                request=request,
+            )
+    except IntegrityError as exc:
+        _handle_integrity_error(
+            exc,
+            'License plate, VIN, serial number and inventory number must be unique.',
+        )
+    return asset
+
+
+def update_vehicle(user, asset, data, request=None):
+    _assert_manage_assets(user, request=request, entity_type='asset', entity_id=asset.pk)
+    if asset.category.kind != 'vehicle':
+        raise AssetValidationError('Vehicle sheets are only available for vehicles.')
+    detail = VehicleDetail.objects.filter(asset=asset).first()
+    if not detail:
+        raise AssetValidationError('The vehicle detail does not exist.')
+    before = _vehicle_detail_snapshot(detail)
+    mileage = data.get('mileage', detail.mileage)
+    mileage = detail.mileage if mileage in (None, '') else int(mileage)
+    if mileage < detail.mileage:
+        raise AssetValidationError('Mileage cannot be lower than the current mileage.')
+    for field in (
+        'license_plate',
+        'vin',
+        'year',
+        'color',
+        'vehicle_type',
+        'soat_number',
+        'soat_expiry',
+        'technomechanical_number',
+        'technomechanical_expiry',
+        'insurance_number',
+        'insurance_expiry',
+    ):
+        if field in data:
+            setattr(detail, field, data[field])
+    detail.license_plate = (detail.license_plate or '').strip().upper()
+    detail.vin = (detail.vin or '').strip().upper()
+    detail.mileage = mileage
+    detail.updated_by = user if getattr(user, 'is_authenticated', False) else None
+    _clean(detail)
+    after = _vehicle_detail_snapshot(detail)
+    changed = {
+        field: after.get(field)
+        for field in after
+        if before.get(field) != after.get(field)
+    }
+    try:
+        with transaction.atomic():
+            detail.save()
+            if changed:
+                _create_version(
+                    asset,
+                    user,
+                    source='manual',
+                    changed_fields={'vehicle': changed},
+                )
+                write_audit(
+                    entity_type='asset',
+                    entity_id=asset.pk,
+                    action='update',
+                    user=user,
+                    before=before,
+                    after=after,
+                    reason='Vehicle sheet updated',
+                    request=request,
+                )
+    except IntegrityError as exc:
+        _handle_integrity_error(exc, 'License plate and VIN must be unique.')
+    return detail, changed
+
+
+def assign_vehicle(
+    user,
+    asset,
+    employee,
+    location,
+    initial_mileage=None,
+    assigned_at=None,
+    observations=None,
+    request=None,
+):
+    _assert_assign_assets(user, request=request, entity_type='asset', entity_id=asset.pk)
+    detail = VehicleDetail.objects.filter(asset=asset).first()
+    if not detail:
+        raise AssetValidationError('The vehicle detail does not exist.')
+    mileage = detail.mileage if initial_mileage in (None, '') else int(initial_mileage)
+    if mileage < detail.mileage:
+        raise AssetValidationError('Initial mileage cannot be lower than the current mileage.')
+    with transaction.atomic():
+        assignment = assign_asset(
+            user,
+            asset,
+            employee,
+            location=location,
+            assigned_at=assigned_at,
+            observations=observations,
+            request=request,
+        )
+        detail = VehicleDetail.objects.select_for_update().get(pk=detail.pk)
+        before = _vehicle_detail_snapshot(detail)
+        detail.mileage = mileage
+        detail.updated_by = user if getattr(user, 'is_authenticated', False) else None
+        detail.save()
+        fresh_asset = Asset.objects.select_related('category', 'current_warehouse').get(
+            pk=asset.pk,
+        )
+        _create_version(
+            fresh_asset,
+            user,
+            source='manual',
+            changed_fields={
+                'mileage': {'before': before.get('mileage'), 'after': mileage},
+                'initial_assignment_mileage': mileage,
+            },
+        )
+        write_audit(
+            entity_type='asset',
+            entity_id=fresh_asset.pk,
+            action='update',
+            user=user,
+            before=before,
+            after=_vehicle_detail_snapshot(detail),
+            reason=f'Vehicle assigned with initial mileage {mileage}',
+            request=request,
+        )
+    return assignment
+
+
+def return_vehicle(
+    user,
+    assignment,
+    reason,
+    final_mileage,
+    returned_at=None,
+    final_status='available',
+    destination_warehouse=None,
+    request=None,
+):
+    detail = VehicleDetail.objects.filter(asset=assignment.asset).first()
+    if not detail:
+        raise AssetValidationError('The vehicle detail does not exist.')
+    final_mileage = detail.mileage if final_mileage in (None, '') else int(final_mileage)
+    if final_mileage < detail.mileage:
+        raise AssetValidationError('Final mileage cannot be lower than the current mileage.')
+    with transaction.atomic():
+        assignment = return_assignment(
+            user,
+            assignment,
+            reason,
+            returned_at=returned_at,
+            final_status=final_status,
+            destination_warehouse=destination_warehouse,
+            request=request,
+        )
+        detail = VehicleDetail.objects.select_for_update().get(pk=detail.pk)
+        before = _vehicle_detail_snapshot(detail)
+        detail.mileage = final_mileage
+        detail.updated_by = user if getattr(user, 'is_authenticated', False) else None
+        detail.save()
+        fresh_asset = Asset.objects.select_related('category', 'current_warehouse').get(
+            pk=assignment.asset_id,
+        )
+        _create_version(
+            fresh_asset,
+            user,
+            source='manual',
+            changed_fields={
+                'mileage': {'before': before.get('mileage'), 'after': final_mileage},
+                'final_assignment_mileage': final_mileage,
+            },
+        )
+        write_audit(
+            entity_type='asset',
+            entity_id=fresh_asset.pk,
+            action='update',
+            user=user,
+            before=before,
+            after=_vehicle_detail_snapshot(detail),
+            reason=f'Vehicle returned with final mileage {final_mileage}',
+            request=request,
+        )
+    return assignment

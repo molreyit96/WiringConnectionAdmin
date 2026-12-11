@@ -8,7 +8,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from assets import permissions, services
+from assets import permissions, selectors, services
 from assets.models import (
     Asset,
     AssetAssignment,
@@ -22,6 +22,7 @@ from assets.models import (
     ConsumableMovement,
     Provider,
     UniformDetail,
+    VehicleDetail,
     Warehouse,
     WarehouseMovement,
 )
@@ -1320,3 +1321,370 @@ class AssetCaptureTests(TestCase):
         response = self.capture(self.payload(asset_id=asset.pk))
         self.assertEqual(response.status_code, 400)
         self.assertIn('computer or tablet', response.json()['error'])
+
+
+class AssetUniformVehicleServiceTests(TestCase):
+    def setUp(self):
+        self.location = Locations.objects.create(LocationID=9301, name='Uniform Main')
+        self.warehouse = Warehouse.objects.create(
+            code='uniform-central',
+            name='Uniform Central',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.uniform_category = AssetCategory.objects.create(
+            code='uniform-ola3',
+            name='Uniform Ola 3',
+            kind='uniform',
+            requires_serial=False,
+            requires_inventory_number=False,
+        )
+        self.vehicle_category = AssetCategory.objects.create(
+            code='vehicle-ola3',
+            name='Vehicle Ola 3',
+            kind='vehicle',
+            requires_serial=False,
+            requires_inventory_number=False,
+        )
+        self.admin_user = User.objects.create_user(username='ola3-admin', password='test')
+        self.admin = Employee.objects.create(
+            employeeID=9301,
+            first_name='Ola',
+            last_name='Admin',
+            Location=self.location,
+            user=self.admin_user,
+            is_admin=True,
+        )
+        self.employee = Employee.objects.create(
+            employeeID=9302,
+            first_name='Ola',
+            last_name='Employee',
+            Location=self.location,
+            is_active=True,
+        )
+
+    def uniform_data(self, **overrides):
+        data = {
+            'category': self.uniform_category,
+            'current_warehouse': self.warehouse,
+            'name': 'Uniform Shirt',
+            'uniform_code': 'UF-OLA3-001',
+            'garment_type': 'Shirt',
+            'size': 'M',
+            'lot_code': 'LOT-OLA3-1',
+        }
+        data.update(overrides)
+        return data
+
+    def vehicle_data(self, **overrides):
+        data = {
+            'category': self.vehicle_category,
+            'current_warehouse': self.warehouse,
+            'name': 'Ola Vehicle',
+            'license_plate': 'OLA3-001',
+            'vin': 'VIN-OLA3-001',
+            'mileage': 100,
+            'soat_expiry': date.today() + timedelta(days=10),
+        }
+        data.update(overrides)
+        return data
+
+    def test_create_uniform_unit_creates_detail_version_and_audit(self):
+        asset = services.create_uniform_unit(self.admin_user, self.uniform_data())
+        self.assertEqual(asset.uniform_detail.uniform_code, 'UF-OLA3-001')
+        self.assertEqual(asset.uniform_detail.garment_type, 'Shirt')
+        self.assertEqual(asset.status, 'available')
+        self.assertTrue(asset.versions.filter(version_number=1).exists())
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='asset',
+                entity_id=str(asset.pk),
+                action='create',
+            ).exists()
+        )
+
+    def test_replace_uniform_closes_old_and_links_new_unit(self):
+        old_asset = services.create_uniform_unit(self.admin_user, self.uniform_data())
+        new_asset = services.create_uniform_unit(
+            self.admin_user,
+            self.uniform_data(uniform_code='UF-OLA3-002', size='L'),
+        )
+        old_detail = old_asset.uniform_detail
+        assignment = services.assign_asset(
+            self.admin_user,
+            old_asset,
+            self.employee,
+            location=self.location,
+        )
+        new_assignment = services.replace_uniform(
+            self.admin_user,
+            assignment,
+            new_asset,
+            'Worn out',
+        )
+        assignment.refresh_from_db()
+        old_asset.refresh_from_db()
+        new_asset.refresh_from_db()
+        new_asset.uniform_detail.refresh_from_db()
+        self.assertIsNotNone(assignment.returned_at)
+        self.assertEqual(old_asset.status, 'available')
+        self.assertEqual(new_asset.status, 'assigned')
+        self.assertEqual(new_asset.uniform_detail.replaces_uniform_id, old_detail.pk)
+        self.assertEqual(new_assignment.employee_id, self.employee.pk)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='asset',
+                entity_id=str(new_asset.pk),
+                action='replacement',
+            ).exists()
+        )
+
+    def test_create_vehicle_creates_detail_version_and_alerts(self):
+        asset = services.create_vehicle(self.admin_user, self.vehicle_data())
+        self.assertEqual(asset.vehicle_detail.license_plate, 'OLA3-001')
+        self.assertEqual(asset.vehicle_detail.vin, 'VIN-OLA3-001')
+        alerts = selectors.vehicle_document_alerts(asset.vehicle_detail)
+        self.assertTrue(any(alert['label'] == 'SOAT' and alert['state'] == 'due' for alert in alerts))
+        self.assertTrue(asset.versions.filter(version_number=1).exists())
+
+    def test_update_vehicle_tracks_mileage_and_rejects_lower_value(self):
+        asset = services.create_vehicle(self.admin_user, self.vehicle_data())
+        detail, changed = services.update_vehicle(
+            self.admin_user,
+            asset,
+            {'mileage': 150, 'soat_expiry': date.today() + timedelta(days=60)},
+        )
+        self.assertEqual(detail.mileage, 150)
+        self.assertIn('mileage', changed)
+        self.assertEqual(asset.versions.count(), 2)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='asset',
+                entity_id=str(asset.pk),
+                action='update',
+            ).exists()
+        )
+        with self.assertRaises(services.AssetValidationError):
+            services.update_vehicle(self.admin_user, asset, {'mileage': 120})
+
+    def test_assign_and_return_vehicle_tracks_mileage(self):
+        asset = services.create_vehicle(self.admin_user, self.vehicle_data())
+        assignment = services.assign_vehicle(
+            self.admin_user,
+            asset,
+            self.employee,
+            self.location,
+            initial_mileage=150,
+        )
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, 'assigned')
+        self.assertEqual(VehicleDetail.objects.get(asset=asset).mileage, 150)
+        services.return_vehicle(
+            self.admin_user,
+            assignment,
+            'End of trip',
+            200,
+            final_status='available',
+        )
+        assignment.refresh_from_db()
+        asset.refresh_from_db()
+        self.assertIsNotNone(assignment.returned_at)
+        self.assertEqual(asset.status, 'available')
+        self.assertEqual(VehicleDetail.objects.get(asset=asset).mileage, 200)
+
+    def test_vehicle_cannot_receive_lower_initial_or_final_mileage(self):
+        asset = services.create_vehicle(self.admin_user, self.vehicle_data())
+        with self.assertRaises(services.AssetValidationError):
+            services.assign_vehicle(
+                self.admin_user,
+                asset,
+                self.employee,
+                self.location,
+                initial_mileage=50,
+            )
+        assignment = services.assign_vehicle(
+            self.admin_user,
+            asset,
+            self.employee,
+            self.location,
+            initial_mileage=150,
+        )
+        with self.assertRaises(services.AssetValidationError):
+            services.return_vehicle(
+                self.admin_user,
+                assignment,
+                'End',
+                120,
+            )
+
+
+class AssetUniformVehicleViewTests(TestCase):
+    def setUp(self):
+        self.location = Locations.objects.create(LocationID=9401, name='Special View')
+        self.warehouse = Warehouse.objects.create(
+            code='special-view-central',
+            name='Special View Central',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.uniform_category = AssetCategory.objects.create(
+            code='uniform-view',
+            name='Uniform View',
+            kind='uniform',
+            requires_serial=False,
+            requires_inventory_number=False,
+        )
+        self.vehicle_category = AssetCategory.objects.create(
+            code='vehicle-view',
+            name='Vehicle View',
+            kind='vehicle',
+            requires_serial=False,
+            requires_inventory_number=False,
+        )
+        self.admin_user = User.objects.create_user(username='special-view-admin', password='test')
+        self.admin = Employee.objects.create(
+            employeeID=9401,
+            first_name='Special',
+            last_name='Admin',
+            Location=self.location,
+            user=self.admin_user,
+            is_admin=True,
+        )
+        self.plain_user = User.objects.create_user(username='special-view-user', password='test')
+        self.plain_employee = Employee.objects.create(
+            employeeID=9402,
+            first_name='Special',
+            last_name='User',
+            Location=self.location,
+            user=self.plain_user,
+            is_active=True,
+        )
+
+    def uniform_post_data(self, **overrides):
+        data = {
+            'category': self.uniform_category.pk,
+            'current_warehouse': self.warehouse.pk,
+            'name': 'View Uniform',
+            'uniform_code': 'UF-VIEW-001',
+            'garment_type': 'Shirt',
+            'size': 'M',
+            'lot_code': 'LOT-VIEW-1',
+        }
+        data.update(overrides)
+        return data
+
+    def vehicle_post_data(self, **overrides):
+        data = {
+            'category': self.vehicle_category.pk,
+            'current_warehouse': self.warehouse.pk,
+            'name': 'View Vehicle',
+            'license_plate': 'VIEW-001',
+            'vin': 'VIN-VIEW-001',
+            'mileage': 100,
+            'soat_expiry': (date.today() + timedelta(days=10)).isoformat(),
+        }
+        data.update(overrides)
+        return data
+
+    def test_uniform_list_create_and_detail_render(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse('assets:uniform_create'), self.uniform_post_data())
+        self.assertEqual(response.status_code, 302)
+        asset = Asset.objects.get(uniform_detail__uniform_code='UF-VIEW-001')
+        list_response = self.client.get(reverse('assets:uniform_list'))
+        self.assertContains(list_response, 'UF-VIEW-001')
+        detail_response = self.client.get(reverse('assets:asset_detail', args=[asset.pk]))
+        self.assertContains(detail_response, 'Uniform unit')
+        self.assertContains(detail_response, 'LOT-VIEW-1')
+
+    def test_uniform_replace_view(self):
+        old_asset = services.create_uniform_unit(
+            self.admin_user,
+            self.uniform_post_data() | {
+                'category': self.uniform_category,
+                'current_warehouse': self.warehouse,
+            },
+        )
+        new_asset = services.create_uniform_unit(
+            self.admin_user,
+            self.uniform_post_data(uniform_code='UF-VIEW-002', size='L') | {
+                'category': self.uniform_category,
+                'current_warehouse': self.warehouse,
+            },
+        )
+        assignment = services.assign_asset(
+            self.admin_user,
+            old_asset,
+            self.plain_employee,
+            location=self.location,
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:uniform_replace', args=[assignment.pk]),
+            {'new_uniform': new_asset.pk, 'reason': 'Worn out'},
+        )
+        self.assertEqual(response.status_code, 302)
+        assignment.refresh_from_db()
+        self.assertIsNotNone(assignment.returned_at)
+        new_asset.uniform_detail.refresh_from_db()
+        self.assertEqual(new_asset.uniform_detail.replaces_uniform_id, old_asset.uniform_detail.pk)
+
+    def test_vehicle_create_list_detail_sheet_assign_and_return(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse('assets:vehicle_create'), self.vehicle_post_data())
+        self.assertEqual(response.status_code, 302)
+        asset = Asset.objects.get(vehicle_detail__license_plate='VIEW-001')
+        list_response = self.client.get(reverse('assets:vehicle_list'))
+        self.assertContains(list_response, 'VIEW-001')
+        detail_response = self.client.get(reverse('assets:asset_detail', args=[asset.pk]))
+        self.assertContains(detail_response, 'Vehicle sheet')
+        sheet_response = self.client.post(
+            reverse('assets:vehicle_update', args=[asset.pk]),
+            {
+                'license_plate': 'VIEW-001',
+                'vin': 'VIN-VIEW-001',
+                'mileage': 175,
+                'soat_expiry': (date.today() + timedelta(days=60)).isoformat(),
+            },
+        )
+        self.assertEqual(sheet_response.status_code, 302)
+        self.assertEqual(VehicleDetail.objects.get(asset=asset).mileage, 175)
+        assigned_at = timezone.localtime().strftime('%Y-%m-%dT%H:%M')
+        assign_response = self.client.post(
+            reverse('assets:vehicle_assign', args=[asset.pk]),
+            {
+                'employee': self.plain_employee.pk,
+                'location': self.location.pk,
+                'assigned_at': assigned_at,
+                'initial_mileage': 200,
+            },
+        )
+        self.assertEqual(assign_response.status_code, 302)
+        assignment = AssetAssignment.objects.get(asset=asset, returned_at__isnull=True)
+        self.assertEqual(VehicleDetail.objects.get(asset=asset).mileage, 200)
+        return_response = self.client.post(
+            reverse('assets:vehicle_return', args=[assignment.pk]),
+            {
+                'reason': 'Trip completed',
+                'returned_at': assigned_at,
+                'final_status': 'available',
+                'final_mileage': 250,
+            },
+        )
+        self.assertEqual(return_response.status_code, 302)
+        assignment.refresh_from_db()
+        self.assertIsNotNone(assignment.returned_at)
+        self.assertEqual(VehicleDetail.objects.get(asset=asset).mileage, 250)
+
+    def test_specialized_create_forbidden_for_plain_user(self):
+        self.client.force_login(self.plain_user)
+        uniform_response = self.client.post(
+            reverse('assets:uniform_create'),
+            self.uniform_post_data(),
+        )
+        vehicle_response = self.client.post(
+            reverse('assets:vehicle_create'),
+            self.vehicle_post_data(),
+        )
+        self.assertEqual(uniform_response.status_code, 403)
+        self.assertEqual(vehicle_response.status_code, 403)

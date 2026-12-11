@@ -1,0 +1,91 @@
+{% extends 'assets/base_assets.html' %}
+
+{% block assets_title %}Vehicles{% endblock %}
+{% block assets_actions %}
+    {% if can_manage %}
+        <a class="btn btn-primary" href="{% url 'assets:vehicle_create' %}">New Vehicle</a>
+    {% endif %}
+    <a class="btn btn-outline-secondary" href="{% url 'assets:dashboard' %}">Back</a>
+{% endblock %}
+
+{% block assets_content %}
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label" for="status">Status</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="">All statuses</option>
+                    {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="due">Documents due</label>
+                <select class="form-select" id="due" name="due">
+                    <option value="">Any</option>
+                    {% for option in due_options %}
+                        <option value="{{ option }}" {% if selected_due == option|stringformat:"s" %}selected{% endif %}>Next {{ option }} days</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label" for="search">Search</label>
+                <input class="form-control" id="search" name="search" value="{{ search }}" placeholder="Plate, VIN, type or name">
+            </div>
+            <div class="col-md-1">
+                <button class="btn btn-primary w-100" type="submit">Filter</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle mb-0">
+            <thead class="table-primary">
+                <tr>
+                    <th>Plate</th>
+                    <th>Vehicle</th>
+                    <th>Type</th>
+                    <th>Mileage</th>
+                    <th>Status</th>
+                    <th>Documents</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for asset in vehicles %}
+                    <tr>
+                        <td>{{ asset.vehicle_detail.license_plate|default:"—" }}</td>
+                        <td><a href="{% url 'assets:asset_detail' asset.pk %}">{{ asset.name }}</a><div class="text-muted small">{{ asset.vehicle_detail.vin|default:"—" }}</div></td>
+                        <td>{{ asset.vehicle_detail.vehicle_type|default:"—" }}</td>
+                        <td>{{ asset.vehicle_detail.mileage }} km</td>
+                        <td><span class="badge bg-secondary">{{ asset.get_status_display }}</span></td>
+                        <td>
+                            {% for alert in asset.document_alerts %}
+                                {% if alert.state == 'expired' %}
+                                    <span class="badge bg-danger">{{ alert.label }} expired</span>
+                                {% elif alert.state == 'due' %}
+                                    <span class="badge bg-warning text-dark">{{ alert.label }} {{ alert.remaining_days }}d</span>
+                                {% endif %}
+                            {% empty %}
+                                <span class="text-muted">—</span>
+                            {% endfor %}
+                        </td>
+                        <td class="text-end">
+                            <a class="btn btn-sm btn-outline-primary" href="{% url 'assets:asset_detail' asset.pk %}">View</a>
+                            {% if can_manage %}
+                                <a class="btn btn-sm btn-outline-secondary" href="{% url 'assets:vehicle_update' asset.pk %}">Sheet</a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="7" class="text-center text-muted py-4">No vehicles found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
