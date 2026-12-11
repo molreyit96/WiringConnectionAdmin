@@ -700,6 +700,25 @@ class AssetViewTests(TestCase):
         self.assertEqual(detail_response.status_code, 200)
         self.assertContains(detail_response, asset.name)
 
+    def test_asset_list_is_paginated(self):
+        Asset.objects.bulk_create(
+            [
+                Asset(
+                    category=self.category,
+                    name=f'Paged Asset {index:02d}',
+                    current_warehouse=self.warehouse,
+                )
+                for index in range(30)
+            ]
+        )
+        self.client.force_login(self.admin_user)
+        first_page = self.client.get(reverse('assets:asset_list'))
+        self.assertEqual(first_page.status_code, 200)
+        self.assertEqual(len(first_page.context['assets']), 25)
+        second_page = self.client.get(reverse('assets:asset_list'), {'page': '2'})
+        self.assertEqual(second_page.status_code, 200)
+        self.assertEqual(len(second_page.context['assets']), 5)
+
     def test_asset_create_post(self):
         self.client.force_login(self.admin_user)
         response = self.client.post(
@@ -2221,3 +2240,36 @@ class AssetConsumableViewTests(TestCase):
         )
         self.assertEqual(second_page.status_code, 200)
         self.assertEqual(len(second_page.context['lots']), 7)
+
+    def test_catalog_lists_are_paginated(self):
+        Provider.objects.bulk_create(
+            [
+                Provider(code=f'PAGE-PROV-{index:02d}', name=f'Paged Provider {index:02d}')
+                for index in range(30)
+            ]
+        )
+        ConsumableMaterial.objects.bulk_create(
+            [
+                ConsumableMaterial(
+                    code=f'PAGE-MAT-{index:02d}',
+                    name=f'Paged Material {index:02d}',
+                    unit_of_measure='unit',
+                )
+                for index in range(30)
+            ]
+        )
+        self.client.force_login(self.admin_user)
+        provider_first = self.client.get(reverse('assets:provider_list'))
+        self.assertEqual(len(provider_first.context['providers']), 25)
+        provider_second = self.client.get(
+            reverse('assets:provider_list'),
+            {'page': '2'},
+        )
+        self.assertEqual(len(provider_second.context['providers']), 6)
+        material_first = self.client.get(reverse('assets:consumable_material_list'))
+        self.assertEqual(len(material_first.context['materials']), 25)
+        material_second = self.client.get(
+            reverse('assets:consumable_material_list'),
+            {'page': '2'},
+        )
+        self.assertEqual(len(material_second.context['materials']), 6)

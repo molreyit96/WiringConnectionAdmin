@@ -183,16 +183,21 @@ def asset_list(request):
     status = request.GET.get('status') or None
     warehouse_id = request.GET.get('warehouse') or None
     search = request.GET.get('search') or None
+    assets = _paginate(
+        request,
+        selectors.asset_list_for_user(
+            request.user,
+            category=category_id,
+            status=status,
+            warehouse=warehouse_id,
+            search=search,
+        ),
+    )
     context = _base_context(request)
+    context.update(_pagination_context(request, assets))
     context.update(
         {
-            'assets': selectors.asset_list_for_user(
-                request.user,
-                category=category_id,
-                status=status,
-                warehouse=warehouse_id,
-                search=search,
-            ),
+            'assets': assets,
             'categories': selectors.category_list(),
             'warehouses': selectors.warehouse_list(),
             'status_choices': Asset._meta.get_field('status').choices,
@@ -461,13 +466,14 @@ def assignment_list(request):
     scope = request.GET.get('scope', 'active')
     if scope not in ('active', 'history', 'pending'):
         scope = 'active'
-    assignments = list(
+    assignments = _paginate(
+        request,
         selectors.assignment_list_for_user(request.user, scope=scope).select_related(
             'asset',
             'asset__category',
             'employee',
             'location',
-        )
+        ),
     )
     if scope == 'pending':
         for assignment in assignments:
@@ -475,6 +481,7 @@ def assignment_list(request):
                 assignment.employee.termination_date
             )
     context = _base_context(request)
+    context.update(_pagination_context(request, assignments))
     context.update(
         {
             'assignments': assignments,
@@ -787,14 +794,19 @@ def uniform_list(request):
         raise PermissionDenied('You do not have permission to view asset inventory.')
     status = request.GET.get('status') or None
     search = request.GET.get('search') or None
+    uniforms = _paginate(
+        request,
+        selectors.uniform_asset_list_for_user(
+            request.user,
+            status=status,
+            search=search,
+        ),
+    )
     context = _base_context(request)
+    context.update(_pagination_context(request, uniforms))
     context.update(
         {
-            'uniforms': selectors.uniform_asset_list_for_user(
-                request.user,
-                status=status,
-                search=search,
-            ),
+            'uniforms': uniforms,
             'status_choices': Asset._meta.get_field('status').choices,
             'selected_status': status,
             'search': search or '',
@@ -885,17 +897,19 @@ def vehicle_list(request):
     search = request.GET.get('search') or None
     due = request.GET.get('due') or None
     due_days = int(due) if due and due.isdigit() else None
-    vehicles = list(
+    vehicles = _paginate(
+        request,
         selectors.vehicle_asset_list_for_user(
             request.user,
             status=status,
             search=search,
             due_days=due_days,
-        )
+        ),
     )
     for vehicle in vehicles:
         vehicle.document_alerts = selectors.vehicle_document_alerts(vehicle.vehicle_detail)
     context = _base_context(request)
+    context.update(_pagination_context(request, vehicles))
     context.update(
         {
             'vehicles': vehicles,
@@ -1103,8 +1117,10 @@ def _visible_projects(user):
 @login_required(login_url='/home/')
 def provider_list(request):
     _require_consumable_manage(request)
+    providers = _paginate(request, selectors.provider_list(include_inactive=True))
     context = _base_context(request)
-    context['providers'] = selectors.provider_list(include_inactive=True)
+    context.update(_pagination_context(request, providers))
+    context['providers'] = providers
     return render(request, 'assets/provider_list.html', context)
 
 
@@ -1157,8 +1173,13 @@ def provider_toggle(request, provider_id):
 @login_required(login_url='/home/')
 def consumable_material_list(request):
     _require_consumable_manage(request)
+    materials = _paginate(
+        request,
+        selectors.consumable_material_list(include_inactive=True),
+    )
     context = _base_context(request)
-    context['materials'] = selectors.consumable_material_list(include_inactive=True)
+    context.update(_pagination_context(request, materials))
+    context['materials'] = materials
     return render(request, 'assets/consumable_material_list.html', context)
 
 
