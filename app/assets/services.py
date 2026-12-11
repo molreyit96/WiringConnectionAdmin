@@ -2294,7 +2294,7 @@ def receive_consumable(user, data, request=None):
     try:
         with transaction.atomic():
             lot = (
-                ConsumableLot.objects.select_for_update()
+                ConsumableLot.objects.select_for_update(of=('self',))
                 .select_related('material', 'warehouse', 'provider', 'project')
                 .filter(
                     material=material,
@@ -2389,7 +2389,7 @@ def consume_consumable(
     _validate_consumable_project(user, project, lot=lot)
     with transaction.atomic():
         lot = (
-            ConsumableLot.objects.select_for_update()
+            ConsumableLot.objects.select_for_update(of=('self',))
             .select_related('material', 'project')
             .get(pk=lot.pk)
         )
@@ -2442,7 +2442,7 @@ def return_consumable(
     _validate_consumable_project(user, project, lot=lot)
     with transaction.atomic():
         lot = (
-            ConsumableLot.objects.select_for_update()
+            ConsumableLot.objects.select_for_update(of=('self',))
             .select_related('material', 'project')
             .get(pk=lot.pk)
         )
@@ -2498,7 +2498,7 @@ def adjust_consumable(
     _validate_consumable_project(user, lot.project, lot=lot)
     with transaction.atomic():
         lot = (
-            ConsumableLot.objects.select_for_update()
+            ConsumableLot.objects.select_for_update(of=('self',))
             .select_related('material', 'project')
             .get(pk=lot.pk)
         )
