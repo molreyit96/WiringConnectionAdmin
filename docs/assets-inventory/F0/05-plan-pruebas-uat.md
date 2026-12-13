@@ -19,6 +19,8 @@
 
 ## 2. Datos de prueba mínimos
 
+> Los datos de esta sección se cargan con `python manage.py seed_assets_uat --confirm`. Ver `docs/assets-inventory/F5/seed-staging-uat.md`.
+
 - Empleados:
   - Super Admin activo con `is_asset_cost_manager=True`.
   - Admin activo con `is_asset_cost_manager=False`.
