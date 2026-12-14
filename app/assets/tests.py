@@ -1185,6 +1185,9 @@ class AssetCaptureTests(TestCase):
         payload.update(overrides)
         return payload
 
+    def test_capture_endpoint_uses_documented_path(self):
+        self.assertEqual(reverse('assets:api_capture'), '/assets/api/capture/')
+
     def test_issue_capture_device_hashes_token_and_authenticates(self):
         self.assertEqual(len(self.device.token_hash), 64)
         self.assertNotEqual(self.device.token_hash, self.token)
