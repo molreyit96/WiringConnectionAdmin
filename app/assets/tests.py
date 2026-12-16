@@ -29,8 +29,16 @@ from assets.models import (
 from workOrder.models import Employee, Locations, employeeLocation, workOrder
 
 
+def reset_seeded_catalogs():
+    Warehouse.objects.filter(code__in=('CENTRAL', 'DISCONTINUED')).delete()
+    AssetCategory.objects.filter(
+        code__in=('COMPUTER', 'TABLET', 'PERIPHERAL', 'FURNITURE', 'UNIFORM', 'VEHICLE', 'OTHER'),
+    ).delete()
+
+
 class AssetModelConstraintTests(TestCase):
     def setUp(self):
+        reset_seeded_catalogs()
         self.location = Locations.objects.create(LocationID=9001, name='Main')
         self.employee = Employee.objects.create(
             employeeID=9001,
@@ -215,6 +223,7 @@ class AssetModelConstraintTests(TestCase):
 
 class AssetServiceTests(TestCase):
     def setUp(self):
+        reset_seeded_catalogs()
         self.location = Locations.objects.create(LocationID=9101, name='Main')
         self.other_location = Locations.objects.create(LocationID=9102, name='Other')
         self.warehouse = Warehouse.objects.create(
@@ -626,6 +635,7 @@ class AssetServiceTests(TestCase):
 
 class AssetViewTests(TestCase):
     def setUp(self):
+        reset_seeded_catalogs()
         self.location = Locations.objects.create(LocationID=9201, name='View Main')
         self.other_location = Locations.objects.create(LocationID=9204, name='View Other')
         self.warehouse = Warehouse.objects.create(
@@ -916,6 +926,7 @@ class AssetViewTests(TestCase):
 
 class AssetReportTests(TestCase):
     def setUp(self):
+        reset_seeded_catalogs()
         self.location = Locations.objects.create(LocationID=9301, name='Report Main')
         self.other_location = Locations.objects.create(LocationID=9302, name='Report Other')
         self.warehouse = Warehouse.objects.create(
@@ -1126,6 +1137,7 @@ class AssetReportTests(TestCase):
 
 class AssetCaptureTests(TestCase):
     def setUp(self):
+        reset_seeded_catalogs()
         self.user = User.objects.create_user(
             username='capture-agent-user',
             password='test-pass',
@@ -1347,6 +1359,7 @@ class AssetCaptureTests(TestCase):
 
 class AssetUniformVehicleServiceTests(TestCase):
     def setUp(self):
+        reset_seeded_catalogs()
         self.location = Locations.objects.create(LocationID=9301, name='Uniform Main')
         self.warehouse = Warehouse.objects.create(
             code='uniform-central',
@@ -1542,6 +1555,7 @@ class AssetUniformVehicleServiceTests(TestCase):
 
 class AssetUniformVehicleViewTests(TestCase):
     def setUp(self):
+        reset_seeded_catalogs()
         self.location = Locations.objects.create(LocationID=9401, name='Special View')
         self.warehouse = Warehouse.objects.create(
             code='special-view-central',
@@ -1714,6 +1728,7 @@ class AssetUniformVehicleViewTests(TestCase):
 
 class AssetConsumableServiceTests(TestCase):
     def setUp(self):
+        reset_seeded_catalogs()
         self.location = Locations.objects.create(LocationID=9501, name='Consumable Main')
         self.other_location = Locations.objects.create(LocationID=9502, name='Consumable Other')
         self.warehouse = Warehouse.objects.create(
@@ -1990,6 +2005,7 @@ class AssetConsumableServiceTests(TestCase):
 
 class AssetConsumableViewTests(TestCase):
     def setUp(self):
+        reset_seeded_catalogs()
         self.location = Locations.objects.create(LocationID=9601, name='Consumable View Main')
         self.other_location = Locations.objects.create(LocationID=9602, name='Consumable View Other')
         self.warehouse = Warehouse.objects.create(

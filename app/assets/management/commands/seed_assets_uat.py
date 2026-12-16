@@ -493,7 +493,12 @@ class Command(BaseCommand):
                 },
             )
 
-            central = _upsert_warehouse('UAT-CENTRAL', 'UAT Central', 'central', is_central=True)
+            central = Warehouse.objects.filter(
+                is_central=True,
+                is_active=True,
+            ).exclude(code='UAT-CENTRAL').order_by('id').first()
+            if central is None:
+                central = _upsert_warehouse('UAT-CENTRAL', 'UAT Central', 'central', is_central=True)
             secondary = _upsert_warehouse(
                 'UAT-SECONDARY',
                 'UAT Secondary',
