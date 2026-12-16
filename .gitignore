@@ -149,6 +149,7 @@ agents.md
 .copilot/
 .aider*
 .github/copilot-instructions.md
+/CLAUDE.md
 
 # Agent skills
 .skills/
