@@ -4,7 +4,7 @@
 
 ## Propósito
 
-El paquete `app/utils/` no es una app Django, porque no está en `INSTALLED_APPS` ([app/app/settings.py:42](../../app/app/settings.py#L42)). Es un paquete Python que importan otras apps y tiene dos módulos:
+El paquete `app/utils/` no es una app Django, porque no está en `INSTALLED_APPS` ([app/app/settings.py:51](../../app/app/settings.py#L51)). Es un paquete Python que importan otras apps y tiene dos módulos:
 
 - `rates.py`: resuelve la tarifa por hora de un empleado. Usa la tarifa de la locación si existe y, si no, la del empleado ([app/utils/rates.py:13](../../app/utils/rates.py#L13)).
 - `email.py`: envía correo y verifica remitentes y entregas con la API HTTP de Brevo. Sustituye el envío por SMTP, que estaba bloqueado en el hosting ([app/utils/email.py:51](../../app/utils/email.py#L51), [app/utils/email.py:312](../../app/utils/email.py#L312)).
@@ -52,7 +52,7 @@ Funciones activas documentadas: 10 (2 en rates, 7 en email, 1 filtro), más una 
 ### Carga del filtro `custom_filters`
 
 - El paquete `app/app/templatetags/` tiene un archivo `__init.py__` (vacío) en lugar de `__init__.py`.
-- Aun así, lo que impide la carga es que el paquete `app` no está en `INSTALLED_APPS` ([app/app/settings.py:42-58](../../app/app/settings.py#L42)) y que `TEMPLATES` no declara `OPTIONS['libraries']` ni `builtins` ([app/app/settings.py:74-90](../../app/app/settings.py#L74)). Django solo descubre librerías de plantillas en las apps instaladas. Por eso un `{% load custom_filters %}` fallaría con `TemplateSyntaxError` (sin confirmar en ejecución).
+- Aun así, lo que impide la carga es que el paquete `app` no está en `INSTALLED_APPS` ([app/app/settings.py:51-58](../../app/app/settings.py#L51)) y que `TEMPLATES` no declara `OPTIONS['libraries']` ni `builtins` ([app/app/settings.py:83-90](../../app/app/settings.py#L83)). Django solo descubre librerías de plantillas en las apps instaladas. Por eso un `{% load custom_filters %}` fallaría con `TemplateSyntaxError` (sin confirmar en ejecución).
 - Aunque se corrigiera el nombre a `__init__.py`, el filtro seguiría sin poder cargarse mientras `app` no esté en `INSTALLED_APPS`. Un directorio sin `__init__.py` es un *namespace package* en Python 3, así que el nombre mal escrito probablemente no sea, por sí solo, la causa (sin confirmar).
 - El modelo relacionado sería `Employee.signature` (`ImageField`) ([app/workOrder/models.py:65](../../app/workOrder/models.py#L65)).
 

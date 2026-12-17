@@ -23,7 +23,7 @@ Checklist base: `docs/assets-inventory/F5/uat-checklist.csv`
 
 ## Resultado
 
-- Casos ejecutados: ____ / 44
+- Casos ejecutados: ____ / 57
 - Cumple: ____
 - Parcial: ____
 - No cumple: ____

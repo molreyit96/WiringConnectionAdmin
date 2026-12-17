@@ -18,7 +18,7 @@ La app `authentication` cubre el inicio y cierre de sesión, la recuperación de
 | `/forgot-password/<uidb64>/<token>/` | `password_reset_confirm` ([app/app/urls.py:209](../../app/app/urls.py#L209)) | `password_reset_confirm.html` / `password_reset_complete.html` | GET, POST | Público, con token válido |
 | `/forgot-password/complete/` | `password_reset_request` ([app/app/urls.py:210](../../app/app/urls.py#L210)) | `password_reset.html` | GET, POST | Público. El nombre `password_reset_complete` engaña: vuelve a mostrar el formulario de solicitud |
 | `/change-password/` | `change_password` ([app/app/urls.py:211](../../app/app/urls.py#L211)) | `change_password.html` / `change_password_done.html` (extienden `index.html`) | GET, POST | Usuario autenticado ([app/authentication/views.py:331](../../app/authentication/views.py#L331)) |
-| `/admin/` | `admin.site.urls` con tema `jazzmin` ([app/app/urls.py:12](../../app/app/urls.py#L12), [app/app/settings.py:43](../../app/app/settings.py#L43)) | Admin de Django | GET, POST | `is_staff` (comportamiento estándar del admin) |
+| `/admin/` | `admin.site.urls` con tema `jazzmin` ([app/app/urls.py:12](../../app/app/urls.py#L12), [app/app/settings.py:52](../../app/app/settings.py#L52)) | Admin de Django | GET, POST | `is_staff` (comportamiento estándar del admin) |
 | `/login_audit/` | `workOrder.views.login_audit` ([app/app/urls.py:194](../../app/app/urls.py#L194)) | `login_audit.html` | GET, POST | Solo referencia: ver [workorder-catalogos.md](workorder-catalogos.md) |
 | `''` (inalcanzable) | `LoginView` con `BootstrapAuthenticationForm` ([app/app/urls.py:196-206](../../app/app/urls.py#L196)) | `login.html` | — | Ninguno: la ruta `''` de la línea 193 la tapa |
 
@@ -30,7 +30,7 @@ La app `authentication` cubre el inicio y cierre de sesión, la recuperación de
 | `auth.User` | Django | `username`, `password`, `email`, `is_staff`, `is_active` | Credenciales de login. La recuperación busca usuarios por `email__iexact` ([app/authentication/views.py:283](../../app/authentication/views.py#L283)) |
 | `workOrder.Employee` | [app/workOrder/models.py:64](../../app/workOrder/models.py#L64) (`user` OneToOne) | `is_mobile` ([:71](../../app/workOrder/models.py#L71)), `is_read_only` ([:72](../../app/workOrder/models.py#L72)), `is_superAdmin`, `is_admin`, `is_manager`, `is_supervisor`, `Location` | Solo referencia; se detalla en [workorder-catalogos.md](workorder-catalogos.md) |
 | `workOrder.logInAudit` | [app/workOrder/models.py:453](../../app/workOrder/models.py#L453) | `operationType`, `operationDetail`, `createdBy`, `EmployeeID`, flags de rol | Lo escribe `logInAuditLog` ([app/workOrder/views.py:4798](../../app/workOrder/views.py#L4798)) al iniciar sesión. Ver [workorder-catalogos.md](workorder-catalogos.md) |
-| Sesión de Django | `django.contrib.sessions` ([app/app/settings.py:47](../../app/app/settings.py#L47)) | — | No hay `SESSION_ENGINE` en settings, así que se usa el backend por defecto (base de datos) |
+| Sesión de Django | `django.contrib.sessions` ([app/app/settings.py:56](../../app/app/settings.py#L56)) | — | No hay `SESSION_ENGINE` en settings, así que se usa el backend por defecto (base de datos) |
 
 ## Roles con acceso
 
@@ -86,22 +86,22 @@ La app `authentication` cubre el inicio y cierre de sesión, la recuperación de
 
 | Ajuste | Valor / origen | Cita |
 |---|---|---|
-| `SECRET_KEY` | Variable de entorno, sin valor por defecto | [app/app/settings.py:24](../../app/app/settings.py#L24) |
-| `DEBUG` | `bool(int(DEBUG))`, por defecto 0. En dev vale 1 ([docker-compose.yml:17](../../docker-compose.yml#L17)); en prod no se pasa ([docker-compose-deploy.yml:10-25](../../docker-compose-deploy.yml#L10)) | [app/app/settings.py:27](../../app/app/settings.py#L27) |
-| `ALLOWED_HOSTS` | Lista separada por comas desde el entorno | [app/app/settings.py:29-35](../../app/app/settings.py#L29) |
-| `DEFAULT_FROM_EMAIL` | Entorno. Es el único ajuste de correo que lee settings; lo usa Brevo ([app/utils/email.py:15](../../app/utils/email.py#L15)) | [app/app/settings.py:38](../../app/app/settings.py#L38) |
-| `INSTALLED_APPS` | `jazzmin`, contrib, `authentication`, `workOrder`, `assets`, `mobile`, `import_export`, `sequences`, `humanize`, `widget_tweaks`, `xhtml2pdf` | [app/app/settings.py:42-59](../../app/app/settings.py#L42) |
-| `MIDDLEWARE` | Security, Session, Common, Csrf, Auth, `app.middleware.SetCurrentUserMiddleware`, Messages, XFrameOptions | [app/app/settings.py:61-70](../../app/app/settings.py#L61) |
+| `SECRET_KEY` | Variable de entorno, sin valor por defecto | [app/app/settings.py:31](../../app/app/settings.py#L31) |
+| `DEBUG` | `bool(int(DEBUG))`, por defecto 0. En dev vale 1 ([docker-compose.yml:17](../../docker-compose.yml#L17)); en prod no se pasa ([docker-compose-deploy.yml:10-25](../../docker-compose-deploy.yml#L10)) | [app/app/settings.py:34](../../app/app/settings.py#L34) |
+| `ALLOWED_HOSTS` | Lista separada por comas desde el entorno | [app/app/settings.py:36-35](../../app/app/settings.py#L36) |
+| `DEFAULT_FROM_EMAIL` | Entorno. Es el único ajuste de correo que lee settings; lo usa Brevo ([app/utils/email.py:15](../../app/utils/email.py#L15)) | [app/app/settings.py:45](../../app/app/settings.py#L45) |
+| `INSTALLED_APPS` | `jazzmin`, contrib, `authentication`, `workOrder`, `assets`, `mobile`, `import_export`, `sequences`, `humanize`, `widget_tweaks`, `xhtml2pdf` | [app/app/settings.py:51-59](../../app/app/settings.py#L51) |
+| `MIDDLEWARE` | Security, Session, Common, Csrf, Auth, `app.middleware.SetCurrentUserMiddleware`, Messages, XFrameOptions | [app/app/settings.py:70-70](../../app/app/settings.py#L70) |
 | `SetCurrentUserMiddleware` | Ejecuta `set_config('app.current_user', ...)` por request; ver [mobile.md](mobile.md) | [app/app/middleware.py:4](../../app/app/middleware.py#L4) |
-| Templates | `DIRS=app/templates` + `APP_DIRS=True`. `templates/index.html` (el layout) tiene prioridad sobre `authentication/templates/index.html` | [app/app/settings.py:77-80](../../app/app/settings.py#L77) |
-| Base de datos | PostgreSQL con `DB_HOST/NAME/USER/PASS` | [app/app/settings.py:98-106](../../app/app/settings.py#L98) |
-| `AUTH_PASSWORD_VALIDATORS` | Los cuatro estándar. Las vistas propias de reset y cambio no los aplican | [app/app/settings.py:112-125](../../app/app/settings.py#L112) |
-| Zona horaria | `America/Los_Angeles`, `USE_TZ=True` | [app/app/settings.py:132-134](../../app/app/settings.py#L132) |
-| `STATIC_URL` / `STATIC_ROOT` | `/static/static/`; `os.path.join(BASE_DIR,'/vol/web/static')` resuelve a `/vol/web/static` porque la ruta es absoluta | [app/app/settings.py:140](../../app/app/settings.py#L140), [:162](../../app/app/settings.py#L162) |
-| `MEDIA_URL` / `MEDIA_ROOT` | DEBUG: `/media/` → `app/media`. Prod: `/static/media/` → `/vol/web/media` | [app/app/settings.py:149-154](../../app/app/settings.py#L149) |
+| Templates | `DIRS=app/templates` + `APP_DIRS=True`. `templates/index.html` (el layout) tiene prioridad sobre `authentication/templates/index.html` | [app/app/settings.py:86-80](../../app/app/settings.py#L86) |
+| Base de datos | PostgreSQL con `DB_HOST/NAME/USER/PASS` | [app/app/settings.py:107-106](../../app/app/settings.py#L107) |
+| `AUTH_PASSWORD_VALIDATORS` | Los cuatro estándar. Las vistas propias de reset y cambio no los aplican | [app/app/settings.py:121-125](../../app/app/settings.py#L121) |
+| Zona horaria | `America/Los_Angeles`, `USE_TZ=True` | [app/app/settings.py:141-134](../../app/app/settings.py#L141) |
+| `STATIC_URL` / `STATIC_ROOT` | `/static/static/`; `os.path.join(BASE_DIR,'/vol/web/static')` resuelve a `/vol/web/static` porque la ruta es absoluta | [app/app/settings.py:149](../../app/app/settings.py#L149), [:171](../../app/app/settings.py#L171) |
+| `MEDIA_URL` / `MEDIA_ROOT` | DEBUG: `/media/` → `app/media`. Prod: `/static/media/` → `/vol/web/media` | [app/app/settings.py:158-154](../../app/app/settings.py#L158) |
 | Servir media | Django solo con DEBUG ([app/app/urls.py:218-219](../../app/app/urls.py#L218)). En prod, nginx sirve `/static` desde `/vol/static` sin autenticación ([proxy/default.conf.tpl:11-12](../../proxy/default.conf.tpl#L11)) | — |
 | Sesión, CSRF, HTTPS | No se definen `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `SECURE_SSL_REDIRECT`, `SECURE_HSTS_*`, `CSRF_TRUSTED_ORIGINS`, `SESSION_COOKIE_AGE` ni `LOGIN_URL`: rigen los valores por defecto de Django 4.0 | `grep` sin resultados en [app/app/settings.py](../../app/app/settings.py) |
-| Prod | uWSGI en `:9000` ([scripts/run.sh:9](../../scripts/run.sh#L9)) detrás de nginx, que publica `80:8000` ([docker-compose-deploy.yml:46](../../docker-compose-deploy.yml#L46)) | — |
+| Prod | uWSGI en `:9000` ([scripts/run.sh:9](../../scripts/run.sh#L9)) detrás de nginx, que publica `80:8000` ([docker-compose-deploy.yml:47](../../docker-compose-deploy.yml#L47)) | — |
 
 ## Conexión con otros módulos
 
@@ -116,7 +116,7 @@ La app `authentication` cubre el inicio y cierre de sesión, la recuperación de
 
 ## Riesgos
 
-1. **Producción solo por HTTP.** nginx escucha sin TLS y se publica en el puerto 80 ([proxy/default.conf.tpl:2](../../proxy/default.conf.tpl#L2), [docker-compose-deploy.yml:46](../../docker-compose-deploy.yml#L46)). No hay cookies `Secure` ni HSTS en settings, así que las credenciales y la cookie de sesión viajan en claro, salvo que haya terminación TLS fuera de este repo (sin confirmar). El enlace de reset se arma con `build_absolute_uri`, que con este proxy genera `http://` ([app/authentication/views.py:287](../../app/authentication/views.py#L287)).
+1. **Producción solo por HTTP.** nginx escucha sin TLS y se publica en el puerto 80 ([proxy/default.conf.tpl:2](../../proxy/default.conf.tpl#L2), [docker-compose-deploy.yml:47](../../docker-compose-deploy.yml#L47)). No hay cookies `Secure` ni HSTS en settings, así que las credenciales y la cookie de sesión viajan en claro, salvo que haya terminación TLS fuera de este repo (sin confirmar). El enlace de reset se arma con `build_absolute_uri`, que con este proxy genera `http://` ([app/authentication/views.py:287](../../app/authentication/views.py#L287)).
 2. **Login sin protección contra fuerza bruta**: no hay límite de intentos, bloqueo ni captcha ([app/authentication/views.py:246-276](../../app/authentication/views.py#L246)).
 3. **Cambio de contraseña sin pedir la actual**: con una sesión robada o abierta se puede cambiar la contraseña y tomar la cuenta ([app/authentication/views.py:332-339](../../app/authentication/views.py#L332)).
 4. **No se validan las contraseñas en el servidor**: `set_password` se llama sin `validate_password`, así que `AUTH_PASSWORD_VALIDATORS` no aplica. El límite de 8 caracteres es solo HTML y se puede saltar ([app/authentication/views.py:312-314](../../app/authentication/views.py#L312), [:336-338](../../app/authentication/views.py#L336)).
@@ -126,7 +126,7 @@ La app `authentication` cubre el inicio y cierre de sesión, la recuperación de
 8. **Logout por GET**: el enlace del navbar ([app/templates/partials/navbar.html:35](../../app/templates/partials/navbar.html#L35)) permite cerrar la sesión de alguien con un enlace o imagen externa (logout CSRF, impacto bajo). En Django 4.1+ el logout por GET está deprecado.
 9. **Menú y modo solo lectura del lado del cliente**: el sidebar oculta enlaces por rol y `is_read_only` se aplica con CSS/JS ([app/templates/index.html:41-43](../../app/templates/index.html#L41), [:125-127](../../app/templates/index.html#L125)). La protección real depende de cada vista (sin confirmar en este archivo). Además, el layout escribe el email y los flags del empleado en JavaScript ([app/templates/index.html:51-58](../../app/templates/index.html#L51)).
 10. **`change_password` no pasa `emp` ni `per` al contexto**, así que el layout `index.html` muestra el menú vacío para quien no es staff ([app/authentication/views.py:340-345](../../app/authentication/views.py#L340)).
-11. **Media pública en producción**: nginx sirve `/static` (que incluye `/static/media/`) sin autenticación ([proxy/default.conf.tpl:11-12](../../proxy/default.conf.tpl#L11), [app/app/settings.py:153-154](../../app/app/settings.py#L153)). Cualquier archivo subido es accesible si se conoce su URL. Qué archivos sensibles hay ahí está sin confirmar.
+11. **Media pública en producción**: nginx sirve `/static` (que incluye `/static/media/`) sin autenticación ([proxy/default.conf.tpl:11-12](../../proxy/default.conf.tpl#L11), [app/app/settings.py:162-154](../../app/app/settings.py#L162)). Cualquier archivo subido es accesible si se conoce su URL. Qué archivos sensibles hay ahí está sin confirmar.
 12. **`.env.sample` versionado con valores no vacíos** en `EMAIL_HOST_USER` y `EMAIL_HOST_PASSWORD` ([.env.sample:8](../../.env.sample#L8), [.env.sample:11](../../.env.sample#L11)). Si son credenciales reales, deben rotarse (sin confirmar). Los valores no se reproducen aquí.
 13. **Mensaje de error que intenta mostrar la contraseña SMTP**: `send_recap_emp_brevo` concatena `settings.EMAIL_HOST_PASSWORD` en la respuesta ([app/workOrder/views.py:6632](../../app/workOrder/views.py#L6632)). Settings no define ese atributo, así que hoy el `except` provocaría un `AttributeError` (500). Si alguien lo define, la contraseña se mostraría al usuario.
 14. **Imports sobrantes**: `from turtle import home` ([app/authentication/urls.py:1](../../app/authentication/urls.py#L1)), `pyexpat` ([app/authentication/models.py:1](../../app/authentication/models.py#L1)), `lib2to3` y `sqlite3` ([app/authentication/management/commands/wait_for_db.py:6-7](../../app/authentication/management/commands/wait_for_db.py#L6)). `turtle` depende de `tkinter`; si la imagen no lo trae, falla la carga de URLs (sin confirmar).

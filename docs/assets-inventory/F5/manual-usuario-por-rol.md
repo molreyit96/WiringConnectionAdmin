@@ -49,17 +49,37 @@ Permisos: solo `My Assets`.
 - Entrar a `My Assets` y verificar activos/uniformes asignados.
 - No ver costos, proveedores, inventario global ni activos de otros empleados.
 
-### Escanear mi computador (P-15, en desarrollo)
+### Escanear mi computador (P-15)
 
-Disponible en la versión de escritorio para computadores y tablets asignados al usuario.
+Disponible en la versión de escritorio, en la columna **Technical sheet** de `My Assets`, para los computadores y tablets asignados al usuario. Requiere Windows 10 u 11.
 
-1. Entrar a `My Assets` y presionar **Scan this computer** en la fila del equipo.
-2. Se descarga `scan-<id>.cmd`. Si el navegador advierte que la descarga no es segura, elegir **Conservar**.
-3. Ejecutar el archivo **en ese mismo equipo**. Si Windows muestra "Windows protegió su PC": **Más información → Ejecutar de todas formas**.
-4. No recargar la página: `My Assets` muestra el resultado automáticamente.
-5. El enlace vence a los 30 minutos y sirve una sola vez; si vence o falla, presionar el botón de nuevo.
+1. Abrir `My Assets` **en el computador que se va a escanear** y presionar **Scan this computer** en la fila de ese equipo.
+2. Se descarga `scan-<id>.cmd` y el botón cambia a **Waiting for scan…**. Si el navegador advierte que el archivo no se descarga con frecuencia, elegir **Conservar**.
+3. Abrir el archivo descargado. Si Windows muestra "Windows protegió su PC", elegir **Más información** y luego **Ejecutar de todas formas**. Se abre una consola que muestra el serial, el nombre del equipo y el resultado; se cierra con cualquier tecla.
+4. Esperar en `My Assets`: la página revisa el resultado sola cada pocos segundos. Si se recarga o se vuelve más tarde, la espera continúa mientras el archivo siga vigente.
+5. Si el escaneo se acepta, aparece **Scan completed** con el número de campos actualizados. A los 10 segundos se abre el detalle del activo en la pestaña **Technical**; **View details** lo abre de inmediato y **Stay here** cancela el cambio de página.
+6. Si se rechaza, aparece una ventana con el motivo y qué hacer. Se cierra con **Close**.
 
-**Serial no coincidente (P-16):** si aparece el mensaje *"The serial number of this computer (X) does not match the serial number registered for this asset (Y)…"*, el escaneo se ejecutó en un equipo distinto al asignado, o el serial registrado tiene un error. Ejecutarlo en el equipo asignado; si es el correcto, informar a un administrador ambos seriales para que revise el registro. Si el mensaje indica un serial genérico, o que el activo no tiene serial registrado (*"This asset has no registered serial number…"*), informar a un administrador.
+Reglas:
+
+- El archivo sirve **una sola vez** y vence a los **30 minutos**.
+- Solo puede haber un escaneo pendiente por equipo. Para descargar otro archivo, primero presionar **Cancel scan**. Un archivo cancelado ya no funciona.
+- Se pueden pedir hasta 10 escaneos por hora.
+- El escaneo solo actualiza la ficha técnica (sistema operativo, procesador, memoria, discos, red). No cambia el número de inventario, el serial registrado, el costo ni la asignación, y no borra datos que el equipo no reporte.
+
+Mensajes y qué hacer:
+
+| Mensaje | Qué significa | Qué hacer |
+|---|---|---|
+| Ventana **Scan rejected** con *This computer* y *Registered* distintos (P-16) | El serial del equipo no coincide con el registrado para el activo | Ejecutar el archivo en el equipo asignado. Si es el correcto, enviar ambos seriales a un administrador para que revise el registro |
+| *This computer reports a generic serial number…* | El fabricante no grabó un serial real (por ejemplo "To be filled by O.E.M.") | Informar a un administrador |
+| *This asset has no registered serial number…* | El activo no tiene serial registrado y no se puede verificar | Pedir a un administrador que registre el serial |
+| *A scan is already waiting for this computer…* | Ya hay un archivo pendiente | Ejecutar ese archivo, o presionar **Cancel scan** y pedir otro |
+| *This file was already used…* (en la consola) | Se ejecutó dos veces el mismo archivo | Presionar **Scan this computer** y usar el archivo nuevo |
+| *This scan was cancelled in My Assets…* (en la consola) | Se ejecutó un archivo después de cancelarlo | Usar el archivo más reciente |
+| **Scan file expired** / *The scan link has expired…* | Pasaron más de 30 minutos | Presionar **Scan this computer** de nuevo |
+| *You can request up to 10 scans per hour…* | Se alcanzó el límite | Esperar e intentarlo más tarde |
+| *This computer is no longer assigned to you…* | La asignación se cerró antes del escaneo | Consultar con un administrador |
 
 ## 5. Read-only / RRHH
 
