@@ -1,7 +1,7 @@
 # F0 · Permisos, reglas de negocio y flujos
 
 **Relacionado:** `01-alcance-y-decisiones.md`, `02-modelo-datos.md`  
-**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06 y P-13
+**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15 y P-16
 
 ## 1. Matriz de permisos
 
@@ -31,6 +31,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 | Reportes | Todos | Su localización exacta, sin costo | Su localización exacta, sin costo | No | Según permiso, sin costo |
 | Exportar PDF/Excel | Todos | Su localización exacta, sin costo | Su localización exacta, sin costo | No | Según permiso, sin costo |
 | "Mis activos" | Sí | Sí | Sí | Sí, solo propios | Sí, solo propios |
+| Escanear su equipo asignado (ficha técnica, P-15) | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo |
 
 ### Reglas de implementación
 
@@ -45,6 +46,8 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - Todo intento denegado de modificar costo o inventario se registra en `AssetAuditLog` con acción `denied`.
 - Las mutaciones usan POST y CSRF; no se aceptan cambios por GET.
 - El endpoint del agente exige token de dispositivo activo y revocable.
+- El autoescaneo (P-15) no da permisos sobre activos ajenos: el ticket se emite y se valida contra una asignación activa del propio empleado. Ni siquiera un admin puede emitir tickets para equipos que no tiene asignados; para eso usa el agente de P-06.
+- Las denegaciones del autoescaneo se auditan fuera de la transacción de captura, para que el rollback no las borre.
 
 ## 2. Reglas de negocio por requerimiento
 
@@ -99,6 +102,24 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - El usuario revisa, corrige y registra inventario antes de guardar.
 - Si el agente no está, se informa y se habilita entrada manual.
 - La captura se audita con fecha, usuario, dispositivo, IP y `agent_version`.
+
+#### RF-05 · Autoescaneo del equipo asignado (P-15)
+
+- Disponible en My Assets (escritorio) para cada asignación activa del usuario cuyo activo sea `computer` o `tablet` y esté `assigned`.
+- "Scan this computer" es un POST con CSRF: crea un ticket y descarga `scan-<asset_id>.cmd`. El navegador sigue sin leer hardware.
+- Ticket: de un solo uso, vence a los 30 minutos, ligado a usuario + activo + asignación; se guarda hasheado. Emitir uno nuevo invalida los tickets pendientes del mismo usuario y activo. Máximo 10 tickets por usuario por hora.
+- El script ejecuta PowerShell, captura los mismos campos del contrato de P-06 y envía `POST /assets/api/self-scan/` con `Authorization: Bearer <ticket>`. Requiere Windows 10/11.
+- Al recibir la captura, el servidor revalida: ticket vigente y sin usar, usuario y empleado activos, asignación todavía activa para ese empleado y activo `computer`/`tablet`.
+- Serial: si el activo tiene `serial_number`, el serial detectado debe coincidir (sin distinguir mayúsculas ni espacios). Un serial genérico (`To be filled by O.E.M.`, `Default string`, `System Serial Number`, `0`, vacío, etc.) nunca cuenta como coincidencia. Si el activo no tiene serial registrado, el autoescaneo se rechaza: sin serial no se puede verificar que se ejecutó en el equipo correcto.
+- **Mensaje de serial no coincidente (P-16):** si el serial detectado no coincide con el registrado, se rechaza con el código `serial_mismatch` y este texto (interfaz en inglés): `The serial number of this computer (<detectado>) does not match the serial number registered for this asset (<registrado>). Run the scan on your assigned computer or ask an administrator to check the registered serial number.` Si el serial es genérico, código `serial_generic`: `This computer reports a generic serial number (<detectado>) that cannot be verified. Ask an administrator to check this computer.` Si el activo no tiene serial registrado, código `serial_missing`: `This asset has no registered serial number, so the scan cannot be verified. Ask an administrator to register the serial number of this computer.` El mensaje se muestra en la consola del script, en la espera de My Assets y queda en la auditoría `denied`.
+- El activo lo define el ticket: si el payload trae `asset_id` y no coincide, se rechaza.
+- Nunca crea activos ni modifica `inventory_number`, costo, `serial_number`, estado, bodega ni asignación.
+- Los campos vacíos o ausentes del payload no borran los valores existentes de la ficha.
+- Todo intento consume el ticket, sea exitoso o rechazado. Tras un rechazo el usuario genera otro.
+- Origen de la ficha y de la versión: `self_scan`. Auditoría de emisión, captura y denegación con usuario, activo, IP, fecha y `agent_version`.
+- Los usuarios solo móviles no tienen enlace a My Assets en la app móvil; queda fuera de alcance por ahora.
+- **Espera automática:** al presionar "Scan this computer", My Assets descarga el script y muestra "Waiting for the scan…" con la cuenta regresiva del ticket. Cada 3 segundos consulta `GET /assets/my-assets/scan-status/<ticket_id>/` (requiere sesión; solo tickets propios) hasta que el resultado sea capturado, rechazado o vencido, y muestra el resultado sin recargar la página. Si el usuario cierra la página, el ticket sigue siendo válido y el resultado se ve al volver a My Assets.
+- Se habilita con el ajuste `ASSETS_SELF_SCAN_ENABLED`, **encendido por defecto**; se apaga con `0`. Funciona sobre HTTP; HTTPS es recomendado porque el ticket viaja en el archivo descargado y en la captura, pero no es obligatorio: el ticket es de un solo uso, vence en 30 minutos y solo puede escribir la ficha técnica de ese equipo con serial coincidente.
 
 ### RF-06 · Upgrades e historial
 
@@ -155,6 +176,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - Muestra ficha, fecha de entrega, localización y estado.
 - No muestra costo, proveedor ni datos administrativos.
 - No permite editar inventario ni reasignar.
+- Única acción de escritura permitida: el autoescaneo de la ficha técnica de sus propios computadores/tablets asignados (P-15). No modifica inventario, costo, estado ni asignación.
 - Legible en escritorio y móvil.
 
 ### RF-12 · Roles y costo
@@ -355,7 +377,25 @@ Login usuario final > My Assets
   -> Consultar asignaciones activas e históricas propias
   -> Ver ficha permitida, fecha, localización y estado
   -> Sin costo, proveedor ni datos administrativos
-  -> Sin acciones de edición
+  -> Sin acciones de edición, salvo "Scan this computer" en sus computadores/tablets (flujo 3.11)
+```
+
+### 3.11 Autoescaneo del equipo asignado (P-15)
+
+```text
+My Assets (escritorio) > fila de computador/tablet asignado > "Scan this computer"
+  -> POST con CSRF: el servidor valida asignación activa propia y límite de tickets
+  -> Crea ticket de un solo uso (30 min) y descarga scan-<asset_id>.cmd
+  -> El usuario ejecuta el archivo en ESE equipo (Windows puede pedir "Ejecutar de todas formas")
+  -> PowerShell captura WMI/CIM
+  -> POST /assets/api/self-scan/ con Bearer <ticket>
+  -> Servidor revalida ticket, usuario, asignación y serial; marca el ticket como usado
+  -> Si es válido: actualiza ComputerAssetDetail sin borrar campos con valor
+     + AssetVersion (self_scan) + auditoría self_capture
+  -> Si no: rechazo con motivo y código (p. ej. serial_mismatch, P-16) + auditoría denied persistida
+  -> La consola muestra el resultado
+  -> My Assets, que consulta el estado cada 3 s, muestra el resultado sin recargar:
+     capturado (campos actualizados), rechazado (mensaje) o vencido
 ```
 
 ## 4. Navegación propuesta
@@ -487,10 +527,12 @@ Sidebar > Asset Inventory
 +----------------------------------------------------------------------------------+
 | Item       | Type     | Delivered  | Location    | Status   | Detail             |
 |------------|----------|------------|-------------|----------|--------------------|
-| Laptop     | Computer | 2026-12-01 | Main Office | Assigned | [View]             |
+| Laptop     | Computer | 2026-12-01 | Main Office | Assigned | [View] [Scan]      |
 | Uniform    | Uniform  | 2026-11-15 | Main Office | Assigned | [View]             |
 +----------------------------------------------------------------------------------+
 | No cost, supplier, inventory edit or reassignment actions.                       |
+| [Scan] = "Scan this computer" (P-15), only for assigned computers/tablets.       |
+| Last scan: 2026-12-16 10:15 (self scan)                                          |
 +----------------------------------------------------------------------------------+
 ```
 

@@ -186,7 +186,7 @@ Ficha técnica de equipo de cómputo o tablet. Es la tabla destino del endpoint 
 | `mac_addresses` | JSONField | Lista de direcciones MAC reportadas |
 | `detected_serial_number` | CharField(120) | Opcional; valor capturado para comparar con `Asset.serial_number` |
 | `agent_version` | CharField(50) | Opcional |
-| `capture_source` | CharField(20), choices | `manual`, `agent`, `import` |
+| `capture_source` | CharField(20), choices | `manual`, `agent`, `import`, `self_scan` (P-15) |
 | `captured_at` | DateTimeField | Opcional; fecha reportada por el agente |
 | `received_at` | DateTimeField | Opcional; fecha de recepción en el servidor |
 | `raw_payload` | JSONField | Payload original del agente |
@@ -255,7 +255,7 @@ Historial de versiones de ficha técnica y auditoría de upgrades.
 | `version_number` | PositiveIntegerField | Consecutivo por activo |
 | `snapshot` | JSONField | Copia de la ficha al momento |
 | `changed_fields` | JSONField | Campos modificados |
-| `source` | CharField(20), choices | `manual`, `agent`, `upgrade`, `import` |
+| `source` | CharField(20), choices | `manual`, `agent`, `upgrade`, `import`, `self_scan` (P-15) |
 | `created_at` | DateTimeField | Auditoría |
 | `created_by` | FK `User` | Auditoría |
 
@@ -435,6 +435,41 @@ Token revocable por usuario y dispositivo para el agente externo.
 - Respuesta: `asset_id`, `created`, `updated_fields`, `missing_fields`, `errors`.
 - Toda captura se audita con usuario, dispositivo, IP, fecha y `agent_version`.
 
+### 7.3 `CaptureTicket` (P-15)
+
+Ticket de un solo uso para que el usuario escanee un equipo que tiene asignado.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `id` | BigAutoField | PK |
+| `user` | FK `User` | `PROTECT`, obligatorio; quien pidió el ticket |
+| `asset` | FK `Asset` | `PROTECT`, obligatorio; solo `computer`/`tablet` |
+| `assignment` | FK `AssetAssignment` | `PROTECT`, obligatorio; asignación activa del empleado del usuario al emitir |
+| `token_hash` | CharField(128) | Único, obligatorio; nunca se guarda el ticket plano |
+| `expires_at` | DateTimeField | Obligatorio; emisión + 30 minutos |
+| `used_at` | DateTimeField | Opcional; se marca en cualquier intento de captura |
+| `result` | CharField(20), choices | `pending`, `captured`, `rejected`, `expired`, `superseded` |
+| `result_code` | CharField(40) | Opcional; motivo del rechazo, p. ej. `serial_mismatch`, `serial_generic`, `serial_missing`, `assignment_inactive` |
+| `result_detail` | CharField(300) | Opcional; mensaje mostrado al usuario (P-16) o lista de campos actualizados |
+| `created_at` | DateTimeField | Auditoría |
+| `created_ip` | GenericIPAddressField | Opcional |
+
+**Reglas:** un ticket con `used_at`, vencido o con `result` distinto de `pending` no puede capturar. Emitir un ticket nuevo para el mismo usuario y activo pasa los pendientes a `superseded`. Máximo 10 tickets por usuario por hora. **Índices:** `token_hash`, `(user, created_at)`.
+
+### 7.4 Contrato de autoescaneo (P-15)
+
+- Endpoint: `POST /assets/api/self-scan/`, exento de CSRF y autenticado solo por el ticket.
+- Autenticación: `Authorization: Bearer <ticket>`, validado contra `CaptureTicket.token_hash`.
+- Payload: los mismos campos técnicos del contrato 7.2. `asset_id` es opcional y, si viene, debe coincidir con el del ticket.
+- No acepta `inventory_number`, campos de costo ni campos inesperados.
+- Revalida al capturar: ticket vigente y sin usar, usuario y empleado activos, asignación todavía activa, activo `computer`/`tablet`.
+- Serial: si el activo tiene `serial_number`, el detectado debe coincidir (normalizado); los seriales genéricos nunca coinciden. Si el activo no tiene serial registrado, se rechaza con `error_code=serial_missing`. Un serial distinto se rechaza con `error_code=serial_mismatch` y un mensaje con ambos seriales; uno genérico, con `error_code=serial_generic` (P-16).
+- Nunca crea activos ni modifica `Asset` (inventario, serial, costo, estado, bodega) ni la asignación.
+- Solo actualiza campos de `ComputerAssetDetail` que lleguen con valor; los vacíos no borran.
+- Respuesta: `asset_id`, `updated_fields`, `missing_fields`, `errors`, `error_code`. Códigos: 200 éxito, 400 payload inválido, 401 ticket inválido/vencido/usado, 403 asignación o serial no válidos, 404 función deshabilitada.
+- Estado para la espera de My Assets: `GET /assets/my-assets/scan-status/<ticket_id>/`, con sesión y solo para tickets del propio usuario (404 en otro caso). Devuelve `status` (`pending`, `captured`, `rejected`, `expired`, `superseded`), `error_code`, `message`, `updated_fields` y `expires_at`.
+- Auditoría: `issue_scan_ticket` al emitir, `self_capture` al capturar y `denied` en cada rechazo, persistida aunque la captura haga rollback.
+
 ## 8. Auditoría
 
 ### 8.1 `AssetAuditLog`
@@ -443,14 +478,15 @@ Bitácora explícita de operaciones relevantes.
 
 | Campo | Tipo | Reglas |
 |---|---|---|
-| `entity_type` | CharField(30), choices | `asset`, `assignment`, `warehouse`, `uniform`, `provider`, `consumable`, `cost`, `capture_device` |
+| `entity_type` | CharField(30), choices | `asset`, `assignment`, `warehouse`, `uniform`, `provider`, `consumable`, `cost`, `capture_device`, `capture_ticket` (P-15) |
 | `entity_id` | CharField(64) | ID afectado |
-| `action` | CharField(40) | `create`, `update`, `assign`, `unassign`, `return`, `replacement`, `discontinue`, `retire`, `cost_change`, `agent_capture`, `revoke_token`, `denied` |
+| `action` | CharField(40) | `create`, `update`, `assign`, `unassign`, `return`, `replacement`, `discontinue`, `retire`, `cost_change`, `agent_capture`, `revoke_token`, `denied`, `issue_scan_ticket` y `self_capture` (P-15) |
 | `before` | JSONField | Valores anteriores |
 | `after` | JSONField | Valores nuevos |
 | `reason` | CharField(250) | Opcional |
 | `user` | FK `User` | `SET_NULL` |
 | `capture_device` | FK `CaptureDevice` | Opcional |
+| `capture_ticket` | FK `CaptureTicket` | Opcional (P-15) |
 | `created_at` | DateTimeField | Indexado |
 | `ip_address` | GenericIPAddressField | Opcional |
 | `user_agent` | CharField(300) | Opcional |
@@ -472,7 +508,9 @@ Bitácora explícita de operaciones relevantes.
 
 1. `assets.0001_initial`: catálogos, bodegas, activos, fichas, asignaciones, movimientos, uniformes serializados, proveedores, consumibles, dispositivos de captura y auditoría.
 2. `workOrder.XXXX_employee_is_asset_cost_manager`: solo cambio de esquema, sin data migration.
-3. `assets.0002_seed_categories_warehouses`: datos semilla de categorías y bodegas iniciales.
+3. `assets.0003_seed_catalogs`: datos semilla de categorías (una por `kind`) y bodegas iniciales (`CENTRAL` y `DISCONTINUED`). La `0002` real añade `ConsumableMovement.direction`.
+
+4. `assets.XXXX_capture_ticket` (P-15): modelo `CaptureTicket`, choice `self_scan` en `ComputerAssetDetail.capture_source` y `AssetVersion.source`, choices de auditoría y FK `AssetAuditLog.capture_ticket`. Solo esquema, sin data migration.
 
 No se crean migraciones para `Locations.parent` ni para `Employee.termination_date`.
 

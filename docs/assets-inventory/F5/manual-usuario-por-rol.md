@@ -23,6 +23,7 @@ Flujos principales:
 - **Uniformes/Vehículos**: crear unidad o vehículo, asignar, devolver; en uniformes usar `Replace` para reposición con motivo.
 - **Consumibles**: crear material/proveedor, registrar recepción, consumo, devolución y ajuste; revisar conciliación y reportes/exportes PDF/Excel.
 - **Dispositivos de captura**: crear dispositivo, copiar token mostrado una sola vez, revocar cuando corresponda.
+- **Serial no coincidente en un autoescaneo (P-16)**: el rechazo queda en la auditoría del activo con el código `serial_mismatch` y ambos seriales. Verificar el serial del equipo físico (etiqueta o `(Get-CimInstance Win32_BIOS).SerialNumber`) y, si el registrado es incorrecto, corregirlo en la ficha del activo antes de que el usuario vuelva a escanear. Con el código `serial_missing`, registrar el serial del equipo en la ficha del activo.
 - **Cost managers**: asignar/quitar flag de costo solo a empleados autorizados.
 
 ## 2. Manager
@@ -47,6 +48,18 @@ Permisos: solo `My Assets`.
 
 - Entrar a `My Assets` y verificar activos/uniformes asignados.
 - No ver costos, proveedores, inventario global ni activos de otros empleados.
+
+### Escanear mi computador (P-15, en desarrollo)
+
+Disponible en la versión de escritorio para computadores y tablets asignados al usuario.
+
+1. Entrar a `My Assets` y presionar **Scan this computer** en la fila del equipo.
+2. Se descarga `scan-<id>.cmd`. Si el navegador advierte que la descarga no es segura, elegir **Conservar**.
+3. Ejecutar el archivo **en ese mismo equipo**. Si Windows muestra "Windows protegió su PC": **Más información → Ejecutar de todas formas**.
+4. No recargar la página: `My Assets` muestra el resultado automáticamente.
+5. El enlace vence a los 30 minutos y sirve una sola vez; si vence o falla, presionar el botón de nuevo.
+
+**Serial no coincidente (P-16):** si aparece el mensaje *"The serial number of this computer (X) does not match the serial number registered for this asset (Y)…"*, el escaneo se ejecutó en un equipo distinto al asignado, o el serial registrado tiene un error. Ejecutarlo en el equipo asignado; si es el correcto, informar a un administrador ambos seriales para que revise el registro. Si el mensaje indica un serial genérico, o que el activo no tiene serial registrado (*"This asset has no registered serial number…"*), informar a un administrador.
 
 ## 5. Read-only / RRHH
 

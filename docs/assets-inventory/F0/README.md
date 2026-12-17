@@ -23,6 +23,8 @@
 - **P-03:** los uniformes se modelan como unidades individuales serializadas; cada prenda se asigna a un empleado. No se controlan como stock por cantidad.
 - **P-04:** se crea el modelo nuevo `Provider`, con asociación opcional a `vendor` y/o `subcontractor`. Un mismo producto puede recibirse de distintos proveedores. Aplica al stock de materiales de instalación.
 - **P-06:** endpoint Django en este repositorio + agente externo. Contrato `POST /assets/api/capture/` con token de usuario/dispositivo revocable.
+- **P-15:** autoescaneo del equipo asignado desde My Assets (escritorio): ticket de un solo uso ligado a usuario + activo, script de Windows descargable y endpoint `POST /assets/api/self-scan/`. Solo equipos asignados al usuario; no crea activos ni toca inventario, costo o asignación. Usuarios solo móviles fuera de alcance por ahora. Habilitado por defecto; My Assets espera el resultado sin recargar.
+- **P-16:** si el serial del equipo escaneado no coincide con el serial registrado, el escaneo se rechaza con un mensaje explícito que muestra ambos seriales. Debe reflejarse en la documentación y en los manuales de usuario.
 - **P-13:** se usa `Employee.is_active=False` y el `termination_date` existente. En reportes se castea de forma segura a fecha; no se ejecuta data migration.
 
 ## Hallazgos relevantes

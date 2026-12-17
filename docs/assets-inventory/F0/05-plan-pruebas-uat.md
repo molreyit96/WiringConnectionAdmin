@@ -70,6 +70,7 @@
 | **RF-03** | Inventario manual; duplicado; intento de edición por manager/usuario; baja y reutilización; uniforme con `uniform_code` | Obligatorio cuando la categoría lo exige; único; solo admin/superAdmin edita; no se reutiliza; uniforme no exige inventario por defecto |
 | **RF-04** | Ficha incompleta; origen manual/agent; export PDF; costo oculto | Ficha se crea y completa; origen visible; PDF legible; costo no aparece sin flag |
 | **RF-05** | Token activo/revocado; agente disponible/ausente; payload incompleto; serial coincide; `asset_id`; auditoría | Crea/actualiza ficha; fallback manual; usuario corrige; token revocado rechazado; auditoría con dispositivo/fecha |
+| **RF-05 · P-15** | Ticket vigente/vencido/usado; equipo no asignado; asignación cerrada antes de la captura; serial distinto o genérico; activo sin serial; `asset_id` distinto al del ticket; campos vacíos; límite de tickets; función deshabilitada | Solo actualiza la ficha del equipo propio; nunca crea activos; los rechazos dejan auditoría `denied`; campos con valor no se borran; origen `self_scan` visible; serial distinto muestra el mensaje de P-16 con ambos seriales; activo sin serial registrado se rechaza con `serial_missing`; My Assets muestra el resultado sin recargar |
 | **RF-06** | Upgrade; nueva versión; cambio de bodega/empleado; inventario intacto | Nueva versión con snapshot/diff; historial visible; inventario y asignaciones no cambian |
 | **RF-07** | Bodega central; entrada/salida/transferencia; activo no disponible; filtros | Movimientos con motivo/usuario/fecha; no asignable; filtros por categoría/marca/modelo/inventario; sin FK a Locations |
 | **RF-08** | Mover a descontinuados; intento de asignación; baja definitiva; export | No asignable; motivo/fecha/usuario; distinción descontinuado/baja; export correcto; subbodega por `Warehouse.parent` |
@@ -100,6 +101,15 @@
 | SEC-12 | Payload de agente incluye `inventory_number` o costo | Rechazo o descarte; no modifica esos campos |
 | SEC-13 | Admin sin flag intenta ver/editar costo | Rechazo; el rol admin no concede costo automáticamente |
 | SEC-14 | Usuario intenta asignar flag de costo sin administrar roles | 403; log de denegación |
+| SEC-15 | Usuario pide ticket de autoescaneo para un activo no asignado a él (incluido un admin) | 403/404; sin ticket; auditoría `denied` |
+| SEC-16 | Pedir ticket por GET | Rechazado; solo POST con CSRF |
+| SEC-17 | Reusar un ticket ya usado o vencido | 401; sin cambios |
+| SEC-18 | Captura con ticket válido pero serial distinto o genérico | Rechazo; ficha intacta; ticket consumido; auditoría `denied` persistida |
+| SEC-19 | Captura con ticket válido y `asset_id` de otro activo | Rechazo; sin cambios |
+| SEC-20 | Payload de autoescaneo con `inventory_number`, costo o campos inesperados | Rechazo; sin cambios |
+| SEC-21 | Asignación devuelta entre la emisión del ticket y la captura | Rechazo; sin cambios |
+| SEC-22 | Más de 10 tickets por hora del mismo usuario | Rechazo con mensaje; sin ticket nuevo |
+| SEC-23 | Consultar el estado de un ticket de otro usuario | 404; sin datos |
 
 ## 5. Pruebas de integridad y concurrencia
 

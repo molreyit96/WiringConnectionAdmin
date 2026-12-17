@@ -1,8 +1,8 @@
 # F0 · Pendientes de confirmación y aprobación
 
-**Estado:** Decisiones P-01, P-02, P-03, P-04, P-06 y P-13 cerradas. Los pendientes P-05, P-07 a P-12 y P-14 no bloquean el inicio de F1.  
+**Estado:** Decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15 y P-16 cerradas. Los pendientes P-05, P-07 a P-12 y P-14 no bloquean el inicio de F1.  
 **Responsable de cierre:** cliente/área administrativa + líder técnico.  
-**Fecha de actualización:** 2026-12-08.
+**Fecha de actualización:** 2026-12-16.
 
 ## 1. Decisiones cerradas
 
@@ -13,6 +13,8 @@
 | **P-03** | Uniformes | Se modelan como unidades individuales serializadas: `Asset` + `UniformDetail` con `uniform_code` único. Cada prenda se asigna a un empleado mediante `AssetAssignment`. No se controla stock por cantidad. |
 | **P-04** | Tercero de consumibles | Se crea el modelo nuevo `Provider`, con asociación opcional a `vendor` y/o `subcontractor`. El proveedor se registra por lote/movimiento. Un mismo producto puede recibirse de distintos proveedores. Aplica al stock de materiales de instalación. |
 | **P-06** | Agente local | Endpoint Django en este repositorio + agente externo. `POST /assets/api/capture/` con token de usuario/dispositivo revocable. Payload sin `inventory_number` ni costo. La interfaz solo muestra estado/instrucciones; no ejecuta comandos remotos. |
+| **P-15** | Autoescaneo del equipo asignado | Todo usuario con `Employee` activo puede escanear **solo** los computadores/tablets que tiene asignados, desde **My Assets** en la versión de escritorio. El botón "Scan this computer" emite un ticket de un solo uso (vence en 30 minutos, ligado a usuario + activo) y descarga un script de Windows que captura los datos por WMI/CIM y los envía a `POST /assets/api/self-scan/`. El servidor revalida la asignación y el serial; nunca crea activos ni modifica inventario, costo, estado, bodega o asignación. No reemplaza al agente de P-06. Los usuarios solo móviles quedan fuera de alcance por ahora (sin enlace en la app móvil). Funciona sobre HTTP; HTTPS es recomendado, no obligatorio (ver dependencias). Habilitado por defecto (`ASSETS_SELF_SCAN_ENABLED`, se apaga con `0`). My Assets espera el resultado sin recargar la página (consulta de estado cada 3 segundos). Detalle: `02-modelo-datos.md` §7.3–7.4 y `03-permisos-reglas-flujos.md` RF-05, RF-11 y flujo 3.11. |
+| **P-16** | Mensaje de serial no coincidente | Si el serial que reporta el equipo escaneado no coincide con el serial registrado del activo, el autoescaneo se rechaza y se muestra un mensaje explícito que indica **ambos seriales** y qué hacer: ejecutar el escaneo en el equipo asignado o pedir a un administrador que revise el serial registrado. El mensaje aparece en la consola del script, en la espera de My Assets y en la auditoría (`denied`, código `serial_mismatch`). Un serial genérico tiene su propio mensaje (código `serial_generic`). Si el activo no tiene serial registrado, el autoescaneo también se rechaza (código `serial_missing`) y se pide a un administrador que registre el serial. **Debe reflejarse en la documentación funcional y en los manuales de usuario** (usuario final y administrador). Textos: `03-permisos-reglas-flujos.md` RF-05 (P-15/P-16) y `F5/manual-usuario-por-rol.md`. |
 | **P-13** | Fecha de baja del empleado | Se usa `is_active=False` y el `termination_date` existente. En reportes se castea de forma segura a fecha; si es inválido se muestra "sin fecha válida". No se agrega campo fecha ni se ejecuta data migration. |
 
 ## 2. Decisiones pendientes no bloqueantes
@@ -56,6 +58,7 @@
 | Bodegas y localizaciones iniciales | Cliente | Seeds y asignaciones | Antes de F1 |
 | Formatos de reporte | Cliente | F4/UAT | Antes de F4 |
 | Acceso a staging y datos de prueba | TI | QA/UAT | Antes de F3 |
+| HTTPS (certificado y dominio) en producción | TI | Recomendado para todo el sistema (login, sesión y ticket de P-15); no bloquea P-15 | Sin fecha; no bloqueante |
 
 ## 5. Acta de cierre de F0
 
