@@ -431,6 +431,7 @@ Token revocable por usuario y dispositivo para el agente externo.
 - No se acepta `inventory_number` ni campos de costo desde el agente.
 - Si `asset_id` existe, actualiza ese activo.
 - Si no hay `asset_id` pero el `serial_number` coincide con un activo existente, actualiza ese activo.
+- Sin `asset_id`, un serial vacío o genérico (`To be filled by O.E.M.`, `Default string`, etc.) no identifica al equipo: la captura se rechaza con `This computer reports no usable serial number (<serial>). Send the asset_id of the asset to update.`, no busca ni crea activos y queda auditada como `denied`. La búsqueda por serial no distingue mayúsculas ni espacios al inicio o al final.
 - Si no hay coincidencia, crea un activo borrador en la categoría y bodega por defecto configuradas, sin número de inventario.
 - Respuesta: `asset_id`, `created`, `updated_fields`, `missing_fields`, `errors`.
 - Toda captura se audita con usuario, dispositivo, IP, fecha y `agent_version`.

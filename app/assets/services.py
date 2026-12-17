@@ -1307,6 +1307,22 @@ def capture_asset(device, payload, request=None):
             request=request,
         )
         raise
+    if not values['asset_id'] and _is_generic_serial(_normalize_serial(values['serial_number'])):
+        message = (
+            f"This computer reports no usable serial number ({values['serial_number'] or 'empty'}). "
+            'Send the asset_id of the asset to update.'
+        )
+        write_audit(
+            entity_type='capture_device',
+            entity_id=device.pk,
+            action='denied',
+            user=device.user,
+            capture_device=device,
+            after={'code': 'serial_generic', 'serial_number': values['serial_number']},
+            reason=message[:250],
+            request=request,
+        )
+        raise AssetValidationError(message)
 
     now = timezone.now()
     created = False
@@ -1324,7 +1340,7 @@ def capture_asset(device, payload, request=None):
             asset = Asset.objects.select_for_update().select_related(
                 'category',
                 'current_warehouse',
-            ).filter(serial_number=values['serial_number']).first()
+            ).filter(serial_number__iexact=values['serial_number'].strip()).first()
 
         if asset:
             if asset.category.kind not in ('computer', 'tablet'):

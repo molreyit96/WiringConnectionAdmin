@@ -56,3 +56,4 @@
 "UAT-55","Autoescaneo (P-15)","Límite de escaneos por hora","Usuario final","10 escaneos pedidos en la última hora","El pedido 11 responde rate_limited con el mensaje de límite","Pendiente","",""
 "UAT-56","Autoescaneo (P-15)","Función deshabilitada","TI/QA","ASSETS_SELF_SCAN_ENABLED=0 y servicio reiniciado","My Assets sin columna Technical sheet; endpoints de escaneo responden 404","Pendiente","",""
 "UAT-57","Autoescaneo (P-15)","Admin read-only escanea su equipo","Admin read-only","Computador asignado al usuario read-only, serial coincidente","Escaneo aceptado solo para su equipo; no gana otros permisos de edición","Pendiente","",""
+"UAT-58","Captura por agente","Equipo con serial genérico o vacío sin asset_id","TI/QA","Token de agente activo; equipo que reporta 'To be filled by O.E.M.' o serial vacío","Captura rechazada pidiendo el asset_id; no se crea ni se modifica ningún activo; auditoría denied; con asset_id la ficha se actualiza","Pendiente","",""

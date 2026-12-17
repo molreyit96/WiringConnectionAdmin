@@ -1356,6 +1356,55 @@ class AssetCaptureTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('computer or tablet', response.json()['error'])
 
+    def computer_asset(self, serial):
+        return Asset.objects.create(
+            category=self.category,
+            name='Existing computer',
+            serial_number=serial,
+            inventory_number='INV-CAP-1',
+            current_warehouse=self.warehouse,
+        )
+
+    def test_capture_rejects_generic_serial_without_asset_id(self):
+        before = Asset.objects.count()
+        response = self.capture(self.payload(serial_number='To be filled by O.E.M.'))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Send the asset_id', response.json()['error'])
+        self.assertIn('(To be filled by O.E.M.)', response.json()['error'])
+        self.assertEqual(Asset.objects.count(), before)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(action='denied', capture_device=self.device).exists()
+        )
+
+    def test_capture_rejects_empty_serial_without_asset_id(self):
+        before = Asset.objects.count()
+        response = self.capture(self.payload(serial_number=''))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('(empty)', response.json()['error'])
+        self.assertEqual(Asset.objects.count(), before)
+
+    def test_capture_generic_serial_does_not_overwrite_other_asset(self):
+        asset = self.computer_asset('Default string')
+        ComputerAssetDetail.objects.create(asset=asset, hostname='ORIGINAL-PC')
+        response = self.capture(self.payload(serial_number='Default string', hostname='OTHER-PC'))
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(ComputerAssetDetail.objects.get(asset=asset).hostname, 'ORIGINAL-PC')
+
+    def test_capture_generic_serial_with_asset_id_updates_asset(self):
+        asset = self.computer_asset('Default string')
+        response = self.capture(
+            self.payload(serial_number='Default string', hostname='OTHER-PC', asset_id=asset.pk)
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(ComputerAssetDetail.objects.get(asset=asset).hostname, 'OTHER-PC')
+
+    def test_capture_matches_serial_ignoring_case_and_edges(self):
+        asset = self.computer_asset('AGENT-SN-001')
+        response = self.capture(self.payload(serial_number=' agent-sn-001 '))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['created'])
+        self.assertEqual(response.json()['asset_id'], asset.pk)
+
 
 class AssetUniformVehicleServiceTests(TestCase):
     def setUp(self):
