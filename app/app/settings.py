@@ -17,6 +17,13 @@ import os
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def env_flag(name, default, environ=None):
+    value = (os.environ if environ is None else environ).get(name, '').strip().lower()
+    if not value:
+        return default
+    return value not in ('0', 'false', 'no', 'off')
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.0/howto/deployment/checklist/
 
@@ -36,6 +43,8 @@ ALLOWED_HOSTS.extend(
 
 
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL")
+
+ASSETS_SELF_SCAN_ENABLED = env_flag('ASSETS_SELF_SCAN_ENABLED', True)
 
 # Application definition
 

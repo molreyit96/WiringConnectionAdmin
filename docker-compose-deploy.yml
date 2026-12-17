@@ -23,6 +23,7 @@ services:
       - EMAIL_USE_TLS=${EMAIL_USE_TLS}
       - EMAIL_TIMEOUT=${EMAIL_TIMEOUT}
       - BREVO_API_KEY=${BREVO_API_KEY}
+      - ASSETS_SELF_SCAN_ENABLED=${ASSETS_SELF_SCAN_ENABLED}
     depends_on:
       - db
 

@@ -59,6 +59,7 @@ CAPTURE_SOURCE_CHOICES = (
     ('manual', 'Manual'),
     ('agent', 'Agent'),
     ('import', 'Import'),
+    ('self_scan', 'Self scan'),
 )
 
 ASSET_VERSION_SOURCE_CHOICES = (
@@ -66,6 +67,7 @@ ASSET_VERSION_SOURCE_CHOICES = (
     ('agent', 'Agent'),
     ('upgrade', 'Upgrade'),
     ('import', 'Import'),
+    ('self_scan', 'Self scan'),
 )
 
 AUDIT_ENTITY_TYPE_CHOICES = (
@@ -77,6 +79,7 @@ AUDIT_ENTITY_TYPE_CHOICES = (
     ('consumable', 'Consumable'),
     ('cost', 'Cost'),
     ('capture_device', 'Capture device'),
+    ('capture_ticket', 'Capture ticket'),
 )
 
 AUDIT_ACTION_CHOICES = (
@@ -92,6 +95,16 @@ AUDIT_ACTION_CHOICES = (
     ('agent_capture', 'Agent capture'),
     ('revoke_token', 'Revoke token'),
     ('denied', 'Denied'),
+    ('issue_scan_ticket', 'Issue scan ticket'),
+    ('self_capture', 'Self capture'),
+)
+
+CAPTURE_TICKET_RESULT_CHOICES = (
+    ('pending', 'Pending'),
+    ('captured', 'Captured'),
+    ('rejected', 'Rejected'),
+    ('expired', 'Expired'),
+    ('superseded', 'Superseded'),
 )
 
 
@@ -702,6 +715,43 @@ class CaptureDevice(models.Model):
         return f'{self.device_name} ({self.user})'
 
 
+class CaptureTicket(models.Model):
+    user = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name='asset_capture_tickets',
+    )
+    asset = models.ForeignKey(Asset, on_delete=models.PROTECT, related_name='capture_tickets')
+    assignment = models.ForeignKey(
+        AssetAssignment,
+        on_delete=models.PROTECT,
+        related_name='capture_tickets',
+    )
+    token_hash = models.CharField(max_length=128, unique=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(blank=True, null=True)
+    result = models.CharField(
+        max_length=20,
+        choices=CAPTURE_TICKET_RESULT_CHOICES,
+        default='pending',
+    )
+    result_code = models.CharField(max_length=40, blank=True, null=True)
+    result_detail = models.CharField(max_length=300, blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_ip = models.GenericIPAddressField(blank=True, null=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=('user', 'created_at')),
+        ]
+
+    def is_usable(self, now):
+        return self.result == 'pending' and self.used_at is None and self.expires_at > now
+
+    def __str__(self):
+        return f'Ticket {self.pk} {self.asset} ({self.result})'
+
+
 class AssetAuditLog(models.Model):
     entity_type = models.CharField(max_length=30, choices=AUDIT_ENTITY_TYPE_CHOICES)
     entity_id = models.CharField(max_length=64)
@@ -718,6 +768,13 @@ class AssetAuditLog(models.Model):
     )
     capture_device = models.ForeignKey(
         CaptureDevice,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='audit_logs',
+    )
+    capture_ticket = models.ForeignKey(
+        CaptureTicket,
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
