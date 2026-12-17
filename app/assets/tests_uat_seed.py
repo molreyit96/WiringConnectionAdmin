@@ -1,9 +1,11 @@
+from datetime import timedelta
 from io import StringIO
 from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import TestCase
+from django.utils import timezone
 
 from assets.models import (
     Asset,
@@ -146,6 +148,16 @@ class SeedAssetsUatCommandTests(TestCase):
         self.assertEqual(safety_lot.quantity_on_hand, Decimal('16.00'))
         self.assertEqual(Asset.objects.filter(inventory_number__startswith='UAT-VOL-').count(), 5)
         self.assertEqual(CaptureDevice.objects.filter(device_identifier='uat-agent-active').count(), 1)
+
+    def test_seed_rerun_renews_expired_capture_token(self):
+        self.run_seed()
+        device = CaptureDevice.objects.get(device_identifier='uat-agent-active')
+        device.expires_at = timezone.now() - timedelta(days=1)
+        device.save(update_fields=('expires_at',))
+        self.run_seed()
+        device.refresh_from_db()
+        self.assertTrue(device.is_active)
+        self.assertFalse(device.is_expired(timezone.now()))
 
     def test_seed_requires_confirmation(self):
         with self.assertRaisesMessage(Exception, 'Use --confirm'):

@@ -293,13 +293,24 @@ class ComputerAssetDetailForm(AssetFormMixin, forms.ModelForm):
         self.style_fields()
 
 
+CAPTURE_EXPIRY_CHOICES = (('7', '7 days'), ('30', '30 days'), ('90', '90 days'), ('never', 'Never'))
+
+
+def expiry_days(value):
+    return None if value == 'never' else int(value)
+
+
+class CaptureDeviceRenewForm(forms.Form):
+    expires_in = forms.ChoiceField(choices=CAPTURE_EXPIRY_CHOICES, initial='30')
+
+
 class CaptureDeviceForm(AssetFormMixin, forms.Form):
     employee = forms.ModelChoiceField(queryset=Employee.objects.none())
     device_name = forms.CharField(max_length=150)
     device_identifier = forms.CharField(max_length=150)
     expires_in = forms.ChoiceField(
         label='Token expires in',
-        choices=(('7', '7 days'), ('30', '30 days'), ('90', '90 days'), ('never', 'Never')),
+        choices=CAPTURE_EXPIRY_CHOICES,
         initial='30',
         required=False,
     )

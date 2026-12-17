@@ -22,7 +22,7 @@ Flujos principales:
 - **Descontinuar/retirar**: mover a bodega de descontinuados con motivo y estado final.
 - **Uniformes/Vehículos**: crear unidad o vehículo, asignar, devolver; en uniformes usar `Replace` para reposición con motivo.
 - **Consumibles**: crear material/proveedor, registrar recepción, consumo, devolución y ajuste; revisar conciliación y reportes/exportes PDF/Excel.
-- **Dispositivos de captura**: crear dispositivo eligiendo el vencimiento del token (7, 30 o 90 días, o Never; por defecto 30), copiar token mostrado una sola vez, revocar cuando corresponda. La columna **Expires** muestra el vencimiento y la etiqueta **Expired** los tokens vencidos; un token vencido no captura y hay que emitir uno nuevo.
+- **Dispositivos de captura**: crear dispositivo eligiendo el vencimiento del token (7, 30 o 90 días, o Never; por defecto 30), copiar token mostrado una sola vez, revocar cuando corresponda. La columna **Expires** muestra el vencimiento y la etiqueta **Expired** los tokens vencidos; un token vencido no captura: usar **Renew token** en esa fila (eligiendo el nuevo vencimiento) y copiar el token nuevo, que se muestra una sola vez. Sirve también para reactivar un dispositivo revocado.
 - **Serial no coincidente en un autoescaneo (P-16)**: el rechazo queda en la auditoría del activo con el código `serial_mismatch` y ambos seriales. Verificar el serial del equipo físico (etiqueta o `(Get-CimInstance Win32_BIOS).SerialNumber`) y, si el registrado es incorrecto, corregirlo en la ficha del activo antes de que el usuario vuelva a escanear. Con el código `serial_missing`, registrar el serial del equipo en la ficha del activo.
 - **Cost managers**: asignar/quitar flag de costo solo a empleados autorizados.
 
@@ -97,7 +97,7 @@ Permisos: lectura de inventario según perfil; no operaciones de escritura.
 - Si el equipo reporta un serial genérico o vacío, el script exige el ID del activo.
 - Con ID del activo, el serial del equipo debe coincidir con el registrado; si no coincide, la captura se rechaza para no guardar los datos en el activo equivocado. Si el activo no tenía serial, se le registra el del equipo.
 - Los datos que el equipo no reporta no borran lo que ya tenía la ficha.
-- Borradores: un equipo que no estaba registrado se crea como borrador con la etiqueta **Pending review**. En `Capture devices` aparece el aviso "N drafts pending review", que abre el listado de activos filtrado (también disponible con el filtro **Review → Pending review**). Revisar los datos, asignar categoría y bodega correctas y registrar el número de inventario; al guardarlo desaparece la etiqueta. Un borrador no se puede asignar hasta tener número de inventario.
+- Borradores: un equipo que no estaba registrado se crea como borrador con la etiqueta **Pending review**. En `Capture devices` aparece el aviso "N drafts pending review", que abre el listado de activos filtrado (también disponible con el filtro **Review → Pending review**). Revisar los datos, asignar categoría y bodega correctas y registrar el número de inventario; al guardarlo desaparece la etiqueta. Un borrador no se puede asignar hasta tener número de inventario. Si el borrador era un error, retirarlo: deja de contar como pendiente.
 - El payload puede crear/actualizar ficha técnica según serial/asset; no modifica inventario ni costos.
 - Si el agente no está disponible, usar carga manual.
 

@@ -1,6 +1,4 @@
-import hashlib
 import os
-import secrets
 from datetime import timedelta
 from decimal import Decimal
 
@@ -236,34 +234,15 @@ def _ensure_movement(user, lot, marker, callback):
     return True
 
 
-def _hash_token(token):
-    return hashlib.sha256(token.encode('utf-8')).hexdigest()
-
-
 def _ensure_capture_device(actor, user, name, identifier, active=True):
     device = CaptureDevice.objects.filter(device_identifier=identifier).first()
     token = None
     if device:
-        token = secrets.token_urlsafe(32)
         device.user = user
         device.device_name = name
-        device.token_hash = _hash_token(token)
-        device.is_active = True
-        device.revoked_at = None
         device.last_seen_at = None
-        device.save()
-        services.write_audit(
-            entity_type='capture_device',
-            entity_id=device.pk,
-            action='update',
-            user=actor,
-            after={
-                'device_identifier': device.device_identifier,
-                'user_id': device.user_id,
-                'is_active': device.is_active,
-            },
-            reason=f'{UAT_MARKER} token rotated',
-        )
+        device.save(update_fields=('user', 'device_name', 'last_seen_at'))
+        device, token = services.renew_capture_device(actor, device)
     else:
         device, token = services.issue_capture_device(
             user,

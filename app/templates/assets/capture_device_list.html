@@ -100,10 +100,20 @@
                                     {% if device.created_by %}<div class="text-muted small">by {{ device.created_by.username }}</div>{% endif %}
                                 </td>
                                 <td class="text-end">
-                                    {% if device.is_active %}
+                                    {% if device.is_active and not device.expired %}
                                         <form method="post" action="{% url 'assets:capture_device_revoke' device.pk %}">
                                             {% csrf_token %}
                                             <button class="btn btn-sm btn-outline-danger" type="submit">Revoke</button>
+                                        </form>
+                                    {% else %}
+                                        <form method="post" action="{% url 'assets:capture_device_renew' device.pk %}" class="d-flex gap-1 justify-content-end">
+                                            {% csrf_token %}
+                                            <select class="form-select form-select-sm w-auto" name="expires_in" aria-label="Token expires in">
+                                                {% for value, label in renew_form.fields.expires_in.choices %}
+                                                    <option value="{{ value }}" {% if value == '30' %}selected{% endif %}>{{ label }}</option>
+                                                {% endfor %}
+                                            </select>
+                                            <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit">Renew token</button>
                                         </form>
                                     {% endif %}
                                 </td>

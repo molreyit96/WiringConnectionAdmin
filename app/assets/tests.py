@@ -1504,6 +1504,78 @@ class AssetCaptureTests(TestCase):
         self.assertContains(response, 'Expires')
         self.assertContains(response, 'Expired')
 
+    def expire_device(self):
+        self.device.expires_at = timezone.now() - timedelta(days=1)
+        self.device.save(update_fields=('expires_at',))
+
+    def test_renew_expired_device_issues_new_token(self):
+        self.expire_device()
+        device, token = services.renew_capture_device(self.admin_user, self.device, expires_in_days=7)
+        self.assertNotEqual(token, self.token)
+        self.assertTrue(device.is_active)
+        self.assertIsNone(device.revoked_at)
+        self.assertGreater(device.expires_at, timezone.now() + timedelta(days=6))
+        self.assertLessEqual(device.expires_at, timezone.now() + timedelta(days=7))
+        self.assertEqual(self.capture(self.payload(), token=self.token).status_code, 401)
+        self.assertEqual(self.capture(self.payload(), token=token).status_code, 201)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='capture_device',
+                entity_id=str(self.device.pk),
+                action='update',
+                reason='Capture device token renewed',
+                user=self.admin_user,
+            ).exists()
+        )
+
+    def test_renew_revoked_device_reactivates_without_expiry(self):
+        services.revoke_capture_device(self.admin_user, self.device)
+        device, token = services.renew_capture_device(self.admin_user, self.device, expires_in_days=None)
+        self.assertTrue(device.is_active)
+        self.assertIsNone(device.revoked_at)
+        self.assertIsNone(device.expires_at)
+        self.assertEqual(services.authenticate_capture_device(token), device)
+
+    def test_renew_capture_device_requires_asset_admin(self):
+        self.expire_device()
+        old_hash = self.device.token_hash
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.renew_capture_device(self.user, self.device)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.token_hash, old_hash)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='capture_device',
+                entity_id=str(self.device.pk),
+                action='denied',
+                user=self.user,
+            ).exists()
+        )
+
+    def test_renew_rejects_inactive_device_owner(self):
+        self.user.is_active = False
+        self.user.save(update_fields=('is_active',))
+        with self.assertRaisesMessage(services.AssetValidationError, 'active user'):
+            services.renew_capture_device(self.admin_user, self.device)
+
+    def test_capture_device_renew_view_shows_new_token(self):
+        self.expire_device()
+        self.client.force_login(self.admin_user)
+        renew_url = reverse('assets:capture_device_renew', args=[self.device.pk])
+        self.assertContains(self.client.get(reverse('assets:capture_device_list')), renew_url)
+        response = self.client.post(renew_url, {'expires_in': '90'})
+        self.assertEqual(response.status_code, 200)
+        token = response.context['issued_token']
+        self.assertContains(response, 'Token issued for Agent workstation')
+        self.device.refresh_from_db()
+        self.assertGreater(self.device.expires_at, timezone.now() + timedelta(days=89))
+        self.assertEqual(services.authenticate_capture_device(token), self.device)
+
+    def test_capture_device_renew_view_forbidden_for_non_admin(self):
+        self.client.force_login(self.user)
+        response = self.client.post(reverse('assets:capture_device_renew', args=[self.device.pk]), {'expires_in': '30'})
+        self.assertEqual(response.status_code, 403)
+
     def test_capture_device_form_issues_with_selected_expiry(self):
         employee = Employee.objects.create(
             employeeID=9502,
@@ -1705,6 +1777,16 @@ class AssetDraftReviewTests(TestCase):
             services.assign_asset(self.admin_user, draft, self.employee, self.location)
         draft.refresh_from_db()
         self.assertEqual(draft.status, 'available')
+
+    def test_retired_or_inactive_drafts_are_not_pending(self):
+        retired = self.draft('DRAFT-SN-R')
+        Asset.objects.filter(pk=retired.pk).update(status='retired')
+        inactive = self.draft('DRAFT-SN-I')
+        Asset.objects.filter(pk=inactive.pk).update(is_active=False)
+        pending = self.draft('DRAFT-SN-P')
+        self.assertEqual(selectors.pending_review_count(self.admin_user), 1)
+        listed = list(selectors.asset_list_for_user(self.admin_user, needs_review=True))
+        self.assertEqual([asset.pk for asset in listed], [pending.pk])
 
     def test_pending_review_count_and_capture_page_link(self):
         self.draft('DRAFT-SN-1')

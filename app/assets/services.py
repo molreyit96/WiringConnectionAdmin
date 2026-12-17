@@ -1236,9 +1236,7 @@ def issue_capture_device(
         raise AssetValidationError('Device name and identifier are required.')
     if len(device_name) > 150 or len(device_identifier) > 150:
         raise AssetValidationError('Device name and identifier must be at most 150 characters.')
-    if expires_in_days is not None and (not isinstance(expires_in_days, int) or expires_in_days <= 0):
-        raise AssetValidationError('Select a valid token expiry.')
-    expires_at = timezone.now() + timedelta(days=expires_in_days) if expires_in_days else None
+    expires_at = _capture_expiry(expires_in_days)
     token = secrets.token_urlsafe(32)
     try:
         with transaction.atomic():
@@ -1268,6 +1266,58 @@ def issue_capture_device(
             )
     except IntegrityError as exc:
         _handle_integrity_error(exc, 'The device identifier or token is already registered.')
+    return device, token
+
+
+def _capture_expiry(expires_in_days):
+    if expires_in_days is None:
+        return None
+    if isinstance(expires_in_days, bool) or not isinstance(expires_in_days, int) or expires_in_days <= 0:
+        raise AssetValidationError('Select a valid token expiry.')
+    return timezone.now() + timedelta(days=expires_in_days)
+
+
+def _capture_device_state(device):
+    return {
+        'is_active': device.is_active,
+        'revoked_at': device.revoked_at,
+        'expires_at': device.expires_at,
+    }
+
+
+def renew_capture_device(actor, device, expires_in_days=30, request=None):
+    if not device:
+        raise AssetValidationError('Select a capture device.')
+    if not permissions.can_manage_assets(actor):
+        _deny(
+            actor if getattr(actor, 'is_authenticated', False) else None,
+            'capture_device',
+            device.pk,
+            'update',
+            'You do not have permission to renew capture device tokens.',
+            request=request,
+        )
+    if not device.user.is_active:
+        raise AssetValidationError('Select an active user for the capture device.')
+    expires_at = _capture_expiry(expires_in_days)
+    token = secrets.token_urlsafe(32)
+    with transaction.atomic():
+        before = _capture_device_state(device)
+        device.token_hash = _hash_capture_token(token)
+        device.is_active = True
+        device.revoked_at = None
+        device.expires_at = expires_at
+        device.save(update_fields=('token_hash', 'is_active', 'revoked_at', 'expires_at'))
+        write_audit(
+            entity_type='capture_device',
+            entity_id=device.pk,
+            action='update',
+            user=actor,
+            before=before,
+            after=_capture_device_state(device),
+            reason='Capture device token renewed',
+            request=request,
+        )
     return device, token
 
 

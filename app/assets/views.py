@@ -887,14 +887,16 @@ def capture_device_list(request):
                 form.cleaned_data['device_identifier'],
                 created_by=request.user,
                 request=request,
-                expires_in_days=(
-                    None if form.cleaned_data['expires_in'] == 'never' else int(form.cleaned_data['expires_in'])
-                ),
+                expires_in_days=forms.expiry_days(form.cleaned_data['expires_in']),
             )
             messages.success(request, 'Capture device token issued. Copy it now; it will not be shown again.')
             form = forms.CaptureDeviceForm()
         except services.AssetServiceError as exc:
             form.add_error(None, str(exc))
+    return _render_capture_devices(request, form, issued_device, issued_token)
+
+
+def _render_capture_devices(request, form, issued_device=None, issued_token=None):
     now = timezone.now()
     devices = list(selectors.capture_devices())
     for device in devices:
@@ -903,6 +905,7 @@ def capture_device_list(request):
     context.update(
         {
             'form': form,
+            'renew_form': forms.CaptureDeviceRenewForm(),
             'devices': devices,
             'pending_review_count': selectors.pending_review_count(request.user),
             'issued_device': issued_device,
@@ -910,6 +913,29 @@ def capture_device_list(request):
         }
     )
     return render(request, 'assets/capture_device_list.html', context)
+
+
+@login_required(login_url='/home/')
+@require_POST
+def capture_device_renew(request, device_id):
+    _require_manage(request)
+    device = get_object_or_404(CaptureDevice.objects.select_related('user'), pk=device_id)
+    renew_form = forms.CaptureDeviceRenewForm(request.POST)
+    if not renew_form.is_valid():
+        messages.error(request, 'Select a valid token expiry.')
+        return redirect('assets:capture_device_list')
+    try:
+        device, token = services.renew_capture_device(
+            request.user,
+            device,
+            expires_in_days=forms.expiry_days(renew_form.cleaned_data['expires_in']),
+            request=request,
+        )
+    except services.AssetServiceError as exc:
+        messages.error(request, str(exc))
+        return redirect('assets:capture_device_list')
+    messages.success(request, 'Capture device token renewed. Copy it now; it will not be shown again.')
+    return _render_capture_devices(request, forms.CaptureDeviceForm(), device, token)
 
 
 @login_required(login_url='/home/')

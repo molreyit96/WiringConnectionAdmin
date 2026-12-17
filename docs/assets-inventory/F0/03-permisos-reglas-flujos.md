@@ -94,8 +94,8 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - El navegador no lee hardware; el agente local Windows/WMI-CIM es externo.
 - El agente envía `POST /assets/api/capture/` con `Authorization: Bearer <token>`.
 - El token es por usuario/dispositivo, se guarda hasheado y es revocable.
-- Al emitirlo se elige el vencimiento: 7, 30 (por defecto) o 90 días, o `Never`. Un token vencido responde 401 y aparece como `Expired` en Capture devices; para seguir capturando se emite uno nuevo.
-- Solo un administrador de activos (`can_manage_assets`) puede emitir o revocar tokens; el servicio lo verifica y audita el intento denegado, aunque se llame fuera de la vista.
+- Al emitirlo se elige el vencimiento: 7, 30 (por defecto) o 90 días, o `Never`. Un token vencido responde 401 y aparece como `Expired` en Capture devices; para seguir capturando se usa **Renew token** en ese dispositivo (también para uno revocado): genera un token nuevo con el vencimiento elegido, conserva el identificador del equipo e invalida el anterior.
+- Solo un administrador de activos (`can_manage_assets`) puede emitir, renovar o revocar tokens; el servicio lo verifica y audita el intento denegado, aunque se llame fuera de la vista.
 - Payload permitido: `asset_id` opcional, `hostname`, `os_name`, `os_version`, `architecture`, `processor`, `cores`, `threads`, `ram_total_mb`, `disks[]`, `gpu`, `mac_addresses[]`, `serial_number`, `captured_at`, `agent_version`.
 - El endpoint no acepta `inventory_number` ni campos de costo.
 - Si `asset_id` existe, actualiza ese activo.
@@ -104,7 +104,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - Con `asset_id`, si el activo ya tiene un serial real (no vacío ni genérico), el serial detectado debe coincidir (sin distinguir mayúsculas ni espacios). Si no coincide, la captura se rechaza con el código `serial_mismatch` y el mensaje `This computer's serial number (<detectado>) does not match asset #<id> (<registrado>). Check the asset ID.`; nada se modifica y queda auditada como `denied`. Si el activo no tiene serial real y el equipo reporta uno real, ese serial se registra en el activo, salvo que ya pertenezca a otro activo: en ese caso se rechaza con `serial_in_use` (`The serial number <serial> is already registered for asset #<id>. Check the asset ID.`).
 - Los campos técnicos que llegan vacíos no borran el valor que ya tenía la ficha, igual que en el autoescaneo.
 - Si no hay coincidencia, crea un activo borrador en la categoría/bodega por defecto, sin número de inventario.
-- El borrador queda en "Pending review" (`needs_review`). El administrador lo revisa desde el filtro Review del listado o el aviso de Capture devices, corrige los datos y registra el número de inventario; eso quita la marca. Mientras tenga la marca no se puede asignar (`Complete the inventory number before assigning this asset.`). Editarlo sin número de inventario no quita la marca.
+- El borrador queda en "Pending review" (`needs_review`). El administrador lo revisa desde el filtro Review del listado o el aviso de Capture devices, corrige los datos y registra el número de inventario; eso quita la marca. Mientras tenga la marca no se puede asignar (`Complete the inventory number before assigning this asset.`). Editarlo sin número de inventario no quita la marca. Los borradores inactivos, retirados o descontinuados no cuentan como pendientes.
 - Si el agente no está, se informa y se habilita entrada manual.
 - La captura se audita con fecha, usuario, dispositivo, IP y `agent_version`.
 

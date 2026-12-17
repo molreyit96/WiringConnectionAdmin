@@ -69,6 +69,7 @@ urlpatterns = [
     path('capture-devices/', views.capture_device_list, name='capture_device_list'),
     path('capture-devices/script/', views.capture_script_download, name='capture_script'),
     path('capture-devices/<int:device_id>/revoke/', views.capture_device_revoke, name='capture_device_revoke'),
+    path('capture-devices/<int:device_id>/renew/', views.capture_device_renew, name='capture_device_renew'),
     path('cost-managers/', views.cost_manager_list, name='cost_manager_list'),
     path('cost-managers/<int:employee_id>/toggle/', views.cost_manager_toggle, name='cost_manager_toggle'),
 ]
