@@ -1,8 +1,9 @@
 import hashlib
 import secrets
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Max
@@ -20,6 +21,7 @@ from assets.models import (
     AssetPhoto,
     AssetVersion,
     CaptureDevice,
+    CaptureTicket,
     ComputerAssetDetail,
     ConsumableLot,
     ConsumableMaterial,
@@ -79,6 +81,7 @@ def write_audit(
     reason=None,
     request=None,
     capture_device=None,
+    capture_ticket=None,
 ):
     meta = _request_meta(request)
     return AssetAuditLog.objects.create(
@@ -90,6 +93,7 @@ def write_audit(
         reason=reason,
         user=user if getattr(user, 'is_authenticated', False) else None,
         capture_device=capture_device,
+        capture_ticket=capture_ticket,
         ip_address=meta.get('ip_address'),
         user_agent=meta.get('user_agent'),
     )
@@ -1444,6 +1448,315 @@ COMPUTER_TECHNICAL_FIELDS = (
     'gpu',
     'mac_addresses',
 )
+
+
+SELF_SCAN_TICKET_MINUTES = 30
+SELF_SCAN_TICKETS_PER_HOUR = 10
+SELF_SCAN_KINDS = ('computer', 'tablet')
+GENERIC_SERIALS = {
+    'TOBEFILLEDBYO.E.M.',
+    'TOBEFILLEDBYOEM',
+    'DEFAULTSTRING',
+    'SYSTEMSERIALNUMBER',
+    'CHASSISSERIALNUMBER',
+    'NONE',
+    'N/A',
+    'NA',
+    'NOTAPPLICABLE',
+    'NOTSPECIFIED',
+    'INVALID',
+    'UNKNOWN',
+    '123456789',
+    '0123456789',
+    '1234567890',
+    'XXXXXXXXXX',
+}
+SELF_SCAN_TICKET_ERRORS = {
+    'invalid_ticket': 'The scan link is not valid. Request a new scan from My Assets.',
+    'ticket_expired': 'The scan link has expired. Request a new scan from My Assets.',
+    'ticket_used': 'The scan link was already used or replaced. Request a new scan from My Assets.',
+}
+
+
+class SelfScanError(AssetServiceError):
+    def __init__(self, code, message, status):
+        super().__init__(message)
+        self.code = code
+        self.status = status
+
+
+def _normalize_serial(value):
+    return ''.join(str(value or '').split()).upper()
+
+
+def _is_generic_serial(normalized):
+    return not normalized or normalized in GENERIC_SERIALS or set(normalized) <= {'0'}
+
+
+def _require_self_scan_enabled():
+    if not getattr(settings, 'ASSETS_SELF_SCAN_ENABLED', True):
+        raise SelfScanError('disabled', 'Self-scan is not enabled.', 404)
+
+
+def _self_scan_deny(user, asset, code, message, status, request=None, ticket=None, after=None):
+    write_audit(
+        entity_type='asset',
+        entity_id=asset.pk,
+        action='denied',
+        user=user,
+        after=dict(after or {}, code=code),
+        reason=message[:250],
+        request=request,
+        capture_ticket=ticket,
+    )
+    raise SelfScanError(code, message, status)
+
+
+def issue_scan_ticket(user, assignment, request=None):
+    _require_self_scan_enabled()
+    asset = assignment.asset
+    employee = permissions.get_employee(user)
+    if not employee:
+        _self_scan_deny(
+            user,
+            asset,
+            'no_employee',
+            'Only active employees can scan their assigned computers.',
+            403,
+            request,
+        )
+    if (
+        assignment.employee_id != employee.pk
+        or assignment.returned_at is not None
+        or asset.status != 'assigned'
+        or asset.category.kind not in SELF_SCAN_KINDS
+    ):
+        _self_scan_deny(
+            user,
+            asset,
+            'not_eligible',
+            'You can only scan computers or tablets currently assigned to you.',
+            403,
+            request,
+            after={'assignment_id': assignment.pk},
+        )
+    now = timezone.now()
+    recent = CaptureTicket.objects.filter(user=user, created_at__gte=now - timedelta(hours=1)).count()
+    if recent >= SELF_SCAN_TICKETS_PER_HOUR:
+        _self_scan_deny(
+            user,
+            asset,
+            'rate_limited',
+            f'You can request up to {SELF_SCAN_TICKETS_PER_HOUR} scans per hour. Try again later.',
+            429,
+            request,
+        )
+    token = secrets.token_urlsafe(32)
+    with transaction.atomic():
+        CaptureTicket.objects.filter(
+            user=user,
+            asset=asset,
+            result='pending',
+            used_at__isnull=True,
+        ).update(result='superseded')
+        ticket = CaptureTicket.objects.create(
+            user=user,
+            asset=asset,
+            assignment=assignment,
+            token_hash=_hash_capture_token(token),
+            expires_at=now + timedelta(minutes=SELF_SCAN_TICKET_MINUTES),
+            created_ip=_request_meta(request).get('ip_address'),
+        )
+        write_audit(
+            entity_type='asset',
+            entity_id=asset.pk,
+            action='issue_scan_ticket',
+            user=user,
+            after={
+                'ticket_id': ticket.pk,
+                'assignment_id': assignment.pk,
+                'expires_at': ticket.expires_at,
+            },
+            reason='Self-scan ticket issued',
+            request=request,
+            capture_ticket=ticket,
+        )
+    return ticket, token
+
+
+def _consume_scan_ticket(token, now):
+    if not token:
+        return None, 'invalid_ticket'
+    with transaction.atomic():
+        ticket = (
+            CaptureTicket.objects.select_for_update()
+            .filter(token_hash=_hash_capture_token(token))
+            .first()
+        )
+        if ticket is None:
+            return None, 'invalid_ticket'
+        if ticket.is_usable(now):
+            ticket.used_at = now
+            ticket.save(update_fields=('used_at',))
+            return ticket, None
+        if ticket.result == 'pending' and ticket.used_at is None:
+            ticket.result = 'expired'
+            ticket.result_code = 'ticket_expired'
+            ticket.save(update_fields=('result', 'result_code'))
+        if ticket.result == 'expired':
+            return ticket, 'ticket_expired'
+        return ticket, 'ticket_used'
+
+
+def _reject_scan_ticket(ticket, code, message, status, request=None, payload=None):
+    ticket.result = 'rejected'
+    ticket.result_code = code
+    ticket.result_detail = message[:300]
+    ticket.save(update_fields=('result', 'result_code', 'result_detail'))
+    _self_scan_deny(
+        ticket.user,
+        ticket.asset,
+        code,
+        message,
+        status,
+        request,
+        ticket,
+        after={'payload_keys': sorted(payload) if isinstance(payload, dict) else []},
+    )
+
+
+def _validate_self_scan(ticket, payload, request=None):
+    try:
+        values = _capture_payload_values(payload)
+    except AssetValidationError as exc:
+        _reject_scan_ticket(ticket, 'invalid_payload', str(exc), 400, request, payload)
+    if values['asset_id'] and values['asset_id'] != ticket.asset_id:
+        _reject_scan_ticket(
+            ticket,
+            'asset_mismatch',
+            'This scan link belongs to a different asset.',
+            400,
+            request,
+            payload,
+        )
+    assignment = AssetAssignment.objects.get(pk=ticket.assignment_id)
+    asset = Asset.objects.select_related('category').get(pk=ticket.asset_id)
+    employee = permissions.get_employee(ticket.user)
+    if (
+        not ticket.user.is_active
+        or not employee
+        or assignment.employee_id != employee.pk
+        or assignment.returned_at is not None
+        or asset.status != 'assigned'
+        or asset.category.kind not in SELF_SCAN_KINDS
+    ):
+        _reject_scan_ticket(
+            ticket,
+            'assignment_inactive',
+            'This computer is no longer assigned to you. Contact an administrator.',
+            403,
+            request,
+            payload,
+        )
+    registered = _normalize_serial(asset.serial_number)
+    detected_raw = (values['serial_number'] or '').strip()
+    detected = _normalize_serial(detected_raw)
+    if not registered:
+        _reject_scan_ticket(
+            ticket,
+            'serial_missing',
+            'This asset has no registered serial number, so the scan cannot be verified. '
+            'Ask an administrator to register the serial number of this computer.',
+            403,
+            request,
+            payload,
+        )
+    if _is_generic_serial(detected):
+        _reject_scan_ticket(
+            ticket,
+            'serial_generic',
+            f'This computer reports a generic serial number ({detected_raw or "empty"}) '
+            'that cannot be verified. Ask an administrator to check this computer.',
+            403,
+            request,
+            payload,
+        )
+    if detected != registered:
+        _reject_scan_ticket(
+            ticket,
+            'serial_mismatch',
+            f'The serial number of this computer ({detected_raw}) does not match the serial number '
+            f'registered for this asset ({asset.serial_number.strip()}). Run the scan on your assigned '
+            'computer or ask an administrator to check the registered serial number.',
+            403,
+            request,
+            payload,
+        )
+    return values
+
+
+def self_scan_capture(token, payload, request=None):
+    _require_self_scan_enabled()
+    now = timezone.now()
+    ticket, error = _consume_scan_ticket(token, now)
+    if error:
+        message = SELF_SCAN_TICKET_ERRORS[error]
+        if ticket is not None:
+            _self_scan_deny(ticket.user, ticket.asset, error, message, 401, request, ticket)
+        raise SelfScanError(error, message, 401)
+    values = _validate_self_scan(ticket, payload, request)
+    with transaction.atomic():
+        asset = Asset.objects.select_for_update().get(pk=ticket.asset_id)
+        detail = ComputerAssetDetail.objects.filter(asset=asset).first()
+        before = _computer_detail_snapshot(detail)
+        if detail is None:
+            detail = ComputerAssetDetail(asset=asset)
+        for field in COMPUTER_TECHNICAL_FIELDS:
+            if values[field] not in (None, '', [], {}):
+                setattr(detail, field, values[field])
+        detail.detected_serial_number = values['serial_number']
+        detail.agent_version = values['agent_version'] or detail.agent_version
+        detail.capture_source = 'self_scan'
+        detail.captured_at = values['captured_at']
+        detail.received_at = now
+        detail.raw_payload = payload
+        detail.updated_by = ticket.user
+        detail.save()
+        after = _computer_detail_snapshot(detail)
+        updated_fields = [
+            field for field in COMPUTER_TECHNICAL_FIELDS if before.get(field) != after.get(field)
+        ]
+        missing_fields = [
+            field for field in COMPUTER_TECHNICAL_FIELDS if after.get(field) in (None, '', [], {})
+        ]
+        _create_version(
+            asset,
+            ticket.user,
+            source='self_scan',
+            changed_fields={
+                'self_scan': True,
+                'ticket_id': ticket.pk,
+                'technical': {field: after.get(field) for field in updated_fields},
+            },
+        )
+        write_audit(
+            entity_type='asset',
+            entity_id=asset.pk,
+            action='self_capture',
+            user=ticket.user,
+            before=before,
+            after=after,
+            reason='Self-scan received',
+            request=request,
+            capture_ticket=ticket,
+        )
+        ticket.result = 'captured'
+        ticket.result_code = None
+        ticket.result_detail = (
+            'Updated: ' + ', '.join(updated_fields) if updated_fields else 'No changes'
+        )[:300]
+        ticket.save(update_fields=('result', 'result_code', 'result_detail'))
+    return asset, {'updated_fields': updated_fields, 'missing_fields': missing_fields}
 
 
 def update_computer_detail(user, asset, data, request=None):
