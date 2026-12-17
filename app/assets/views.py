@@ -12,7 +12,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
-from assets import forms, permissions, reports, selectors, self_scan_script, services
+from assets import capture_script, forms, permissions, reports, selectors, self_scan_script, services
 from assets.models import (
     Asset,
     AssetAssignment,
@@ -898,6 +898,18 @@ def capture_device_list(request):
         }
     )
     return render(request, 'assets/capture_device_list.html', context)
+
+
+@login_required(login_url='/home/')
+def capture_script_download(request):
+    _require_manage(request)
+    script = capture_script.build_capture_script(
+        request.build_absolute_uri(reverse('assets:api_capture')),
+    )
+    response = HttpResponse(script, content_type='application/octet-stream')
+    response['Content-Disposition'] = 'attachment; filename="capture-agent.cmd"'
+    response['Cache-Control'] = 'no-store'
+    return response
 
 
 @login_required(login_url='/home/')

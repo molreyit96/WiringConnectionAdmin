@@ -18,6 +18,17 @@
     </div>
 {% endif %}
 
+<div class="card mb-4">
+    <div class="card-header card-header-wc">How to capture a computer</div>
+    <div class="card-body">
+        <ol class="mb-3">
+            <li class="mb-1">Issue a token for the technician below. Copy it when it is shown; it is not shown again.</li>
+            <li class="mb-1">Download capture-agent.cmd. The file has no token inside, so it can be kept on a USB drive.</li>
+            <li>Run capture-agent.cmd on each computer and paste the token when asked. Enter the asset ID to update a known asset, or leave it empty to match by serial number. A computer that is not registered yet becomes a draft asset.</li>
+        </ol>
+        <a class="btn btn-outline-primary" href="{% url 'assets:capture_script' %}">Download capture-agent.cmd</a>
+    </div>
+</div>
 <div class="row g-4">
     <div class="col-lg-4">
         <div class="card">

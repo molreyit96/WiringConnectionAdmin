@@ -92,6 +92,11 @@ Permisos: lectura de inventario según perfil; no operaciones de escritura.
 
 - Endpoint: `POST /assets/api/capture/` con token de dispositivo activo.
 - Usar token emitido por `Capture devices`; un token revocado debe responder 401/403.
+- Script listo para TI: en `Capture devices`, botón **Download capture-agent.cmd**. El archivo no lleva el token dentro; se puede guardar en una memoria USB y usar en varios equipos.
+- En cada computador: ejecutar `capture-agent.cmd`, pegar el token cuando lo pida y escribir el ID del activo (o dejarlo vacío para buscar por número de serie). La ventana muestra el resultado: activo actualizado, borrador nuevo creado (completar su número de inventario) o el motivo del rechazo.
+- Si el equipo reporta un serial genérico o vacío, el script exige el ID del activo.
+- Con ID del activo, el serial del equipo debe coincidir con el registrado; si no coincide, la captura se rechaza para no guardar los datos en el activo equivocado. Si el activo no tenía serial, se le registra el del equipo.
+- Los datos que el equipo no reporta no borran lo que ya tenía la ficha.
 - El payload puede crear/actualizar ficha técnica según serial/asset; no modifica inventario ni costos.
 - Si el agente no está disponible, usar carga manual.
 

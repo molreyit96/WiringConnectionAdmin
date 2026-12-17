@@ -801,6 +801,36 @@ class AssetViewTests(TestCase):
         response = self.client.get(reverse('assets:capture_device_list'))
         self.assertEqual(response.status_code, 403)
 
+    def test_capture_script_download_for_admin(self):
+        _, token = services.issue_capture_device(
+            self.admin_user,
+            'Script check',
+            'script-check-001',
+            created_by=self.admin_user,
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:capture_script'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Disposition'], 'attachment; filename="capture-agent.cmd"')
+        self.assertEqual(response['Cache-Control'], 'no-store')
+        body = response.content.decode('ascii')
+        self.assertIn('\r\n', body)
+        self.assertNotIn('\n', body.replace('\r\n', ''))
+        self.assertIn('http://testserver/assets/api/capture/', body)
+        self.assertIn('Read-Host', body)
+        self.assertNotIn(token, body)
+        self.assertNotIn("$token = '", body)
+
+    def test_capture_script_forbidden_for_non_admin(self):
+        self.client.force_login(self.manager_user)
+        self.assertEqual(self.client.get(reverse('assets:capture_script')).status_code, 403)
+
+    def test_capture_device_page_links_script_and_steps(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:capture_device_list'))
+        self.assertContains(response, reverse('assets:capture_script'))
+        self.assertContains(response, 'Run capture-agent.cmd')
+
     def test_capture_device_issue_and_revoke(self):
         self.client.force_login(self.admin_user)
         response = self.client.post(
@@ -1307,7 +1337,7 @@ class AssetCaptureTests(TestCase):
             inventory_number='INV-001',
             current_warehouse=self.warehouse,
         )
-        response = self.capture(self.payload(asset_id=asset.pk))
+        response = self.capture(self.payload(asset_id=asset.pk, serial_number='MANUAL-SN-001'))
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json()['created'])
         asset.refresh_from_db()
@@ -1405,6 +1435,72 @@ class AssetCaptureTests(TestCase):
         self.assertFalse(response.json()['created'])
         self.assertEqual(response.json()['asset_id'], asset.pk)
 
+
+    def test_capture_with_asset_id_rejects_serial_mismatch(self):
+        asset = self.computer_asset('REAL-SN-A')
+        ComputerAssetDetail.objects.create(asset=asset, hostname='ORIGINAL-PC')
+        response = self.capture(self.payload(asset_id=asset.pk, serial_number='REAL-SN-B', hostname='OTHER-PC'))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('does not match asset', response.json()['error'])
+        self.assertIn('REAL-SN-B', response.json()['error'])
+        self.assertEqual(ComputerAssetDetail.objects.get(asset=asset).hostname, 'ORIGINAL-PC')
+        audit = AssetAuditLog.objects.get(action='denied', capture_device=self.device)
+        self.assertEqual(audit.after['code'], 'serial_mismatch')
+
+    def test_capture_with_asset_id_accepts_matching_serial_ignoring_case(self):
+        asset = self.computer_asset('REAL-SN-A')
+        response = self.capture(self.payload(asset_id=asset.pk, serial_number=' real-sn-a '))
+        self.assertEqual(response.status_code, 200)
+
+    def test_capture_with_asset_id_fills_missing_serial(self):
+        asset = self.computer_asset('')
+        response = self.capture(self.payload(asset_id=asset.pk, serial_number='NEW-SN-1'))
+        self.assertEqual(response.status_code, 200)
+        asset.refresh_from_db()
+        self.assertEqual(asset.serial_number, 'NEW-SN-1')
+        audit = AssetAuditLog.objects.get(action='agent_capture', entity_id=str(asset.pk))
+        self.assertEqual(audit.after['serial_number'], 'NEW-SN-1')
+
+    def test_capture_with_asset_id_rejects_serial_of_other_asset(self):
+        asset = self.computer_asset('')
+        other = Asset.objects.create(
+            category=self.category,
+            name='Other computer',
+            serial_number='TAKEN-SN-1',
+            inventory_number='INV-CAP-2',
+            current_warehouse=self.warehouse,
+        )
+        response = self.capture(self.payload(asset_id=asset.pk, serial_number='taken-sn-1'))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(f'asset #{other.pk}', response.json()['error'])
+        asset.refresh_from_db()
+        self.assertEqual(asset.serial_number, '')
+        self.assertFalse(ComputerAssetDetail.objects.filter(asset=asset).exists())
+
+    def test_capture_with_asset_id_keeps_generic_serial_unregistered(self):
+        asset = self.computer_asset('')
+        response = self.capture(self.payload(asset_id=asset.pk, serial_number='To be filled by O.E.M.'))
+        self.assertEqual(response.status_code, 200)
+        asset.refresh_from_db()
+        self.assertEqual(asset.serial_number, '')
+
+    def test_capture_keeps_existing_values_when_fields_come_empty(self):
+        asset = self.computer_asset('AGENT-SN-001')
+        ComputerAssetDetail.objects.create(
+            asset=asset,
+            hostname='OLD-PC',
+            gpu='Old GPU',
+            ram_total_mb=8192,
+            disks=[{'model': 'SSD', 'size_gb': 256}],
+        )
+        response = self.capture(self.payload(hostname='NEW-PC', gpu='', ram_total_mb=None, disks=[]))
+        self.assertEqual(response.status_code, 200)
+        detail = ComputerAssetDetail.objects.get(asset=asset)
+        self.assertEqual(detail.hostname, 'NEW-PC')
+        self.assertEqual(detail.gpu, 'Old GPU')
+        self.assertEqual(detail.ram_total_mb, 8192)
+        self.assertEqual(detail.disks, [{'model': 'SSD', 'size_gb': 256}])
+        self.assertNotIn('gpu', response.json()['updated_fields'])
 
 class AssetUniformVehicleServiceTests(TestCase):
     def setUp(self):

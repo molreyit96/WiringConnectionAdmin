@@ -1290,6 +1290,20 @@ def authenticate_capture_device(token, request=None):
     return device
 
 
+def _deny_capture(device, code, message, serial_number, request):
+    write_audit(
+        entity_type='capture_device',
+        entity_id=device.pk,
+        action='denied',
+        user=device.user,
+        capture_device=device,
+        after={'code': code, 'serial_number': serial_number},
+        reason=message[:250],
+        request=request,
+    )
+    raise AssetValidationError(message)
+
+
 def capture_asset(device, payload, request=None):
     if not device or not device.is_active or device.revoked_at or not device.user.is_active:
         raise AssetValidationError('The capture device is not authorized.')
@@ -1307,22 +1321,46 @@ def capture_asset(device, payload, request=None):
             request=request,
         )
         raise
-    if not values['asset_id'] and _is_generic_serial(_normalize_serial(values['serial_number'])):
-        message = (
-            f"This computer reports no usable serial number ({values['serial_number'] or 'empty'}). "
-            'Send the asset_id of the asset to update.'
+    detected_raw = (values['serial_number'] or '').strip()
+    detected = _normalize_serial(detected_raw)
+    if not values['asset_id'] and _is_generic_serial(detected):
+        _deny_capture(
+            device,
+            'serial_generic',
+            f"This computer reports no usable serial number ({detected_raw or 'empty'}). "
+            'Send the asset_id of the asset to update.',
+            detected_raw,
+            request,
         )
-        write_audit(
-            entity_type='capture_device',
-            entity_id=device.pk,
-            action='denied',
-            user=device.user,
-            capture_device=device,
-            after={'code': 'serial_generic', 'serial_number': values['serial_number']},
-            reason=message[:250],
-            request=request,
-        )
-        raise AssetValidationError(message)
+    serial_to_register = ''
+    if values['asset_id']:
+        target = Asset.objects.filter(
+            pk=values['asset_id'],
+            category__kind__in=('computer', 'tablet'),
+        ).only('serial_number').first()
+        registered = _normalize_serial(target.serial_number) if target else ''
+        if target and not _is_generic_serial(registered):
+            if detected != registered:
+                _deny_capture(
+                    device,
+                    'serial_mismatch',
+                    f"This computer's serial number ({detected_raw or 'empty'}) does not match asset "
+                    f'#{target.pk} ({target.serial_number.strip()}). Check the asset ID.',
+                    detected_raw,
+                    request,
+                )
+        elif target and not _is_generic_serial(detected):
+            owner = Asset.objects.filter(serial_number__iexact=detected_raw).exclude(pk=target.pk).first()
+            if owner:
+                _deny_capture(
+                    device,
+                    'serial_in_use',
+                    f'The serial number {detected_raw} is already registered for asset #{owner.pk}. '
+                    'Check the asset ID.',
+                    detected_raw,
+                    request,
+                )
+            serial_to_register = detected_raw
 
     now = timezone.now()
     created = False
@@ -1384,19 +1422,17 @@ def capture_asset(device, payload, request=None):
                 notes=f'Draft created by {device.device_name}',
             )
 
-        detail.os_name = values['os_name']
-        detail.os_version = values['os_version']
-        detail.architecture = values['architecture']
-        detail.hostname = values['hostname']
-        detail.processor = values['processor']
-        detail.cores = values['cores']
-        detail.threads = values['threads']
-        detail.ram_total_mb = values['ram_total_mb']
-        detail.disks = values['disks']
-        detail.gpu = values['gpu']
-        detail.mac_addresses = values['mac_addresses']
+        registered_serial = None
+        if serial_to_register and not created and not asset.serial_number.strip():
+            registered_serial = (asset.serial_number, serial_to_register)
+            asset.serial_number = serial_to_register
+            asset.updated_by = device.user
+            asset.save(update_fields=('serial_number', 'updated_by', 'updated_at'))
+        for field in COMPUTER_TECHNICAL_FIELDS:
+            if values[field] not in (None, '', [], {}):
+                setattr(detail, field, values[field])
         detail.detected_serial_number = values['serial_number']
-        detail.agent_version = values['agent_version']
+        detail.agent_version = values['agent_version'] or detail.agent_version
         detail.capture_source = 'agent'
         detail.captured_at = values['captured_at']
         detail.received_at = now
@@ -1405,6 +1441,10 @@ def capture_asset(device, payload, request=None):
         detail.save()
 
         after_detail = _computer_detail_snapshot(detail)
+        audit_before = dict(before_detail)
+        audit_after = dict(after_detail)
+        if registered_serial:
+            audit_before['serial_number'], audit_after['serial_number'] = registered_serial
         changed_fields = {
             'agent_capture': True,
             'created': created,
@@ -1412,6 +1452,8 @@ def capture_asset(device, payload, request=None):
             'captured_at': values['captured_at'],
             'technical': after_detail,
         }
+        if registered_serial:
+            changed_fields['serial_number'] = registered_serial[1]
         _create_version(
             asset,
             device.user,
@@ -1424,8 +1466,8 @@ def capture_asset(device, payload, request=None):
             action='agent_capture',
             user=device.user,
             capture_device=device,
-            before=before_detail,
-            after=after_detail,
+            before=audit_before,
+            after=audit_after,
             reason=f'Agent capture received from {device.device_name}',
             request=request,
         )
