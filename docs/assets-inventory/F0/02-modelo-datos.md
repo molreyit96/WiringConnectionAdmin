@@ -448,13 +448,13 @@ Ticket de un solo uso para que el usuario escanee un equipo que tiene asignado.
 | `token_hash` | CharField(128) | Único, obligatorio; nunca se guarda el ticket plano |
 | `expires_at` | DateTimeField | Obligatorio; emisión + 30 minutos |
 | `used_at` | DateTimeField | Opcional; se marca en cualquier intento de captura |
-| `result` | CharField(20), choices | `pending`, `captured`, `rejected`, `expired`, `superseded` |
+| `result` | CharField(20), choices | `pending`, `captured`, `rejected`, `expired`, `cancelled`; `superseded` queda solo para tickets históricos |
 | `result_code` | CharField(40) | Opcional; motivo del rechazo, p. ej. `serial_mismatch`, `serial_generic`, `serial_missing`, `assignment_inactive` |
 | `result_detail` | CharField(300) | Opcional; mensaje mostrado al usuario (P-16) o lista de campos actualizados |
 | `created_at` | DateTimeField | Auditoría |
 | `created_ip` | GenericIPAddressField | Opcional |
 
-**Reglas:** un ticket con `used_at`, vencido o con `result` distinto de `pending` no puede capturar. Emitir un ticket nuevo para el mismo usuario y activo pasa los pendientes a `superseded`. Máximo 10 tickets por usuario por hora. **Índices:** `token_hash`, `(user, created_at)`.
+**Reglas:** un ticket con `used_at`, vencido o con `result` distinto de `pending` no puede capturar. Solo un ticket pendiente vigente por usuario y activo: emitir otro se rechaza con `scan_in_progress` hasta que el usuario lo cancele (`cancelled`) o venza (`expired`). Máximo 10 tickets por usuario por hora. **Índices:** `token_hash`, `(user, created_at)`.
 
 ### 7.4 Contrato de autoescaneo (P-15)
 
@@ -467,7 +467,8 @@ Ticket de un solo uso para que el usuario escanee un equipo que tiene asignado.
 - Nunca crea activos ni modifica `Asset` (inventario, serial, costo, estado, bodega) ni la asignación.
 - Solo actualiza campos de `ComputerAssetDetail` que lleguen con valor; los vacíos no borran.
 - Respuesta: `asset_id`, `updated_fields`, `missing_fields`, `errors`, `error_code`. Códigos: 200 éxito, 400 payload inválido, 401 ticket inválido/vencido/usado, 403 asignación o serial no válidos, 404 función deshabilitada.
-- Estado para la espera de My Assets: `GET /assets/my-assets/scan-status/<ticket_id>/`, con sesión y solo para tickets del propio usuario (404 en otro caso). Devuelve `status` (`pending`, `captured`, `rejected`, `expired`, `superseded`), `error_code`, `message`, `updated_fields` y `expires_at`.
+- Estado para la espera de My Assets: `GET /assets/my-assets/scan-status/<ticket_id>/`, con sesión y solo para tickets del propio usuario (404 en otro caso). Devuelve `status` (`pending`, `captured`, `rejected`, `expired`, `cancelled`), `error_code`, `message`, `updated_fields`, `serials` y `hint` (solo en rechazos por serial) y `expires_at`.
+- Cancelación: `POST /assets/my-assets/scan-status/<ticket_id>/cancel/`, con sesión y CSRF, solo para un ticket pendiente propio (409 `not_pending` si ya terminó).
 - Auditoría: `issue_scan_ticket` al emitir, `self_capture` al capturar y `denied` en cada rechazo, persistida aunque la captura haga rollback.
 
 ## 8. Auditoría
@@ -480,7 +481,7 @@ Bitácora explícita de operaciones relevantes.
 |---|---|---|
 | `entity_type` | CharField(30), choices | `asset`, `assignment`, `warehouse`, `uniform`, `provider`, `consumable`, `cost`, `capture_device`, `capture_ticket` (P-15) |
 | `entity_id` | CharField(64) | ID afectado |
-| `action` | CharField(40) | `create`, `update`, `assign`, `unassign`, `return`, `replacement`, `discontinue`, `retire`, `cost_change`, `agent_capture`, `revoke_token`, `denied`, `issue_scan_ticket` y `self_capture` (P-15) |
+| `action` | CharField(40) | `create`, `update`, `assign`, `unassign`, `return`, `replacement`, `discontinue`, `retire`, `cost_change`, `agent_capture`, `revoke_token`, `denied`, `issue_scan_ticket`, `self_capture` y `cancel_scan_ticket` (P-15) |
 | `before` | JSONField | Valores anteriores |
 | `after` | JSONField | Valores nuevos |
 | `reason` | CharField(250) | Opcional |

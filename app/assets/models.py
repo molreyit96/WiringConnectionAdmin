@@ -97,6 +97,7 @@ AUDIT_ACTION_CHOICES = (
     ('denied', 'Denied'),
     ('issue_scan_ticket', 'Issue scan ticket'),
     ('self_capture', 'Self capture'),
+    ('cancel_scan_ticket', 'Cancel scan ticket'),
 )
 
 COMPUTER_TECHNICAL_FIELDS = (
@@ -120,6 +121,7 @@ CAPTURE_TICKET_RESULT_CHOICES = (
     ('rejected', 'Rejected'),
     ('expired', 'Expired'),
     ('superseded', 'Superseded'),
+    ('cancelled', 'Cancelled'),
 )
 
 

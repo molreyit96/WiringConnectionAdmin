@@ -258,16 +258,62 @@ class SelfScanServiceTests(SelfScanFixtures, TestCase):
 
     def test_issue_ticket_rate_limit(self):
         for _ in range(services.SELF_SCAN_TICKETS_PER_HOUR):
-            self.issue()
+            ticket, _ = self.issue()
+            services.cancel_scan_ticket(self.user, ticket)
         self.assert_rejected(self.issue, 'rate_limited', 429)
         self.assertEqual(CaptureTicket.objects.count(), services.SELF_SCAN_TICKETS_PER_HOUR)
 
-    def test_new_ticket_supersedes_pending_ticket(self):
+    def test_issue_ticket_refused_while_scan_pending(self):
         first, _ = self.issue()
+        error = self.assert_rejected(self.issue, 'scan_in_progress', 409)
+        self.assertIn('cancel', str(error))
+        first.refresh_from_db()
+        self.assertEqual(first.result, 'pending')
+        self.assertEqual(CaptureTicket.objects.count(), 1)
+        self.assertTrue(self.denied_logs().filter(after__code='scan_in_progress').exists())
+
+    def test_issue_ticket_after_pending_expired_marks_it_expired(self):
+        first, _ = self.issue()
+        CaptureTicket.objects.filter(pk=first.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
         second, _ = self.issue()
         first.refresh_from_db()
-        self.assertEqual(first.result, 'superseded')
+        self.assertEqual(first.result, 'expired')
         self.assertEqual(second.result, 'pending')
+
+    def test_cancel_ticket_allows_new_ticket(self):
+        first, _ = self.issue()
+        services.cancel_scan_ticket(self.user, first)
+        first.refresh_from_db()
+        self.assertEqual(first.result, 'cancelled')
+        self.assertTrue(
+            AssetAuditLog.objects.filter(action='cancel_scan_ticket', capture_ticket=first).exists()
+        )
+        second, _ = self.issue()
+        self.assertEqual(second.result, 'pending')
+
+    def test_cancelled_ticket_cannot_capture(self):
+        ticket, token = self.issue()
+        services.cancel_scan_ticket(self.user, ticket)
+        error = self.assert_rejected(
+            lambda: services.self_scan_capture(token, self.payload()),
+            'ticket_cancelled',
+            401,
+        )
+        self.assertIn('cancelled', str(error))
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.result, 'cancelled')
+
+    def test_cancel_finished_ticket_is_refused(self):
+        ticket, token = self.issue()
+        services.self_scan_capture(token, self.payload())
+        ticket.refresh_from_db()
+        self.assert_rejected(lambda: services.cancel_scan_ticket(self.user, ticket), 'not_pending', 409)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.result, 'captured')
+
+    def test_cancel_ticket_of_another_user_is_refused(self):
+        ticket, _ = self.issue()
+        self.assert_rejected(lambda: services.cancel_scan_ticket(self.other_user, ticket), 'not_found', 404)
 
     @override_settings(ASSETS_SELF_SCAN_ENABLED=False)
     def test_issue_ticket_disabled(self):
@@ -446,7 +492,7 @@ class SelfScanViewTests(SelfScanFixtures, TestCase):
         self.assign('Mouse', 'SN-MOUSE', 'INV-2', category=self.peripheral)
         response = self.client.get(reverse('assets:my_assets'))
         self.assertContains(response, self.scan_url)
-        self.assertContains(response, 'Scan this computer', count=1)
+        self.assertContains(response, '>Scan this computer</button>', count=1)
 
     @override_settings(ASSETS_SELF_SCAN_ENABLED=False)
     def test_my_assets_hides_scan_button_when_disabled(self):
@@ -572,4 +618,77 @@ class SelfScanViewTests(SelfScanFixtures, TestCase):
     def test_endpoints_return_404_when_disabled(self):
         self.assertEqual(self.request_scan().status_code, 404)
         self.assertEqual(self.post_capture('anything', self.payload()).status_code, 404)
+
+
+    def test_my_assets_links_scan_to_technical_tab_of_asset(self):
+        response = self.client.get(reverse('assets:my_assets'))
+        detail = reverse('assets:asset_detail', args=[self.asset.pk]) + '?tab=technical'
+        self.assertContains(response, f'data-detail-url="{detail}"')
+        self.assertContains(response, 'id="scanCompletedModal"')
+
+    def test_asset_detail_opens_technical_tab_on_request(self):
+        url = reverse('assets:asset_detail', args=[self.asset.pk])
+        default = self.client.get(url)
+        self.assertContains(default, 'class="tab-pane fade show active" id="general-pane"')
+        technical = self.client.get(url + '?tab=technical')
+        self.assertEqual(technical.status_code, 200)
+        self.assertContains(technical, 'class="tab-pane fade show active" id="technical-pane"')
+        self.assertNotContains(technical, 'class="tab-pane fade show active" id="general-pane"')
+
+    def test_status_of_serial_mismatch_separates_serials_and_hint(self):
+        response = self.request_scan()
+        self.post_capture(self.token_from(response), self.payload(serial_number=' sn-wrong '))
+        status = self.status_of(response['X-Scan-Ticket-Id']).json()
+        self.assertEqual(status['serials'], {'detected': 'sn-wrong', 'registered': 'SN-SCAN-1'})
+        self.assertEqual(
+            status['hint'],
+            'Run the scan on your assigned computer or ask an administrator to check the registered serial number.',
+        )
+
+    def test_status_of_generic_serial_has_only_detected_serial(self):
+        response = self.request_scan()
+        self.post_capture(self.token_from(response), self.payload(serial_number='Default string'))
+        status = self.status_of(response['X-Scan-Ticket-Id']).json()
+        self.assertEqual(status['error_code'], 'serial_generic')
+        self.assertEqual(status['serials'], {'detected': 'Default string', 'registered': None})
+        self.assertEqual(status['hint'], 'Ask an administrator to check this computer.')
+
+    def test_status_without_serial_problem_has_no_serials(self):
+        response = self.request_scan()
+        status = self.status_of(response['X-Scan-Ticket-Id']).json()
+        self.assertIsNone(status['serials'])
+        self.assertIsNone(status['hint'])
+
+    def test_my_assets_includes_failure_modal(self):
+        response = self.client.get(reverse('assets:my_assets'))
+        self.assertContains(response, 'id="scanFailedModal"')
+
+    def cancel_url(self, ticket_id):
+        return reverse('assets:my_asset_scan_cancel', args=[ticket_id])
+
+    def test_cancel_endpoint_returns_cancelled_status(self):
+        ticket_id = self.request_scan()['X-Scan-Ticket-Id']
+        response = self.client.post(self.cancel_url(ticket_id), HTTP_ACCEPT='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['status'], 'cancelled')
+        self.assertEqual(self.request_scan().status_code, 200)
+
+    def test_cancel_endpoint_requires_post_and_owner(self):
+        ticket_id = self.request_scan()['X-Scan-Ticket-Id']
+        self.assertEqual(self.client.get(self.cancel_url(ticket_id)).status_code, 405)
+        self.client.force_login(self.other_user)
+        self.assertEqual(self.client.post(self.cancel_url(ticket_id)).status_code, 404)
+
+    def test_second_scan_request_while_pending_returns_409(self):
+        self.request_scan()
+        response = self.request_scan(HTTP_ACCEPT='application/json')
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['error_code'], 'scan_in_progress')
+
+    def test_my_assets_shows_waiting_state_for_pending_ticket(self):
+        ticket_id = self.request_scan()['X-Scan-Ticket-Id']
+        response = self.client.get(reverse('assets:my_assets'))
+        self.assertContains(response, 'Waiting for scan…')
+        self.assertContains(response, f'data-cancel-url="{self.cancel_url(ticket_id)}"')
+        self.assertContains(response, 'aria-live="polite"')
 

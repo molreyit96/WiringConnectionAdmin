@@ -43,6 +43,7 @@ urlpatterns = [
     path('my-assets/', views.my_assets, name='my_assets'),
     path('my-assets/<int:assignment_id>/scan/', views.my_asset_scan, name='my_asset_scan'),
     path('my-assets/scan-status/<int:ticket_id>/', views.my_asset_scan_status, name='my_asset_scan_status'),
+    path('my-assets/scan-status/<int:ticket_id>/cancel/', views.my_asset_scan_cancel, name='my_asset_scan_cancel'),
     path('providers/', views.provider_list, name='provider_list'),
     path('providers/new/', views.provider_create, name='provider_create'),
     path('providers/<int:provider_id>/edit/', views.provider_update, name='provider_update'),

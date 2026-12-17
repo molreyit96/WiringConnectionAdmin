@@ -1459,7 +1459,8 @@ GENERIC_SERIALS = {
 SELF_SCAN_TICKET_ERRORS = {
     'invalid_ticket': 'The scan link is not valid. Request a new scan from My Assets.',
     'ticket_expired': 'The scan link has expired. Request a new scan from My Assets.',
-    'ticket_used': 'The scan link was already used or replaced. Request a new scan from My Assets.',
+    'ticket_used': 'This file was already used. Request a new scan from My Assets.',
+    'ticket_cancelled': 'This scan was cancelled in My Assets. Request a new scan there and run the new file.',
 }
 
 
@@ -1532,36 +1533,79 @@ def issue_scan_ticket(user, assignment, request=None):
             request,
         )
     token = secrets.token_urlsafe(32)
+    ticket = None
     with transaction.atomic():
-        CaptureTicket.objects.filter(
+        AssetAssignment.objects.select_for_update().filter(pk=assignment.pk).first()
+        open_tickets = CaptureTicket.objects.filter(
             user=user,
             asset=asset,
             result='pending',
             used_at__isnull=True,
-        ).update(result='superseded')
-        ticket = CaptureTicket.objects.create(
-            user=user,
-            asset=asset,
-            assignment=assignment,
-            token_hash=_hash_capture_token(token),
-            expires_at=now + timedelta(minutes=SELF_SCAN_TICKET_MINUTES),
-            created_ip=_request_meta(request).get('ip_address'),
         )
-        write_audit(
-            entity_type='asset',
-            entity_id=asset.pk,
-            action='issue_scan_ticket',
-            user=user,
-            after={
-                'ticket_id': ticket.pk,
-                'assignment_id': assignment.pk,
-                'expires_at': ticket.expires_at,
-            },
-            reason='Self-scan ticket issued',
-            request=request,
-            capture_ticket=ticket,
+        open_tickets.filter(expires_at__lte=now).update(result='expired', result_code='ticket_expired')
+        if not open_tickets.filter(expires_at__gt=now).exists():
+            ticket = _create_scan_ticket(user, assignment, token, now, request)
+    if ticket is None:
+        _self_scan_deny(
+            user,
+            asset,
+            'scan_in_progress',
+            'A scan is already waiting for this computer. Run the file you downloaded, '
+            'or cancel the scan in My Assets to request a new one.',
+            409,
+            request,
         )
     return ticket, token
+
+
+def _create_scan_ticket(user, assignment, token, now, request=None):
+    asset = assignment.asset
+    ticket = CaptureTicket.objects.create(
+        user=user,
+        asset=asset,
+        assignment=assignment,
+        token_hash=_hash_capture_token(token),
+        expires_at=now + timedelta(minutes=SELF_SCAN_TICKET_MINUTES),
+        created_ip=_request_meta(request).get('ip_address'),
+    )
+    write_audit(
+        entity_type='asset',
+        entity_id=asset.pk,
+        action='issue_scan_ticket',
+        user=user,
+        after={
+            'ticket_id': ticket.pk,
+            'assignment_id': assignment.pk,
+            'expires_at': ticket.expires_at,
+        },
+        reason='Self-scan ticket issued',
+        request=request,
+        capture_ticket=ticket,
+    )
+    return ticket
+
+
+def cancel_scan_ticket(user, ticket, request=None):
+    if ticket.user_id != getattr(user, 'pk', None):
+        raise SelfScanError('not_found', 'Scan request not found.', 404)
+    with transaction.atomic():
+        locked = CaptureTicket.objects.select_for_update().get(pk=ticket.pk)
+        if locked.result != 'pending' or locked.used_at is not None:
+            raise SelfScanError('not_pending', 'This scan already finished and cannot be cancelled.', 409)
+        locked.result = 'cancelled'
+        locked.result_code = 'cancelled'
+        locked.save(update_fields=('result', 'result_code'))
+        write_audit(
+            entity_type='asset',
+            entity_id=locked.asset_id,
+            action='cancel_scan_ticket',
+            user=user,
+            after={'ticket_id': locked.pk},
+            reason='Self-scan ticket cancelled',
+            request=request,
+            capture_ticket=locked,
+        )
+    return locked
 
 
 def _consume_scan_ticket(token, now):
@@ -1585,10 +1629,12 @@ def _consume_scan_ticket(token, now):
             ticket.save(update_fields=('result', 'result_code'))
         if ticket.result == 'expired':
             return ticket, 'ticket_expired'
+        if ticket.result == 'cancelled':
+            return ticket, 'ticket_cancelled'
         return ticket, 'ticket_used'
 
 
-def _reject_scan_ticket(ticket, code, message, status, request=None, payload=None):
+def _reject_scan_ticket(ticket, code, message, status, request=None, payload=None, serials=None):
     ticket.result = 'rejected'
     ticket.result_code = code
     ticket.result_detail = message[:300]
@@ -1601,7 +1647,10 @@ def _reject_scan_ticket(ticket, code, message, status, request=None, payload=Non
         status,
         request,
         ticket,
-        after={'payload_keys': sorted(payload) if isinstance(payload, dict) else []},
+        after={
+            'payload_keys': sorted(payload) if isinstance(payload, dict) else [],
+            'serials': serials,
+        },
     )
 
 
@@ -1653,6 +1702,7 @@ def _validate_self_scan(ticket, payload, request=None):
             403,
             request,
             payload,
+            serials={'detected': detected_raw, 'registered': None},
         )
     if detected != registered:
         _reject_scan_ticket(
@@ -1664,6 +1714,7 @@ def _validate_self_scan(ticket, payload, request=None):
             403,
             request,
             payload,
+            serials={'detected': detected_raw, 'registered': asset.serial_number.strip()},
         )
     return values
 

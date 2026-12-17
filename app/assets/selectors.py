@@ -548,10 +548,17 @@ def consumable_movement_list_for_user(
 
 
 SCAN_STATUS_MESSAGES = {
-    'pending': 'Waiting for the scan. Run the downloaded file on this computer.',
+    'pending': 'Run the downloaded file on this computer.',
     'captured': 'The technical sheet of this computer was updated.',
     'expired': 'The scan link expired before the scan ran. Request a new scan.',
     'superseded': 'This scan request was replaced by a newer one.',
+    'cancelled': 'Scan cancelled. You can request a new scan.',
+}
+
+
+SCAN_HINTS = {
+    'serial_mismatch': 'Run the scan on your assigned computer or ask an administrator to check the registered serial number.',
+    'serial_generic': 'Ask an administrator to check this computer.',
 }
 
 
@@ -579,6 +586,10 @@ def scan_ticket_status(ticket, now=None):
                 for field in COMPUTER_TECHNICAL_FIELDS
                 if (log.before or {}).get(field) != (log.after or {}).get(field)
             ]
+    serials = None
+    if status == 'rejected' and ticket.result_code in SCAN_HINTS:
+        log = ticket.audit_logs.filter(action='denied').order_by('-id').first()
+        serials = (log.after or {}).get('serials') if log else None
     if status in ('rejected', 'expired') and ticket.result_detail:
         message = ticket.result_detail
     else:
@@ -589,6 +600,8 @@ def scan_ticket_status(ticket, now=None):
         'status': status,
         'error_code': ticket.result_code if status != 'captured' else None,
         'message': message,
+        'serials': serials,
+        'hint': SCAN_HINTS.get(ticket.result_code) if serials else None,
         'updated_fields': updated_fields,
         'expires_at': ticket.expires_at.isoformat(),
         'seconds_left': max(0, int((ticket.expires_at - now).total_seconds())) if status == 'pending' else 0,

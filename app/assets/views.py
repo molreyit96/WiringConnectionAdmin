@@ -327,7 +327,8 @@ def asset_detail(request, asset_id):
             'vehicle_detail': vehicle_detail,
             'vehicle_alerts': selectors.vehicle_document_alerts(vehicle_detail),
             'technical_form': technical_form,
-            'technical_active': bool(technical_form and technical_form.is_bound),
+            'technical_active': bool(technical_form and technical_form.is_bound)
+            or (is_computer and request.GET.get('tab') == 'technical'),
             'versions': versions,
             'current_version': versions[0] if versions else None,
             'capture_devices': selectors.capture_devices_for_user(request.user),
@@ -634,6 +635,7 @@ def my_asset_scan(request, assignment_id):
     response['Content-Disposition'] = f'attachment; filename="scan-{assignment.asset_id}.cmd"'
     response['X-Scan-Ticket-Id'] = str(ticket.pk)
     response['X-Scan-Status-Url'] = reverse('assets:my_asset_scan_status', args=[ticket.pk])
+    response['X-Scan-Cancel-Url'] = reverse('assets:my_asset_scan_cancel', args=[ticket.pk])
     response['Cache-Control'] = 'no-store'
     return response
 
@@ -645,6 +647,24 @@ def my_asset_scan_status(request, ticket_id):
     response['Cache-Control'] = 'no-store'
     return response
 
+
+
+@login_required(login_url='/home/')
+@require_POST
+def my_asset_scan_cancel(request, ticket_id):
+    ticket = get_object_or_404(CaptureTicket, pk=ticket_id, user=request.user)
+    wants_json = 'application/json' in request.headers.get('Accept', '')
+    try:
+        ticket = services.cancel_scan_ticket(request.user, ticket, request=request)
+    except services.SelfScanError as exc:
+        if wants_json:
+            return _self_scan_error(exc.code, str(exc), exc.status)
+        messages.error(request, str(exc))
+        return redirect('assets:my_assets')
+    if wants_json:
+        return JsonResponse(selectors.scan_ticket_status(ticket))
+    messages.success(request, 'Scan cancelled.')
+    return redirect('assets:my_assets')
 
 @csrf_exempt
 @require_POST
