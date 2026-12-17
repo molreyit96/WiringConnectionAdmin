@@ -848,6 +848,7 @@ class AssetViewTests(TestCase):
         device = CaptureDevice.objects.get(device_identifier='admin-workstation-001')
         self.assertEqual(device.user, self.admin_user)
         self.assertEqual(device.created_by, self.admin_user)
+        self.assertGreater(device.expires_at, timezone.now() + timedelta(days=29))
         self.assertNotEqual(device.token_hash, token)
         self.assertEqual(services.authenticate_capture_device(token), device)
 
@@ -1188,11 +1189,21 @@ class AssetCaptureTests(TestCase):
             warehouse_type='central',
             is_central=True,
         )
+        self.location = Locations.objects.create(LocationID=9501, name='Capture Main')
+        self.admin_user = User.objects.create_user(username='capture-admin', password='test-pass')
+        Employee.objects.create(
+            employeeID=9501,
+            first_name='Capture',
+            last_name='Admin',
+            Location=self.location,
+            user=self.admin_user,
+            is_admin=True,
+        )
         self.device, self.token = services.issue_capture_device(
             self.user,
             'Agent workstation',
             'agent-workstation-001',
-            created_by=self.user,
+            created_by=self.admin_user,
         )
 
     def capture(self, payload, token='__default__'):
@@ -1245,7 +1256,7 @@ class AssetCaptureTests(TestCase):
         )
 
     def test_revoke_capture_device_invalidates_token(self):
-        services.revoke_capture_device(self.user, self.device)
+        services.revoke_capture_device(self.admin_user, self.device)
         self.device.refresh_from_db()
         self.assertFalse(self.device.is_active)
         self.assertIsNotNone(self.device.revoked_at)
@@ -1267,7 +1278,7 @@ class AssetCaptureTests(TestCase):
         self.assertEqual(response.status_code, 401)
 
     def test_capture_endpoint_rejects_revoked_token(self):
-        services.revoke_capture_device(self.user, self.device)
+        services.revoke_capture_device(self.admin_user, self.device)
         response = self.capture(self.payload())
         self.assertEqual(response.status_code, 401)
 
@@ -1434,6 +1445,86 @@ class AssetCaptureTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json()['created'])
         self.assertEqual(response.json()['asset_id'], asset.pk)
+
+    def test_issue_capture_device_requires_asset_admin(self):
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.issue_capture_device(self.user, 'Rogue', 'rogue-001', created_by=self.user)
+        self.assertFalse(CaptureDevice.objects.filter(device_identifier='rogue-001').exists())
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='capture_device', action='denied', user=self.user).exists()
+        )
+
+    def test_revoke_capture_device_requires_asset_admin(self):
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.revoke_capture_device(self.user, self.device)
+        self.device.refresh_from_db()
+        self.assertTrue(self.device.is_active)
+        self.assertIsNone(self.device.revoked_at)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='capture_device',
+                entity_id=str(self.device.pk),
+                action='denied',
+                user=self.user,
+            ).exists()
+        )
+
+    def test_issued_token_expires(self):
+        device, token = services.issue_capture_device(
+            self.user, 'Expiring', 'expiring-001', created_by=self.admin_user, expires_in_days=30
+        )
+        now = timezone.now()
+        self.assertGreater(device.expires_at, now + timedelta(days=29))
+        self.assertLessEqual(device.expires_at, now + timedelta(days=30))
+        self.assertEqual(self.capture(self.payload(), token=token).status_code, 201)
+        device.expires_at = now - timedelta(minutes=1)
+        device.save(update_fields=('expires_at',))
+        self.assertTrue(device.is_expired(timezone.now()))
+        self.assertEqual(self.capture(self.payload(), token=token).status_code, 401)
+
+    def test_issue_capture_device_defaults_to_thirty_days(self):
+        device, _ = services.issue_capture_device(
+            self.user, 'Default expiry', 'default-expiry-001', created_by=self.admin_user
+        )
+        self.assertGreater(device.expires_at, timezone.now() + timedelta(days=29))
+
+    def test_token_without_expiry_keeps_working(self):
+        device, token = services.issue_capture_device(
+            self.user, 'No expiry', 'no-expiry-001', created_by=self.admin_user, expires_in_days=None
+        )
+        self.assertIsNone(device.expires_at)
+        self.assertFalse(device.is_expired(timezone.now()))
+        self.assertEqual(self.capture(self.payload(), token=token).status_code, 201)
+
+    def test_capture_device_list_shows_expiry(self):
+        self.device.expires_at = timezone.now() - timedelta(days=1)
+        self.device.save(update_fields=('expires_at',))
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:capture_device_list'))
+        self.assertContains(response, 'Expires')
+        self.assertContains(response, 'Expired')
+
+    def test_capture_device_form_issues_with_selected_expiry(self):
+        employee = Employee.objects.create(
+            employeeID=9502,
+            first_name='Form',
+            last_name='Tech',
+            Location=self.location,
+            user=User.objects.create_user(username='capture-tech', password='test-pass'),
+            is_active=True,
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:capture_device_list'),
+            {
+                'employee': employee.pk,
+                'device_name': 'Never laptop',
+                'device_identifier': 'never-001',
+                'expires_in': 'never',
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(CaptureDevice.objects.get(device_identifier='never-001').expires_at)
 
 
     def test_capture_with_asset_id_rejects_serial_mismatch(self):

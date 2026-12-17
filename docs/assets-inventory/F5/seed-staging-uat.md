@@ -41,7 +41,7 @@ Sin `--confirm` el comando no escribe nada. Si no se entrega contraseña, los us
 
 El comando usa códigos determinísticos `UAT-*`. Se puede ejecutar nuevamente sin duplicar usuarios, activos, movimientos, uniformes ni consumibles.
 
-El dispositivo de captura activo rota su token en cada ejecución. El comando imprime el token al final; actualizar el agente de captura con el valor impreso.
+El dispositivo de captura activo rota su token en cada ejecución y el token nuevo vence a los 30 días. El comando imprime el token al final; actualizar el agente de captura con el valor impreso.
 
 ## Verificación
 

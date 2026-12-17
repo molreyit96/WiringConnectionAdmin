@@ -22,7 +22,7 @@ Flujos principales:
 - **Descontinuar/retirar**: mover a bodega de descontinuados con motivo y estado final.
 - **Uniformes/Vehículos**: crear unidad o vehículo, asignar, devolver; en uniformes usar `Replace` para reposición con motivo.
 - **Consumibles**: crear material/proveedor, registrar recepción, consumo, devolución y ajuste; revisar conciliación y reportes/exportes PDF/Excel.
-- **Dispositivos de captura**: crear dispositivo, copiar token mostrado una sola vez, revocar cuando corresponda.
+- **Dispositivos de captura**: crear dispositivo eligiendo el vencimiento del token (7, 30 o 90 días, o Never; por defecto 30), copiar token mostrado una sola vez, revocar cuando corresponda. La columna **Expires** muestra el vencimiento y la etiqueta **Expired** los tokens vencidos; un token vencido no captura y hay que emitir uno nuevo.
 - **Serial no coincidente en un autoescaneo (P-16)**: el rechazo queda en la auditoría del activo con el código `serial_mismatch` y ambos seriales. Verificar el serial del equipo físico (etiqueta o `(Get-CimInstance Win32_BIOS).SerialNumber`) y, si el registrado es incorrecto, corregirlo en la ficha del activo antes de que el usuario vuelva a escanear. Con el código `serial_missing`, registrar el serial del equipo en la ficha del activo.
 - **Cost managers**: asignar/quitar flag de costo solo a empleados autorizados.
 

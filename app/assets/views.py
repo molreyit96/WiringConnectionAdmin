@@ -9,6 +9,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
@@ -886,16 +887,23 @@ def capture_device_list(request):
                 form.cleaned_data['device_identifier'],
                 created_by=request.user,
                 request=request,
+                expires_in_days=(
+                    None if form.cleaned_data['expires_in'] == 'never' else int(form.cleaned_data['expires_in'])
+                ),
             )
             messages.success(request, 'Capture device token issued. Copy it now; it will not be shown again.')
             form = forms.CaptureDeviceForm()
         except services.AssetServiceError as exc:
             form.add_error(None, str(exc))
+    now = timezone.now()
+    devices = list(selectors.capture_devices())
+    for device in devices:
+        device.expired = device.is_expired(now)
     context = _base_context(request)
     context.update(
         {
             'form': form,
-            'devices': selectors.capture_devices(),
+            'devices': devices,
             'pending_review_count': selectors.pending_review_count(request.user),
             'issued_device': issued_device,
             'issued_token': issued_token,

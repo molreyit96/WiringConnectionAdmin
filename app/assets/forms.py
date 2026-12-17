@@ -297,6 +297,15 @@ class CaptureDeviceForm(AssetFormMixin, forms.Form):
     employee = forms.ModelChoiceField(queryset=Employee.objects.none())
     device_name = forms.CharField(max_length=150)
     device_identifier = forms.CharField(max_length=150)
+    expires_in = forms.ChoiceField(
+        label='Token expires in',
+        choices=(('7', '7 days'), ('30', '30 days'), ('90', '90 days'), ('never', 'Never')),
+        initial='30',
+        required=False,
+    )
+
+    def clean_expires_in(self):
+        return self.cleaned_data.get('expires_in') or '30'
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

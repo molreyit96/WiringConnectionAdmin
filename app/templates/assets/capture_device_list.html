@@ -67,6 +67,7 @@
                             <th>User</th>
                             <th>Device</th>
                             <th>Status</th>
+                            <th>Expires</th>
                             <th>Last seen</th>
                             <th>Created</th>
                             <th></th>
@@ -84,12 +85,15 @@
                                     <div class="text-muted small font-monospace">{{ device.device_identifier }}</div>
                                 </td>
                                 <td>
-                                    {% if device.is_active %}
-                                        <span class="badge bg-success">Active</span>
-                                    {% else %}
+                                    {% if not device.is_active %}
                                         <span class="badge bg-secondary">Revoked</span>
+                                    {% elif device.expired %}
+                                        <span class="badge bg-warning text-dark">Expired</span>
+                                    {% else %}
+                                        <span class="badge bg-success">Active</span>
                                     {% endif %}
                                 </td>
+                                <td>{{ device.expires_at|date:"Y-m-d H:i"|default:"Never" }}</td>
                                 <td>{{ device.last_seen_at|date:"Y-m-d H:i"|default:"Never" }}</td>
                                 <td>
                                     {{ device.created_at|date:"Y-m-d H:i" }}
@@ -105,7 +109,7 @@
                                 </td>
                             </tr>
                         {% empty %}
-                            <tr><td colspan="6" class="text-center text-muted py-4">No capture devices registered yet.</td></tr>
+                            <tr><td colspan="7" class="text-center text-muted py-4">No capture devices registered yet.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

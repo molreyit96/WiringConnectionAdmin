@@ -94,6 +94,8 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - El navegador no lee hardware; el agente local Windows/WMI-CIM es externo.
 - El agente envía `POST /assets/api/capture/` con `Authorization: Bearer <token>`.
 - El token es por usuario/dispositivo, se guarda hasheado y es revocable.
+- Al emitirlo se elige el vencimiento: 7, 30 (por defecto) o 90 días, o `Never`. Un token vencido responde 401 y aparece como `Expired` en Capture devices; para seguir capturando se emite uno nuevo.
+- Solo un administrador de activos (`can_manage_assets`) puede emitir o revocar tokens; el servicio lo verifica y audita el intento denegado, aunque se llame fuera de la vista.
 - Payload permitido: `asset_id` opcional, `hostname`, `os_name`, `os_version`, `architecture`, `processor`, `cores`, `threads`, `ram_total_mb`, `disks[]`, `gpu`, `mac_addresses[]`, `serial_number`, `captured_at`, `agent_version`.
 - El endpoint no acepta `inventory_number` ni campos de costo.
 - Si `asset_id` existe, actualiza ese activo.

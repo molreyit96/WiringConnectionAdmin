@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -1217,7 +1217,17 @@ def issue_capture_device(
     device_identifier,
     created_by=None,
     request=None,
+    expires_in_days=30,
 ):
+    if not permissions.can_manage_assets(created_by):
+        _deny(
+            created_by if getattr(created_by, 'is_authenticated', False) else None,
+            'capture_device',
+            'permission',
+            'create',
+            'You do not have permission to issue capture device tokens.',
+            request=request,
+        )
     if not user or not getattr(user, 'is_authenticated', False) or not user.is_active:
         raise AssetValidationError('Select an active user for the capture device.')
     device_name = (device_name or '').strip()
@@ -1226,27 +1236,32 @@ def issue_capture_device(
         raise AssetValidationError('Device name and identifier are required.')
     if len(device_name) > 150 or len(device_identifier) > 150:
         raise AssetValidationError('Device name and identifier must be at most 150 characters.')
+    if expires_in_days is not None and (not isinstance(expires_in_days, int) or expires_in_days <= 0):
+        raise AssetValidationError('Select a valid token expiry.')
+    expires_at = timezone.now() + timedelta(days=expires_in_days) if expires_in_days else None
     token = secrets.token_urlsafe(32)
     try:
         with transaction.atomic():
             device = CaptureDevice.objects.create(
+                expires_at=expires_at,
                 user=user,
                 device_name=device_name,
                 device_identifier=device_identifier,
                 token_hash=_hash_capture_token(token),
                 is_active=True,
-                created_by=created_by if getattr(created_by, 'is_authenticated', False) else None,
+                created_by=created_by,
             )
             write_audit(
                 entity_type='capture_device',
                 entity_id=device.pk,
                 action='create',
-                user=created_by or user,
+                user=created_by,
                 after={
                     'device_name': device.device_name,
                     'device_identifier': device.device_identifier,
                     'user_id': device.user_id,
                     'is_active': device.is_active,
+                    'expires_at': device.expires_at,
                 },
                 reason='Capture device token issued',
                 request=request,
@@ -1259,23 +1274,33 @@ def issue_capture_device(
 def revoke_capture_device(actor, device, request=None):
     if not device:
         raise AssetValidationError('Select a capture device.')
+    if not permissions.can_manage_assets(actor):
+        _deny(
+            actor if getattr(actor, 'is_authenticated', False) else None,
+            'capture_device',
+            device.pk,
+            'revoke_token',
+            'You do not have permission to revoke capture device tokens.',
+            request=request,
+        )
     before = {
         'is_active': device.is_active,
         'revoked_at': device.revoked_at,
     }
-    device.is_active = False
-    device.revoked_at = timezone.now()
-    device.save(update_fields=('is_active', 'revoked_at'))
-    write_audit(
-        entity_type='capture_device',
-        entity_id=device.pk,
-        action='revoke_token',
-        user=actor,
-        before=before,
-        after={'is_active': device.is_active, 'revoked_at': device.revoked_at},
-        reason='Capture device token revoked',
-        request=request,
-    )
+    with transaction.atomic():
+        device.is_active = False
+        device.revoked_at = timezone.now()
+        device.save(update_fields=('is_active', 'revoked_at'))
+        write_audit(
+            entity_type='capture_device',
+            entity_id=device.pk,
+            action='revoke_token',
+            user=actor,
+            before=before,
+            after={'is_active': device.is_active, 'revoked_at': device.revoked_at},
+            reason='Capture device token revoked',
+            request=request,
+        )
     return device
 
 
@@ -1287,7 +1312,7 @@ def authenticate_capture_device(token, request=None):
         is_active=True,
         revoked_at__isnull=True,
         user__is_active=True,
-    ).first()
+    ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())).first()
     if not device:
         return None
     device.last_seen_at = timezone.now()

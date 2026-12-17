@@ -720,6 +720,7 @@ class CaptureDevice(models.Model):
     is_active = models.BooleanField(default=True)
     last_seen_at = models.DateTimeField(blank=True, null=True)
     revoked_at = models.DateTimeField(blank=True, null=True)
+    expires_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(
         User,
@@ -731,6 +732,9 @@ class CaptureDevice(models.Model):
 
     def __str__(self):
         return f'{self.device_name} ({self.user})'
+
+    def is_expired(self, now):
+        return self.expires_at is not None and self.expires_at <= now
 
 
 class CaptureTicket(models.Model):

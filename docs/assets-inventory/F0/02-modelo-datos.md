@@ -419,6 +419,7 @@ Token revocable por usuario y dispositivo para el agente externo.
 | `is_active` | BooleanField | Default `True` |
 | `last_seen_at` | DateTimeField | Opcional |
 | `revoked_at` | DateTimeField | Opcional |
+| `expires_at` | DateTimeField | Opcional; vencimiento del token (7, 30 o 90 días al emitir; nulo = sin vencimiento). Los dispositivos emitidos antes de la migración `0007` quedan sin vencimiento |
 | `created_at` | DateTimeField | Auditoría |
 | `created_by` | FK `User` | Auditoría |
 
@@ -427,7 +428,7 @@ Token revocable por usuario y dispositivo para el agente externo.
 ### 7.2 Contrato de captura
 
 - Endpoint: `POST /assets/api/capture/`.
-- Autenticación: `Authorization: Bearer <token>`; el token se valida contra `CaptureDevice.token_hash`.
+- Autenticación: `Authorization: Bearer <token>`; el token se valida contra `CaptureDevice.token_hash`; un token vencido (`expires_at` pasado) responde 401 igual que uno revocado.
 - Payload: `asset_id` opcional, `hostname`, `os_name`, `os_version`, `architecture`, `processor`, `cores`, `threads`, `ram_total_mb`, `disks[]`, `gpu`, `mac_addresses[]`, `serial_number`, `captured_at`, `agent_version`.
 - No se acepta `inventory_number` ni campos de costo desde el agente.
 - Si `asset_id` existe, actualiza ese activo.
