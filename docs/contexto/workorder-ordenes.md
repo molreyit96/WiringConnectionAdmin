@@ -118,7 +118,7 @@ Los roles se leen de `Employee` por `user__username` en cada vista. Todo el cont
 - [workorder-facturacion.md](workorder-facturacion.md): `authorizedBilling`, `internalPO`, `woEstimate`, `woInvoice` y `woAdjustment` usan CASCADE ([models.py:290](../../app/workOrder/models.py#L290), [536](../../app/workOrder/models.py#L536), [632](../../app/workOrder/models.py#L632), [650](../../app/workOrder/models.py#L650), [682](../../app/workOrder/models.py#L682)). La exportación del listado usa sus cálculos. Desde el detalle se abren `/billing_list/`, `/po_list/` y `/payroll_detail/`.
 - [workorder-catalogos.md](workorder-catalogos.md): `Locations`, `Employee` (`WCSup`, flags de rol) y `employeeLocation` definen el alcance del listado. `logInAuditLog` registra el acceso a las pantallas ([views:4798](../../app/workOrder/views.py#L4798)).
 - [mobile.md](mobile.md): `DailyMob.woID` usa CASCADE ([mobile/models.py:76](../../app/mobile/models.py#L76)). El enlace de órdenes mueve `DailyMob`.
-- [assets.md](assets.md): los lotes y movimientos de consumibles referencian `workOrder` como `project`, con SET_NULL ([assets/models.py:600](../../app/assets/models.py#L600), [assets/models.py:670](../../app/assets/models.py#L670)).
+- [assets.md](assets.md): los lotes y movimientos de consumibles referencian `workOrder` como `project`, con SET_NULL ([assets/models.py:601](../../app/assets/models.py#L601), [assets/models.py:671](../../app/assets/models.py#L671)).
 - [authentication.md](authentication.md): `login_url='/home/'` en todos los decoradores.
 
 ## Riesgos

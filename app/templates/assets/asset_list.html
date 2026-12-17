@@ -12,7 +12,7 @@
 <div class="card mb-3">
     <div class="card-body">
         <form method="get" class="row g-2 align-items-end">
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label" for="category">Category</label>
                 <select class="form-select" id="category" name="category">
                     <option value="">All categories</option>
@@ -30,13 +30,20 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label" for="warehouse">Warehouse</label>
                 <select class="form-select" id="warehouse" name="warehouse">
                     <option value="">All warehouses</option>
                     {% for warehouse in warehouses %}
                         <option value="{{ warehouse.pk }}" {% if selected_warehouse == warehouse.pk|stringformat:"s" %}selected{% endif %}>{{ warehouse.name }}</option>
                     {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="review">Review</label>
+                <select class="form-select" id="review" name="review">
+                    <option value="">All</option>
+                    <option value="pending" {% if selected_review == 'pending' %}selected{% endif %}>Pending review</option>
                 </select>
             </div>
             <div class="col-md-3">
@@ -73,7 +80,7 @@
                         <td>{{ asset.category.name }}</td>
                         <td>{{ asset.current_warehouse.name }}</td>
                         <td>{{ asset.serial_number|default:"—" }}</td>
-                        <td><span class="badge bg-secondary">{{ asset.get_status_display }}</span></td>
+                        <td><span class="badge bg-secondary">{{ asset.get_status_display }}</span>{% if asset.needs_review %} <span class="badge bg-warning text-dark">Pending review</span>{% endif %}</td>
                         {% if can_view_cost %}<td>{{ asset.acquisition_cost|default:"—" }}</td>{% endif %}
                         <td class="text-end">
                             <a class="btn btn-sm btn-outline-primary" href="{% url 'assets:asset_detail' asset.pk %}">View</a>

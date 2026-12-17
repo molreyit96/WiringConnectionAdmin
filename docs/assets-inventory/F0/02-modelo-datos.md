@@ -124,6 +124,7 @@ Activo fijo controlado por unidad.
 | `serial_number` | CharField(120) | Único cuando no está vacío |
 | `inventory_number` | CharField(80) | Único cuando no está vacío; manual; obligatoriedad según categoría |
 | `status` | CharField(20), choices | `available`, `assigned`, `discontinued`, `retired`, `maintenance` |
+| `needs_review` | BooleanField | Default `False`; `True` en borradores creados por el agente de captura hasta que tengan número de inventario |
 | `current_warehouse` | FK `Warehouse` | `PROTECT`, obligatorio |
 | `is_active` | BooleanField | Default `True` |
 | `acquisition_cost` | DecimalField(12,2) | Restringido, opcional |
@@ -434,7 +435,7 @@ Token revocable por usuario y dispositivo para el agente externo.
 - Sin `asset_id`, un serial vacío o genérico (`To be filled by O.E.M.`, `Default string`, etc.) no identifica al equipo: la captura se rechaza con `This computer reports no usable serial number (<serial>). Send the asset_id of the asset to update.`, no busca ni crea activos y queda auditada como `denied`. La búsqueda por serial no distingue mayúsculas ni espacios al inicio o al final.
 - Con `asset_id`, si el activo ya tiene un serial real (no vacío ni genérico), el serial detectado debe coincidir (sin distinguir mayúsculas ni espacios). Si no coincide, la captura se rechaza con el código `serial_mismatch` y el mensaje `This computer's serial number (<detectado>) does not match asset #<id> (<registrado>). Check the asset ID.`; nada se modifica y queda auditada como `denied`. Si el activo no tiene serial real y el equipo reporta uno real, ese serial se registra en el activo, salvo que ya pertenezca a otro activo: en ese caso se rechaza con `serial_in_use` (`The serial number <serial> is already registered for asset #<id>. Check the asset ID.`).
 - Los campos técnicos que llegan vacíos no borran el valor que ya tenía la ficha, igual que en el autoescaneo.
-- Si no hay coincidencia, crea un activo borrador en la categoría y bodega por defecto configuradas, sin número de inventario.
+- Si no hay coincidencia, crea un activo borrador en la categoría y bodega por defecto configuradas, sin número de inventario. Queda marcado con `needs_review=True` ("Pending review") hasta que un administrador le registre número de inventario; mientras tanto no se puede asignar (`Complete the inventory number before assigning this asset.`). Editarlo sin número de inventario no quita la marca.
 - Respuesta: `asset_id`, `created`, `updated_fields`, `missing_fields`, `errors`.
 - Toda captura se audita con usuario, dispositivo, IP, fecha y `agent_version`.
 

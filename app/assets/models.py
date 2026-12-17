@@ -189,6 +189,7 @@ class Asset(models.Model):
     )
     current_warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT)
     is_active = models.BooleanField(default=True)
+    needs_review = models.BooleanField(default=False)
     acquisition_cost = models.DecimalField(
         max_digits=12,
         decimal_places=2,

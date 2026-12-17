@@ -18,6 +18,11 @@
     </div>
 {% endif %}
 
+{% if pending_review_count %}
+<div class="alert alert-warning">
+    <a class="alert-link" href="{% url 'assets:asset_list' %}?review=pending">{{ pending_review_count }} draft{{ pending_review_count|pluralize }} pending review</a>: assets created by the capture agent that still need an inventory number.
+</div>
+{% endif %}
 <div class="card mb-4">
     <div class="card-header card-header-wc">How to capture a computer</div>
     <div class="card-body">

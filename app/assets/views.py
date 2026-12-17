@@ -184,6 +184,7 @@ def asset_list(request):
     status = request.GET.get('status') or None
     warehouse_id = request.GET.get('warehouse') or None
     search = request.GET.get('search') or None
+    review = 'pending' if request.GET.get('review') == 'pending' else ''
     assets = _paginate(
         request,
         selectors.asset_list_for_user(
@@ -192,6 +193,7 @@ def asset_list(request):
             status=status,
             warehouse=warehouse_id,
             search=search,
+            needs_review=True if review else None,
         ),
     )
     context = _base_context(request)
@@ -206,6 +208,7 @@ def asset_list(request):
             'selected_status': status,
             'selected_warehouse': warehouse_id,
             'search': search or '',
+            'selected_review': review,
             'can_manage': permissions.can_manage_assets(request.user),
             'can_view_cost': permissions.can_view_cost(request.user),
         }
@@ -893,6 +896,7 @@ def capture_device_list(request):
         {
             'form': form,
             'devices': selectors.capture_devices(),
+            'pending_review_count': selectors.pending_review_count(request.user),
             'issued_device': issued_device,
             'issued_token': issued_token,
         }

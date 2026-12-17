@@ -94,8 +94,11 @@ def asset_list_for_user(
     status=None,
     warehouse=None,
     search=None,
+    needs_review=None,
 ):
     queryset = _visible_asset_queryset(user)
+    if needs_review is not None:
+        queryset = queryset.filter(needs_review=needs_review)
     if category:
         queryset = queryset.filter(category_id=category)
     if status:
@@ -112,6 +115,10 @@ def asset_list_for_user(
         )
     return queryset.order_by('name', 'id')
 
+
+
+def pending_review_count(user):
+    return _visible_asset_queryset(user).filter(needs_review=True).count()
 
 def can_view_asset(user, asset):
     if permissions.is_admin(user):

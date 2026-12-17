@@ -180,6 +180,7 @@ def _asset_snapshot(asset):
         'status': asset.status,
         'current_warehouse_id': asset.current_warehouse_id,
         'is_active': asset.is_active,
+        'needs_review': asset.needs_review,
     }
     detail = ComputerAssetDetail.objects.filter(asset=asset).first()
     if detail:
@@ -569,6 +570,8 @@ def update_asset(user, asset, data, request=None):
             if field == 'name':
                 value = (value or '').strip()
             setattr(asset, field, value)
+    if asset.needs_review and asset.inventory_number:
+        asset.needs_review = False
     if cost_changed:
         asset.cost_updated_at = timezone.now()
         asset.cost_updated_by = user if getattr(user, 'is_authenticated', False) else None
@@ -801,6 +804,8 @@ def assign_asset(
             ).get(pk=asset.pk)
             if not asset.is_active or asset.status != 'available':
                 raise AssetValidationError('Only available assets can be assigned.')
+            if asset.needs_review:
+                raise AssetValidationError('Complete the inventory number before assigning this asset.')
             if asset.assignments.filter(returned_at__isnull=True).exists():
                 raise AssetValidationError('This asset already has an active assignment.')
             assignment = AssetAssignment.objects.create(
@@ -1406,6 +1411,7 @@ def capture_asset(device, payload, request=None):
                 serial_number=values['serial_number'] or '',
                 inventory_number='',
                 status='available',
+                needs_review=True,
                 current_warehouse=warehouse,
                 created_by=device.user,
                 updated_by=device.user,

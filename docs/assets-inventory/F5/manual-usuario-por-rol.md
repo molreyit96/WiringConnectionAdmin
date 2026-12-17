@@ -97,6 +97,7 @@ Permisos: lectura de inventario según perfil; no operaciones de escritura.
 - Si el equipo reporta un serial genérico o vacío, el script exige el ID del activo.
 - Con ID del activo, el serial del equipo debe coincidir con el registrado; si no coincide, la captura se rechaza para no guardar los datos en el activo equivocado. Si el activo no tenía serial, se le registra el del equipo.
 - Los datos que el equipo no reporta no borran lo que ya tenía la ficha.
+- Borradores: un equipo que no estaba registrado se crea como borrador con la etiqueta **Pending review**. En `Capture devices` aparece el aviso "N drafts pending review", que abre el listado de activos filtrado (también disponible con el filtro **Review → Pending review**). Revisar los datos, asignar categoría y bodega correctas y registrar el número de inventario; al guardarlo desaparece la etiqueta. Un borrador no se puede asignar hasta tener número de inventario.
 - El payload puede crear/actualizar ficha técnica según serial/asset; no modifica inventario ni costos.
 - Si el agente no está disponible, usar carga manual.
 

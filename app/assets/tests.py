@@ -1502,6 +1502,129 @@ class AssetCaptureTests(TestCase):
         self.assertEqual(detail.disks, [{'model': 'SSD', 'size_gb': 256}])
         self.assertNotIn('gpu', response.json()['updated_fields'])
 
+class AssetDraftReviewTests(TestCase):
+    def setUp(self):
+        reset_seeded_catalogs()
+        self.location = Locations.objects.create(LocationID=9401, name='Review Main')
+        self.warehouse = Warehouse.objects.create(
+            code='review-central',
+            name='Review Central',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.category = AssetCategory.objects.create(
+            code='review-computer',
+            name='Review Computer',
+            kind='computer',
+            requires_inventory_number=False,
+        )
+        self.admin_user = User.objects.create_user(username='review-admin', password='test')
+        self.admin = Employee.objects.create(
+            employeeID=9401,
+            first_name='Review',
+            last_name='Admin',
+            Location=self.location,
+            user=self.admin_user,
+            is_admin=True,
+        )
+        self.employee = Employee.objects.create(
+            employeeID=9402,
+            first_name='Review',
+            last_name='Employee',
+            Location=self.location,
+            is_active=True,
+        )
+        self.device, _ = services.issue_capture_device(
+            self.admin_user,
+            'Review agent',
+            'review-agent-001',
+            created_by=self.admin_user,
+        )
+
+    def draft(self, serial='DRAFT-SN-1'):
+        asset, created, _ = services.capture_asset(
+            self.device,
+            {'serial_number': serial, 'hostname': 'DRAFT-PC'},
+        )
+        self.assertTrue(created)
+        return asset
+
+    def regular_asset(self):
+        return Asset.objects.create(
+            category=self.category,
+            name='Regular computer',
+            serial_number='REGULAR-SN-1',
+            inventory_number='REG-INV-1',
+            current_warehouse=self.warehouse,
+        )
+
+    def test_agent_draft_is_marked_for_review(self):
+        asset = self.draft()
+        asset.refresh_from_db()
+        self.assertTrue(asset.needs_review)
+
+    def test_agent_update_does_not_mark_existing_asset(self):
+        asset = self.regular_asset()
+        services.capture_asset(self.device, {'serial_number': 'REGULAR-SN-1', 'hostname': 'REG-PC'})
+        asset.refresh_from_db()
+        self.assertFalse(asset.needs_review)
+
+    def test_update_with_inventory_number_clears_review(self):
+        asset = self.draft()
+        services.update_asset(self.admin_user, asset, {'inventory_number': 'INV-9'})
+        asset.refresh_from_db()
+        self.assertFalse(asset.needs_review)
+        audit = AssetAuditLog.objects.filter(
+            entity_type='asset',
+            entity_id=str(asset.pk),
+            action='update',
+        ).latest('id')
+        self.assertIs(audit.before['needs_review'], True)
+        self.assertIs(audit.after['needs_review'], False)
+
+    def test_update_without_inventory_number_keeps_review(self):
+        asset = self.draft()
+        services.update_asset(self.admin_user, asset, {'name': 'Renamed draft'})
+        asset.refresh_from_db()
+        self.assertTrue(asset.needs_review)
+
+    def test_asset_list_filters_pending_review(self):
+        draft = self.draft()
+        regular = self.regular_asset()
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_list'), {'review': 'pending'})
+        self.assertEqual(response.status_code, 200)
+        listed = [asset.pk for asset in response.context['assets']]
+        self.assertIn(draft.pk, listed)
+        self.assertNotIn(regular.pk, listed)
+        self.assertContains(response, 'Pending review')
+
+    def test_asset_detail_shows_pending_review_badge(self):
+        draft = self.draft()
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_detail', args=[draft.pk]))
+        self.assertContains(response, 'Pending review')
+
+    def test_cannot_assign_asset_pending_review(self):
+        draft = self.draft()
+        with self.assertRaisesMessage(
+            services.AssetValidationError,
+            'Complete the inventory number before assigning this asset.',
+        ):
+            services.assign_asset(self.admin_user, draft, self.employee, self.location)
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, 'available')
+
+    def test_pending_review_count_and_capture_page_link(self):
+        self.draft('DRAFT-SN-1')
+        self.draft('DRAFT-SN-2')
+        self.regular_asset()
+        self.assertEqual(selectors.pending_review_count(self.admin_user), 2)
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:capture_device_list'))
+        self.assertContains(response, '2 drafts pending review')
+        self.assertContains(response, reverse('assets:asset_list') + '?review=pending')
+
 class AssetUniformVehicleServiceTests(TestCase):
     def setUp(self):
         reset_seeded_catalogs()
