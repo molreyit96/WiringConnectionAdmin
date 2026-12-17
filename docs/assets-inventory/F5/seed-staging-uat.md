@@ -1,6 +1,8 @@
 # Seed de staging/UAT
 
-Comando idempotente para preparar datos mínimos de staging/UAT del módulo de Inventario de Activos.
+Comando idempotente para preparar datos de prueba de staging/UAT del módulo de Inventario de Activos.
+
+Los catálogos base (categorías y bodegas central y de descontinuados) no dependen de este comando: los crea la migración `assets.0003_seed_catalogs` al correr `migrate`. Este comando es solo para entornos de prueba.
 
 ## Uso
 
@@ -26,7 +28,7 @@ Sin `--confirm` el comando no escribe nada. Si no se entrega contraseña, los us
 - Localizaciones `9001` UAT North, `9002` UAT South y `9003` UAT Additional.
 - Usuarios `uat.superadmin`, `uat.admin`, `uat.manager`, `uat.supervisor`, `uat.user` y `uat.readonly`, con sus empleados y permisos.
 - Empleados inactivos válidos/inválidos con activos asignados para pruebas de negocio.
-- Bodegas central, secundaria y de descontinuados.
+- Bodegas secundaria y de descontinuados UAT. Como bodega central reutiliza la central activa existente (la `CENTRAL` que siembra la migración `assets.0003_seed_catalogs`); solo crea `UAT-CENTRAL` si no hay ninguna.
 - Categorías computer, tablet, peripheral, furniture, uniform y vehicle.
 - Activos completos, incompletos, sin serial, inventario manual, descontinuado, retirado, asignados y con bodega secundaria.
 - Vehículo con documentos próximos a vencer.
