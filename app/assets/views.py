@@ -307,11 +307,20 @@ def asset_detail(request, asset_id):
             technical_form = forms.ComputerAssetDetailForm(instance=computer_detail)
     show_history = is_computer or is_uniform or is_vehicle
     versions = list(selectors.asset_versions(asset)) if show_history else []
+    active_assignment = selectors.active_assignment_for_asset(asset)
+    can_self_scan = bool(
+        is_computer
+        and not can_manage
+        and active_assignment
+        and getattr(settings, 'ASSETS_SELF_SCAN_ENABLED', True)
+        and permissions.can_self_scan(permissions.get_employee(request.user), active_assignment)
+    )
     context = _base_context(request)
     context.update(
         {
             'asset': asset,
-            'active_assignment': selectors.active_assignment_for_asset(asset),
+            'active_assignment': active_assignment,
+            'can_self_scan': can_self_scan,
             'assignments': selectors.assignments_for_asset(asset),
             'movements': selectors.asset_movements(asset),
             'audit_logs': selectors.asset_audit_logs(asset),
@@ -331,7 +340,7 @@ def asset_detail(request, asset_id):
             or (is_computer and request.GET.get('tab') == 'technical'),
             'versions': versions,
             'current_version': versions[0] if versions else None,
-            'capture_devices': selectors.capture_devices_for_user(request.user),
+            'capture_devices': selectors.capture_devices_for_user(request.user) if can_manage else [],
         }
     )
     return render(request, 'assets/asset_detail.html', context)

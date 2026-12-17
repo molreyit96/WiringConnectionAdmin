@@ -692,3 +692,28 @@ class SelfScanViewTests(SelfScanFixtures, TestCase):
         self.assertContains(response, f'data-cancel-url="{self.cancel_url(ticket_id)}"')
         self.assertContains(response, 'aria-live="polite"')
 
+
+    def detail(self, client=None):
+        url = reverse('assets:asset_detail', args=[self.asset.pk]) + '?tab=technical'
+        return (client or self.client).get(url)
+
+    def test_detail_points_assigned_user_to_self_scan(self):
+        response = self.detail()
+        self.assertNotContains(response, 'Get System Data')
+        self.assertNotContains(response, 'id="captureHelpModal"')
+        self.assertNotContains(response, 'Use the agent')
+        self.assertContains(response, f'href="{reverse("assets:my_assets")}"')
+        self.assertContains(response, 'Scan this computer')
+
+    @override_settings(ASSETS_SELF_SCAN_ENABLED=False)
+    def test_detail_hides_self_scan_hint_when_disabled(self):
+        response = self.detail()
+        self.assertNotContains(response, 'Get System Data')
+        self.assertNotContains(response, 'Scan this computer')
+
+    def test_detail_keeps_agent_help_for_admin(self):
+        self.client.force_login(self.other_user)
+        response = self.detail()
+        self.assertContains(response, 'Get System Data')
+        self.assertContains(response, 'id="captureHelpModal"')
+        self.assertNotContains(response, 'Scan this computer')

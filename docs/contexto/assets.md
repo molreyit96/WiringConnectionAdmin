@@ -59,72 +59,72 @@ Todas las vistas, salvo `api_capture`, llevan `@login_required(login_url='/home/
 | `/assets/assets/new/` | [asset_create](../../app/assets/views.py#L217) | `asset_form.html` | GET, POST | Admin; los campos de costo solo aparecen con `can_view_cost` |
 | `/assets/assets/<id>/` | [asset_detail](../../app/assets/views.py#L273) | `asset_detail.html` | GET; POST guarda la ficha técnica | GET: Ver si `can_view_asset`. POST: Admin, solo en computador o tablet ([app/assets/views.py:289](../../app/assets/views.py#L289)) |
 | `/assets/assets/<id>/edit/` | [asset_update](../../app/assets/views.py#L240) | `asset_form.html` | GET, POST | Admin |
-| `/assets/assets/<id>/photo/` | [asset_photo_add](../../app/assets/views.py#L357) | `asset_photo_form.html` | GET, POST | Admin |
-| `/assets/assets/<id>/technical/pdf/` | [asset_technical_pdf](../../app/assets/views.py#L341) | (PDF) | GET | Ver si `can_view_asset`; solo computador o tablet |
-| `/assets/assets/<id>/move/` | [asset_move](../../app/assets/views.py#L381) | `asset_move_form.html` | GET, POST | Admin |
-| `/assets/assets/<id>/discontinue/` | [asset_discontinue](../../app/assets/views.py#L406) | `asset_move_form.html` | GET, POST | Admin |
+| `/assets/assets/<id>/photo/` | [asset_photo_add](../../app/assets/views.py#L366) | `asset_photo_form.html` | GET, POST | Admin |
+| `/assets/assets/<id>/technical/pdf/` | [asset_technical_pdf](../../app/assets/views.py#L350) | (PDF) | GET | Ver si `can_view_asset`; solo computador o tablet |
+| `/assets/assets/<id>/move/` | [asset_move](../../app/assets/views.py#L390) | `asset_move_form.html` | GET, POST | Admin |
+| `/assets/assets/<id>/discontinue/` | [asset_discontinue](../../app/assets/views.py#L415) | `asset_move_form.html` | GET, POST | Admin |
 
 ### Asignaciones y My Assets
 
 | URL | Vista | Template | Método(s) | Roles |
 |---|---|---|---|---|
-| `/assets/assets/<id>/assign/` | [assign_asset](../../app/assets/views.py#L431) | `assignment_form.html` | GET, POST | Asig, y además `can_view_asset` |
-| `/assets/assignments/` (`?scope=active\|history\|pending`) | [assignment_list](../../app/assets/views.py#L465) | `assignment_list.html` | GET | Ver, con alcance por selector |
-| `/assets/assignments/<id>/return/` | [assignment_return](../../app/assets/views.py#L498) | `return_form.html` | GET, POST | Asig, y además `can_access_location` |
-| `/assets/assignments/<id>/reassign/` | [assignment_reassign](../../app/assets/views.py#L532) | `assignment_form.html` | GET, POST | Asig, y además `can_access_location` |
-| `/assets/my-assets/` | [my_assets](../../app/assets/views.py#L565) | `my_assets.html` | GET | Cualquier usuario autenticado; sin `Employee` la lista sale vacía. Muestra la columna "Technical sheet" con el autoescaneo si `ASSETS_SELF_SCAN_ENABLED` está activo |
-| `/assets/my-assets/<assignment_id>/scan/` | [my_asset_scan](../../app/assets/views.py#L615) | (descarga `scan-<asset_id>.cmd`) | POST, con CSRF | Empleado dueño de la asignación activa de un computador o tablet (`can_self_scan`) |
-| `/assets/my-assets/scan-status/<ticket_id>/` | [my_asset_scan_status](../../app/assets/views.py#L644) | (JSON) | GET | Solo el dueño del ticket; 404 para cualquier otro |
-| `/assets/my-assets/scan-status/<ticket_id>/cancel/` | [my_asset_scan_cancel](../../app/assets/views.py#L654) | (JSON o redirect) | POST, con CSRF | Solo el dueño del ticket, y solo si sigue pendiente |
+| `/assets/assets/<id>/assign/` | [assign_asset](../../app/assets/views.py#L440) | `assignment_form.html` | GET, POST | Asig, y además `can_view_asset` |
+| `/assets/assignments/` (`?scope=active\|history\|pending`) | [assignment_list](../../app/assets/views.py#L474) | `assignment_list.html` | GET | Ver, con alcance por selector |
+| `/assets/assignments/<id>/return/` | [assignment_return](../../app/assets/views.py#L507) | `return_form.html` | GET, POST | Asig, y además `can_access_location` |
+| `/assets/assignments/<id>/reassign/` | [assignment_reassign](../../app/assets/views.py#L541) | `assignment_form.html` | GET, POST | Asig, y además `can_access_location` |
+| `/assets/my-assets/` | [my_assets](../../app/assets/views.py#L574) | `my_assets.html` | GET | Cualquier usuario autenticado; sin `Employee` la lista sale vacía. Muestra la columna "Technical sheet" con el autoescaneo si `ASSETS_SELF_SCAN_ENABLED` está activo |
+| `/assets/my-assets/<assignment_id>/scan/` | [my_asset_scan](../../app/assets/views.py#L624) | (descarga `scan-<asset_id>.cmd`) | POST, con CSRF | Empleado dueño de la asignación activa de un computador o tablet (`can_self_scan`) |
+| `/assets/my-assets/scan-status/<ticket_id>/` | [my_asset_scan_status](../../app/assets/views.py#L653) | (JSON) | GET | Solo el dueño del ticket; 404 para cualquier otro |
+| `/assets/my-assets/scan-status/<ticket_id>/cancel/` | [my_asset_scan_cancel](../../app/assets/views.py#L663) | (JSON o redirect) | POST, con CSRF | Solo el dueño del ticket, y solo si sigue pendiente |
 
 ### Uniformes y vehículos
 
 | URL | Vista | Template | Método(s) | Roles |
 |---|---|---|---|---|
-| `/assets/uniforms/` | [uniform_list](../../app/assets/views.py#L908) | `uniform_list.html` | GET | Ver |
-| `/assets/uniforms/new/` | [uniform_create](../../app/assets/views.py#L937) | `asset_form.html` | GET, POST | Admin |
-| `/assets/uniforms/assignments/<id>/replace/` | [uniform_replace](../../app/assets/views.py#L964) | `uniform_replace_form.html` | GET, POST | Asig, y además `can_access_location` |
-| `/assets/vehicles/` (`?due=<días>`) | [vehicle_list](../../app/assets/views.py#L1009) | `vehicle_list.html` | GET | Ver |
-| `/assets/vehicles/new/` | [vehicle_create](../../app/assets/views.py#L1045) | `asset_form.html` | GET, POST | Admin |
-| `/assets/vehicles/<id>/sheet/` | [vehicle_update](../../app/assets/views.py#L1089) | `asset_form.html` | GET, POST | Admin |
-| `/assets/vehicles/<id>/assign/` | [vehicle_assign](../../app/assets/views.py#L1119) | `assignment_form.html` | GET, POST | Asig, y además `can_view_asset` |
-| `/assets/vehicles/assignments/<id>/return/` | [vehicle_return](../../app/assets/views.py#L1160) | `return_form.html` | GET, POST | Asig, y además `can_access_location` |
+| `/assets/uniforms/` | [uniform_list](../../app/assets/views.py#L917) | `uniform_list.html` | GET | Ver |
+| `/assets/uniforms/new/` | [uniform_create](../../app/assets/views.py#L946) | `asset_form.html` | GET, POST | Admin |
+| `/assets/uniforms/assignments/<id>/replace/` | [uniform_replace](../../app/assets/views.py#L973) | `uniform_replace_form.html` | GET, POST | Asig, y además `can_access_location` |
+| `/assets/vehicles/` (`?due=<días>`) | [vehicle_list](../../app/assets/views.py#L1018) | `vehicle_list.html` | GET | Ver |
+| `/assets/vehicles/new/` | [vehicle_create](../../app/assets/views.py#L1054) | `asset_form.html` | GET, POST | Admin |
+| `/assets/vehicles/<id>/sheet/` | [vehicle_update](../../app/assets/views.py#L1098) | `asset_form.html` | GET, POST | Admin |
+| `/assets/vehicles/<id>/assign/` | [vehicle_assign](../../app/assets/views.py#L1128) | `assignment_form.html` | GET, POST | Asig, y además `can_view_asset` |
+| `/assets/vehicles/assignments/<id>/return/` | [vehicle_return](../../app/assets/views.py#L1169) | `return_form.html` | GET, POST | Asig, y además `can_access_location` |
 
 ### Proveedores y consumibles
 
 | URL | Vista | Template | Método(s) | Roles |
 |---|---|---|---|---|
-| `/assets/providers/` | [provider_list](../../app/assets/views.py#L1234) | `provider_list.html` | GET | Cat |
-| `/assets/providers/new/` | [provider_create](../../app/assets/views.py#L1244) | `provider_form.html` | GET, POST | Cat |
-| `/assets/providers/<id>/edit/` | [provider_update](../../app/assets/views.py#L1260) | `provider_form.html` | GET, POST | Cat |
-| `/assets/providers/<id>/toggle/` | [provider_toggle](../../app/assets/views.py#L1278) | (redirect) | POST | Cat |
-| `/assets/consumables/materials/` | [consumable_material_list](../../app/assets/views.py#L1290) | `consumable_material_list.html` | GET | Cat |
-| `/assets/consumables/materials/new/` | [consumable_material_create](../../app/assets/views.py#L1303) | `consumable_material_form.html` | GET, POST | Cat |
-| `/assets/consumables/materials/<id>/edit/` | [consumable_material_update](../../app/assets/views.py#L1323) | `consumable_material_form.html` | GET, POST | Cat |
-| `/assets/consumables/materials/<id>/toggle/` | [consumable_material_toggle](../../app/assets/views.py#L1346) | (redirect) | POST | Cat |
-| `/assets/consumables/` | [consumable_lot_list](../../app/assets/views.py#L1369) | `consumable_lot_list.html` | GET | CV |
-| `/assets/consumables/lots/<id>/` | [consumable_lot_detail](../../app/assets/views.py#L1398) | `consumable_lot_detail.html` | GET | CV, con alcance por selector |
-| `/assets/consumables/receive/` | [consumable_receive](../../app/assets/views.py#L1424) | `consumable_operation_form.html` | GET, POST | CO |
-| `/assets/consumables/lots/<id>/consume/` | [consumable_consume](../../app/assets/views.py#L1452) | `consumable_operation_form.html` | GET, POST | CO, con alcance por selector |
-| `/assets/consumables/lots/<id>/return/` | [consumable_return](../../app/assets/views.py#L1486) | `consumable_operation_form.html` | GET, POST | CO, con alcance por selector |
-| `/assets/consumables/lots/<id>/adjust/` | [consumable_adjust](../../app/assets/views.py#L1520) | `consumable_operation_form.html` | GET, POST | CO, con alcance por selector |
-| `/assets/consumables/reconciliation/` | [consumable_reconciliation](../../app/assets/views.py#L1600) | `consumable_reconciliation.html` | GET | CV |
-| `/assets/consumables/report/` | [consumable_report](../../app/assets/views.py#L1575) | `consumable_report.html` | GET | CV |
-| `/assets/consumables/lots/export/` (`/excel/`, `/pdf/`) | [consumable_lot_export](../../app/assets/views.py#L1640), [excel](../../app/assets/views.py#L1652), [pdf](../../app/assets/views.py#L1664) | (CSV, XLS o PDF) | GET | CV |
-| `/assets/consumables/report/export/` (`/excel/`, `/pdf/`) | [consumable_report_export](../../app/assets/views.py#L1676), [excel](../../app/assets/views.py#L1687), [pdf](../../app/assets/views.py#L1698) | (CSV, XLS o PDF) | GET | CV |
+| `/assets/providers/` | [provider_list](../../app/assets/views.py#L1243) | `provider_list.html` | GET | Cat |
+| `/assets/providers/new/` | [provider_create](../../app/assets/views.py#L1253) | `provider_form.html` | GET, POST | Cat |
+| `/assets/providers/<id>/edit/` | [provider_update](../../app/assets/views.py#L1269) | `provider_form.html` | GET, POST | Cat |
+| `/assets/providers/<id>/toggle/` | [provider_toggle](../../app/assets/views.py#L1287) | (redirect) | POST | Cat |
+| `/assets/consumables/materials/` | [consumable_material_list](../../app/assets/views.py#L1299) | `consumable_material_list.html` | GET | Cat |
+| `/assets/consumables/materials/new/` | [consumable_material_create](../../app/assets/views.py#L1312) | `consumable_material_form.html` | GET, POST | Cat |
+| `/assets/consumables/materials/<id>/edit/` | [consumable_material_update](../../app/assets/views.py#L1332) | `consumable_material_form.html` | GET, POST | Cat |
+| `/assets/consumables/materials/<id>/toggle/` | [consumable_material_toggle](../../app/assets/views.py#L1355) | (redirect) | POST | Cat |
+| `/assets/consumables/` | [consumable_lot_list](../../app/assets/views.py#L1378) | `consumable_lot_list.html` | GET | CV |
+| `/assets/consumables/lots/<id>/` | [consumable_lot_detail](../../app/assets/views.py#L1407) | `consumable_lot_detail.html` | GET | CV, con alcance por selector |
+| `/assets/consumables/receive/` | [consumable_receive](../../app/assets/views.py#L1433) | `consumable_operation_form.html` | GET, POST | CO |
+| `/assets/consumables/lots/<id>/consume/` | [consumable_consume](../../app/assets/views.py#L1461) | `consumable_operation_form.html` | GET, POST | CO, con alcance por selector |
+| `/assets/consumables/lots/<id>/return/` | [consumable_return](../../app/assets/views.py#L1495) | `consumable_operation_form.html` | GET, POST | CO, con alcance por selector |
+| `/assets/consumables/lots/<id>/adjust/` | [consumable_adjust](../../app/assets/views.py#L1529) | `consumable_operation_form.html` | GET, POST | CO, con alcance por selector |
+| `/assets/consumables/reconciliation/` | [consumable_reconciliation](../../app/assets/views.py#L1609) | `consumable_reconciliation.html` | GET | CV |
+| `/assets/consumables/report/` | [consumable_report](../../app/assets/views.py#L1584) | `consumable_report.html` | GET | CV |
+| `/assets/consumables/lots/export/` (`/excel/`, `/pdf/`) | [consumable_lot_export](../../app/assets/views.py#L1649), [excel](../../app/assets/views.py#L1661), [pdf](../../app/assets/views.py#L1673) | (CSV, XLS o PDF) | GET | CV |
+| `/assets/consumables/report/export/` (`/excel/`, `/pdf/`) | [consumable_report_export](../../app/assets/views.py#L1685), [excel](../../app/assets/views.py#L1696), [pdf](../../app/assets/views.py#L1707) | (CSV, XLS o PDF) | GET | CV |
 
 ### Reportes, captura y costo
 
 | URL | Vista | Template | Método(s) | Roles |
 |---|---|---|---|---|
-| `/assets/reports/` | [report_list](../../app/assets/views.py#L720) | `report_list.html` | GET | Rep |
-| `/assets/reports/export/` (`/excel/`, `/pdf/`) | [report_export](../../app/assets/views.py#L740), [excel](../../app/assets/views.py#L751), [pdf](../../app/assets/views.py#L764) | (CSV, XLS o PDF) | GET | Rep |
-| `/assets/api/capture/` | [api_capture](../../app/assets/views.py#L786) | (JSON) | POST, sin CSRF | Token Bearer de `CaptureDevice`, sin sesión |
-| `/assets/api/self-scan/` | [api_self_scan](../../app/assets/views.py#L671) | (JSON) | POST, sin CSRF | Ticket Bearer de `CaptureTicket` (autoescaneo), sin sesión |
-| `/assets/capture-devices/` | [capture_device_list](../../app/assets/views.py#L863) | `capture_device_list.html` | GET; POST emite un token | Admin |
-| `/assets/capture-devices/<id>/revoke/` | [capture_device_revoke](../../app/assets/views.py#L896) | (redirect) | POST | Admin |
-| `/assets/cost-managers/` | [cost_manager_list](../../app/assets/views.py#L692) | `cost_manager_list.html` | GET | Admin |
-| `/assets/cost-managers/<id>/toggle/` | [cost_manager_toggle](../../app/assets/views.py#L701) | (redirect) | POST | Admin |
+| `/assets/reports/` | [report_list](../../app/assets/views.py#L729) | `report_list.html` | GET | Rep |
+| `/assets/reports/export/` (`/excel/`, `/pdf/`) | [report_export](../../app/assets/views.py#L749), [excel](../../app/assets/views.py#L760), [pdf](../../app/assets/views.py#L773) | (CSV, XLS o PDF) | GET | Rep |
+| `/assets/api/capture/` | [api_capture](../../app/assets/views.py#L795) | (JSON) | POST, sin CSRF | Token Bearer de `CaptureDevice`, sin sesión |
+| `/assets/api/self-scan/` | [api_self_scan](../../app/assets/views.py#L680) | (JSON) | POST, sin CSRF | Ticket Bearer de `CaptureTicket` (autoescaneo), sin sesión |
+| `/assets/capture-devices/` | [capture_device_list](../../app/assets/views.py#L872) | `capture_device_list.html` | GET; POST emite un token | Admin |
+| `/assets/capture-devices/<id>/revoke/` | [capture_device_revoke](../../app/assets/views.py#L905) | (redirect) | POST | Admin |
+| `/assets/cost-managers/` | [cost_manager_list](../../app/assets/views.py#L701) | `cost_manager_list.html` | GET | Admin |
+| `/assets/cost-managers/<id>/toggle/` | [cost_manager_toggle](../../app/assets/views.py#L710) | (redirect) | POST | Admin |
 
 En total hay 65 rutas ([app/assets/urls.py:8](../../app/assets/urls.py#L8) a [app/assets/urls.py:72](../../app/assets/urls.py#L72)).
 
@@ -177,7 +177,7 @@ Base de cálculo:
 | Autoescanear su computador o tablet asignado (P-15) | Solo los propios | Solo los propios | Solo los propios | Solo los propios | Solo los propios | No, porque exige `Employee` ([permissions.py:106](../../app/assets/permissions.py#L106)) |
 
 Control en servidor y control visual:
-- **Servidor**: cada vista llama a un `_require_*` o a `can_*` ([views.py:44](../../app/assets/views.py#L44), [views.py:1201](../../app/assets/views.py#L1201)), y los servicios vuelven a comprobar con `_assert_*`. Un manager queda restringido aunque también sea admin, porque los servicios evalúan `is_manager` sin excluir a los admins ([services.py:771](../../app/assets/services.py#L771)).
+- **Servidor**: cada vista llama a un `_require_*` o a `can_*` ([views.py:44](../../app/assets/views.py#L44), [views.py:1210](../../app/assets/views.py#L1210)), y los servicios vuelven a comprobar con `_assert_*`. Un manager queda restringido aunque también sea admin, porque los servicios evalúan `is_manager` sin excluir a los admins ([services.py:771](../../app/assets/services.py#L771)).
 - **Visual**: el sidebar muestra u oculta enlaces según los flags de `emp` ([sidebar.html:70](../../app/templates/partials/sidebar.html#L70), [sidebar.html:85](../../app/templates/partials/sidebar.html#L85), [sidebar.html:102](../../app/templates/partials/sidebar.html#L102)). No tiene en cuenta `is_read_only`, así que un admin read-only ve Setup y Reports y recibe 403 al entrar. Los botones de los templates dependen de `can_manage`, `can_assign` y `can_view_cost`, que calcula la vista.
 - **Costo**: los formularios quitan los campos de costo. Los selectores los difieren con `defer()` y los templates y reportes los muestran solo con `can_view_cost` ([reports.py:125](../../app/assets/reports.py#L125), [asset_detail.html:120](../../app/templates/assets/asset_detail.html#L120)).
 
@@ -212,7 +212,7 @@ Control en servidor y control visual:
   - El estado final puede ser available, maintenance, discontinued o retired.
   - Descontinuar o retirar en la devolución exige ser admin y una bodega de tipo `discontinued` ([services.py:232](../../app/assets/services.py#L232)).
 - La reasignación cierra la asignación activa con `final_status='assigned'` y crea la nueva en la misma transacción ([services.py:1009](../../app/assets/services.py#L1009)). No genera `WarehouseMovement`.
-- "Pending returns" lista asignaciones activas de empleados inactivos. `termination_date` es texto y se interpreta con varios formatos; si no se puede leer se muestra "No valid date" ([selectors.py:31](../../app/assets/selectors.py#L31), [views.py:482](../../app/assets/views.py#L482)).
+- "Pending returns" lista asignaciones activas de empleados inactivos. `termination_date` es texto y se interpreta con varios formatos; si no se puede leer se muestra "No valid date" ([selectors.py:31](../../app/assets/selectors.py#L31), [views.py:491](../../app/assets/views.py#L491)).
 
 ### Uniformes
 - Una prenda es un `Asset` de categoría `uniform` con `UniformDetail`. Exige código, tipo, talla y lote ([services.py:1880](../../app/assets/services.py#L1880)).
@@ -234,7 +234,7 @@ Control en servidor y control visual:
 - La devolución suma al saldo del lote ([services.py:2789](../../app/assets/services.py#L2789)).
 - El ajuste exige dirección y motivo. Un ajuste `decrease` no puede superar el saldo ([services.py:2846](../../app/assets/services.py#L2846)).
 - Todas las operaciones de saldo bloquean el lote con `select_for_update(of=('self',))` y auditan el lote con su estado antes y después.
-- La conciliación calcula: esperado = recepciones + devoluciones + ajustes de aumento − consumos − ajustes de disminución, y lo compara con `quantity_on_hand` ([views.py:1607](../../app/assets/views.py#L1607), [selectors.py:439](../../app/assets/selectors.py#L439)).
+- La conciliación calcula: esperado = recepciones + devoluciones + ajustes de aumento − consumos − ajustes de disminución, y lo compara con `quantity_on_hand` ([views.py:1616](../../app/assets/views.py#L1616), [selectors.py:439](../../app/assets/selectors.py#L439)).
 - El stock bajo se define como `quantity_on_hand` ≤ `material.minimum_stock` ([selectors.py:424](../../app/assets/selectors.py#L424)).
 
 ### Costo y auditoría
@@ -243,9 +243,9 @@ Control en servidor y control visual:
 
 ## Endpoint de captura
 
-`POST /assets/api/capture/`, sin CSRF y solo por POST ([views.py:784](../../app/assets/views.py#L784)).
+`POST /assets/api/capture/`, sin CSRF y solo por POST ([views.py:793](../../app/assets/views.py#L793)).
 
-- **Autenticación**: cabecera `Authorization: Bearer <token>` ([views.py:776](../../app/assets/views.py#L776)).
+- **Autenticación**: cabecera `Authorization: Bearer <token>` ([views.py:785](../../app/assets/views.py#L785)).
   - El token se busca por su SHA-256 ([services.py:1101](../../app/assets/services.py#L1101)) entre dispositivos activos, no revocados y con usuario activo. Cada uso actualiza `last_seen_at` ([services.py:1277](../../app/assets/services.py#L1277)).
   - Los tokens se emiten desde `/assets/capture-devices/` con `secrets.token_urlsafe(32)` y se muestran una sola vez ([services.py:1224](../../app/assets/services.py#L1224)).
 - **Cuerpo**: `Content-Type: application/json` y un objeto JSON.
@@ -262,9 +262,9 @@ Control en servidor y control visual:
 
 | Código | Caso | Cuerpo |
 |---|---|---|
-| 201 | Se creó un activo | `asset_id`, `created: true`, `inventory_number`, `status`, `updated_fields`, `missing_fields`, `errors: []`, con `Cache-Control: no-store` ([views.py:846](../../app/assets/views.py#L846)) |
+| 201 | Se creó un activo | `asset_id`, `created: true`, `inventory_number`, `status`, `updated_fields`, `missing_fields`, `errors: []`, con `Cache-Control: no-store` ([views.py:855](../../app/assets/views.py#L855)) |
 | 200 | Se actualizó un activo | Igual, con `created: false` |
-| 401 | Token ausente, inválido o revocado | `error`, `errors` ([views.py:797](../../app/assets/views.py#L797)) |
+| 401 | Token ausente, inválido o revocado | `error`, `errors` ([views.py:806](../../app/assets/views.py#L806)) |
 | 400 | Content-Type incorrecto, JSON inválido, body que no es objeto o validación del servicio | `error`, `errors` |
 
 ## Autoescaneo del equipo asignado (P-15)
@@ -276,7 +276,7 @@ Permite que el empleado actualice la ficha técnica de su propio computador o ta
   - Límite de 10 tickets por usuario por hora ([services.py:1440](../../app/assets/services.py#L1440)).
   - Un solo ticket pendiente por usuario y activo. Mientras haya uno vigente, otro pedido se rechaza con `scan_in_progress` (409). Los pendientes vencidos pasan a `expired`. La comprobación bloquea la fila de la asignación (`select_for_update`).
   - El token es `secrets.token_urlsafe(32)`; se guarda solo su SHA-256. Vence a los 30 minutos ([services.py:1439](../../app/assets/services.py#L1439)).
-  - La vista responde con el archivo `scan-<asset_id>.cmd` y las cabeceras `X-Scan-Ticket-Id`, `X-Scan-Status-Url` y `X-Scan-Cancel-Url` ([views.py:615](../../app/assets/views.py#L615)).
+  - La vista responde con el archivo `scan-<asset_id>.cmd` y las cabeceras `X-Scan-Ticket-Id`, `X-Scan-Status-Url` y `X-Scan-Cancel-Url` ([views.py:624](../../app/assets/views.py#L624)).
 - **Script** ([build_scan_script](../../app/assets/self_scan_script.py#L80)): archivo híbrido batch/PowerShell en ASCII con CRLF. Lee CIM/WMI (BIOS, sistema operativo, CPU, RAM, discos, GPU, MAC) y envía `POST /assets/api/self-scan/` con `Authorization: Bearer <ticket>`. Muestra en la consola el serial, el nombre del equipo y el resultado. Requiere Windows 10/11 con PowerShell 5.1.
 - **Captura** ([self_scan_capture](../../app/assets/services.py#L1722)):
   1. El ticket se marca usado antes de validar, así que todo intento lo consume ([_consume_scan_ticket](../../app/assets/services.py#L1611)). Ticket inválido, vencido, usado o cancelado responde 401 con `invalid_ticket`, `ticket_expired`, `ticket_used` o `ticket_cancelled`.
@@ -287,7 +287,8 @@ Permite que el empleado actualice la ficha técnica de su propio computador o ta
 - **Estado** ([scan_ticket_status](../../app/assets/selectors.py#L575)): devuelve `status`, `error_code`, `message`, `updated_fields`, `serials`, `hint`, `expires_at`, `seconds_left` y `finished`. Un pendiente vencido se informa como `expired` aunque no se haya marcado todavía.
 - **My Assets** ([my_assets.html](../../app/templates/assets/my_assets.html)):
   - Con un ticket pendiente, el botón queda en "Waiting for scan…" deshabilitado con "Cancel scan", también al recargar ([my_assets.html:94](../../app/templates/assets/my_assets.html#L94)).
-  - Consulta el estado cada 3 segundos. Al capturar, el modal "Scan completed" redirige a los 10 segundos al detalle del activo con `?tab=technical` ([views.py:330](../../app/assets/views.py#L330)); "Stay here" cancela la redirección. Al rechazar o vencer, un modal de error muestra el motivo sin redirigir; en `serial_mismatch` compara ambos seriales.
+  - Consulta el estado cada 3 segundos. Al capturar, el modal "Scan completed" redirige a los 10 segundos al detalle del activo con `?tab=technical` ([views.py:339](../../app/assets/views.py#L339)); "Stay here" cancela la redirección. Al rechazar o vencer, un modal de error muestra el motivo sin redirigir; en `serial_mismatch` compara ambos seriales.
+- **Detalle del activo**: la ayuda del agente ("Get System Data / Update Data") solo la ven quienes administran activos. El usuario con el equipo asignado ve en su lugar un enlace a My Assets para usar el autoescaneo ([views.py:311](../../app/assets/views.py#L311)).
 
 | Código | Caso |
 |---|---|
@@ -300,7 +301,7 @@ Permite que el empleado actualice la ficha técnica de su propio computador o ta
 ## Conexión con otros módulos
 
 - **workOrder (catálogos)**: usa `Employee` (roles, `Location`, `termination_date`, `is_asset_cost_manager`), `Locations`, `employeeLocation`, `vendor` y `subcontractor`. Ver [workorder-catalogos.md](workorder-catalogos.md).
-- **workOrder (órdenes)**: `ConsumableLot.project` y `ConsumableMovement.project` apuntan a `workOrder`, y el alcance del manager sale de `workOrder.Location` ([views.py:1223](../../app/assets/views.py#L1223)). Ver [workorder-ordenes.md](workorder-ordenes.md).
+- **workOrder (órdenes)**: `ConsumableLot.project` y `ConsumableMovement.project` apuntan a `workOrder`, y el alcance del manager sale de `workOrder.Location` ([views.py:1232](../../app/assets/views.py#L1232)). Ver [workorder-ordenes.md](workorder-ordenes.md).
 - **authentication**: las vistas redirigen a `/home/` si no hay sesión, y el menú está en el sidebar compartido. Ver [authentication.md](authentication.md).
 - **mobile**: no hay dependencias directas en el código del módulo. Ver [mobile.md](mobile.md).
 - **utils**: no usa `utils` (ni tarifas ni email). Ver [utils.md](utils.md).
@@ -326,7 +327,7 @@ Permite que el empleado actualice la ficha técnica de su propio computador o ta
 
 ## Riesgos
 
-1. **Cualquier dispositivo de captura puede modificar cualquier computador o tablet.** `capture_asset` busca el activo por `asset_id` o serial sin comprobar que esté asignado al usuario del dispositivo ([services.py:1317](../../app/assets/services.py#L1317), [services.py:1327](../../app/assets/services.py#L1327)). Con un token válido se puede sobrescribir la ficha técnica de otro equipo, o crear borradores `available` ilimitados ([services.py:1354](../../app/assets/services.py#L1354)). No hay límite de peticiones y los intentos con token inválido no se auditan ([views.py:789](../../app/assets/views.py#L789)).
+1. **Cualquier dispositivo de captura puede modificar cualquier computador o tablet.** `capture_asset` busca el activo por `asset_id` o serial sin comprobar que esté asignado al usuario del dispositivo ([services.py:1317](../../app/assets/services.py#L1317), [services.py:1327](../../app/assets/services.py#L1327)). Con un token válido se puede sobrescribir la ficha técnica de otro equipo, o crear borradores `available` ilimitados ([services.py:1354](../../app/assets/services.py#L1354)). No hay límite de peticiones y los intentos con token inválido no se auditan ([views.py:798](../../app/assets/views.py#L798)).
 2. **Se pierden auditorías `denied`.** `_deny` escribe la auditoría y lanza la excepción. Si esto ocurre dentro de `transaction.atomic`, el rollback borra el registro:
    - en la segunda comprobación de manager de `reassign_asset` ([services.py:995](../../app/assets/services.py#L995));
    - en las denegaciones de `return_assignment` y `assign_asset` cuando se llaman desde `replace_uniform` ([services.py:2004](../../app/assets/services.py#L2004)), `assign_vehicle` ([services.py:2233](../../app/assets/services.py#L2233)) y `return_vehicle` ([services.py:2289](../../app/assets/services.py#L2289)).
@@ -334,14 +335,14 @@ Permite que el empleado actualice la ficha técnica de su propio computador o ta
 4. **El costo se difiere, no se elimina.** `defer()` carga el campo de forma diferida cuando alguien lo accede ([selectors.py:55](../../app/assets/selectors.py#L55)). Si un template nuevo o un export olvida comprobar `can_view_cost`, el costo se filtra.
 5. **Un admin que también es manager queda limitado como manager** en asignar, devolver, reasignar y consumibles ([services.py:771](../../app/assets/services.py#L771), [services.py:2411](../../app/assets/services.py#L2411)).
 6. **La devolución de consumibles no tiene tope** ([services.py:2789](../../app/assets/services.py#L2789)). Puede inflar el saldo por encima de lo recibido y consumido, y la conciliación no lo detecta porque el movimiento `return` entra en la fórmula.
-7. **Posible caída en `vehicle_list`.** `AssetForm` permite crear un activo de categoría `vehicle` sin `VehicleDetail` ([forms.py:106](../../app/assets/forms.py#L106)). Después, `vehicle_list` accede a `vehicle.vehicle_detail` sin protección ([views.py:1026](../../app/assets/views.py#L1026)), lo que probablemente lanza `RelatedObjectDoesNotExist` (sin confirmar en ejecución).
+7. **Posible caída en `vehicle_list`.** `AssetForm` permite crear un activo de categoría `vehicle` sin `VehicleDetail` ([forms.py:106](../../app/assets/forms.py#L106)). Después, `vehicle_list` accede a `vehicle.vehicle_detail` sin protección ([views.py:1035](../../app/assets/views.py#L1035)), lo que probablemente lanza `RelatedObjectDoesNotExist` (sin confirmar en ejecución).
 8. **Lotes invisibles para el manager.** Un lote sin proyecto no lo ve ningún manager o supervisor ([selectors.py:383](../../app/assets/selectors.py#L383)).
 9. **Auditoría de consumibles sin IP.** Las denegaciones de consumibles no pasan `request`, así que se guardan sin IP ni user agent ([services.py:2386](../../app/assets/services.py#L2386), [services.py:2425](../../app/assets/services.py#L2425)).
 10. **La IP de auditoría se puede falsear.** Se confía en `X-Forwarded-For` sin validar que venga de un proxy de confianza ([services.py:67](../../app/assets/services.py#L67)).
-11. **Acceso inconsistente del empleado común.** Puede abrir la ficha de un activo que tuvo en el pasado, porque `can_view_asset` usa también asignaciones cerradas ([selectors.py:134](../../app/assets/selectors.py#L134)). Al abrirla ve movimientos, auditoría con nombres de usuario y versiones ([views.py:315](../../app/assets/views.py#L315)).
+11. **Acceso inconsistente del empleado común.** Puede abrir la ficha de un activo que tuvo en el pasado, porque `can_view_asset` usa también asignaciones cerradas ([selectors.py:134](../../app/assets/selectors.py#L134)). Al abrirla ve movimientos, auditoría con nombres de usuario y versiones ([views.py:324](../../app/assets/views.py#L324)).
 12. **Servicios de captura sin comprobación de permisos.** `issue_capture_device` y `revoke_capture_device` no verifican permisos y dependen de la vista ([services.py:1209](../../app/assets/services.py#L1209), [services.py:1254](../../app/assets/services.py#L1254)). Esto rompe la regla de capas. Los toggles de proveedor y material y la revocación guardan sin `transaction.atomic` ([services.py:2500](../../app/assets/services.py#L2500)).
 13. **Riesgos del seed UAT.** Basta `--confirm` para ejecutarlo, también en producción. Crea `uat.superadmin` como superusuario ([seed_assets_uat.py:374](../../app/assets/management/commands/seed_assets_uat.py#L374)) e imprime el token de captura en stdout ([seed_assets_uat.py:966](../../app/assets/management/commands/seed_assets_uat.py#L966)).
-14. **Reportes cargados enteros en memoria.** El reporte de consumibles convierte todos los movimientos en lista antes de paginar ([views.py:1563](../../app/assets/views.py#L1563)), y lo mismo hacen la conciliación ([views.py:1606](../../app/assets/views.py#L1606)) y el reporte de activos ([reports.py:126](../../app/assets/reports.py#L126)).
+14. **Reportes cargados enteros en memoria.** El reporte de consumibles convierte todos los movimientos en lista antes de paginar ([views.py:1572](../../app/assets/views.py#L1572)), y lo mismo hacen la conciliación ([views.py:1615](../../app/assets/views.py#L1615)) y el reporte de activos ([reports.py:126](../../app/assets/reports.py#L126)).
 15. **Ajustes anteriores a la migración 0002.** `direction` es nullable. Un ajuste guardado antes de esa migración no cuenta en la conciliación y aparecería como diferencia (sin confirmar que existan datos así).
 16. **Fotos posiblemente públicas.** En producción, `MEDIA_URL` es `/static/media/` ([app/app/settings.py:162](../../app/app/settings.py#L162)). Las fotos de activos podrían servirse sin autenticación (sin confirmar en la config de nginx).
 17. **El ticket del autoescaneo viaja sin cifrar.** Producción no tiene HTTPS, así que el ticket va en claro en el archivo descargado y en la captura. Lo limita que es de un solo uso, vence a los 30 minutos y solo escribe la ficha técnica de ese activo con serial coincidente.

@@ -253,7 +253,7 @@
                 <div class="card-header card-header-wc d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <span>Technical sheet</span>
                     <span class="d-flex flex-wrap gap-2">
-                        <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#captureHelpModal">Get System Data / Update Data</button>
+                        {% if can_manage %}<button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#captureHelpModal">Get System Data / Update Data</button>{% endif %}
                         <a class="btn btn-sm btn-outline-secondary" href="{% url 'assets:asset_technical_pdf' asset.pk %}">Export PDF</a>
                     </span>
                 </div>
@@ -266,7 +266,10 @@
                             <div class="col-md-3"><span class="text-muted">Capture date:</span> {{ computer_detail.captured_at|date:"Y-m-d H:i"|default:"—" }}</div>
                         </div>
                     {% else %}
-                        <div class="alert alert-info py-2">No technical data has been captured yet. Use the agent or enter the fields manually.</div>
+                        <div class="alert alert-info py-2">No technical data has been captured yet.{% if can_manage %} Use the agent or enter the fields manually.{% endif %}</div>
+                    {% endif %}
+                    {% if can_self_scan %}
+                        <p class="small text-muted mb-3">To update this sheet, open <a href="{% url 'assets:my_assets' %}">My Assets</a> on this computer and use <strong>Scan this computer</strong>.</p>
                     {% endif %}
 
                     {% if can_manage %}
@@ -344,6 +347,7 @@
     {% endif %}
 
     {% if is_computer %}
+        {% if can_manage %}
         <div class="modal fade" id="captureHelpModal" tabindex="-1" aria-labelledby="captureHelpModalLabel" aria-hidden="true">
             <div class="modal-dialog modal-lg">
                 <div class="modal-content">
@@ -378,6 +382,7 @@
                 </div>
             </div>
         </div>
+        {% endif %}
     {% endif %}
 </div>
 {% endblock %}
