@@ -1,10 +1,13 @@
 import hashlib
+import json
+import re
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 
 from app.settings import env_flag
@@ -135,7 +138,7 @@ class CaptureTicketModelTests(TestCase):
         self.assertEqual(ticket.audit_logs.count(), 2)
 
 
-class SelfScanServiceTests(TestCase):
+class SelfScanFixtures:
     def setUp(self):
         reset_seeded_catalogs()
         self.location = Locations.objects.create(LocationID=9201, name='Scan Office')
@@ -202,6 +205,8 @@ class SelfScanServiceTests(TestCase):
         values.update(overrides)
         return values
 
+
+class SelfScanServiceTests(SelfScanFixtures, TestCase):
     def issue(self, user=None, assignment=None):
         return services.issue_scan_ticket(user or self.user, assignment or self.assignment)
 
@@ -407,3 +412,164 @@ class SelfScanServiceTests(TestCase):
         _, token = self.issue()
         with override_settings(ASSETS_SELF_SCAN_ENABLED=False):
             self.assert_rejected(lambda: services.self_scan_capture(token, self.payload()), 'disabled', 404)
+
+
+class SelfScanViewTests(SelfScanFixtures, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+        self.scan_url = reverse('assets:my_asset_scan', args=[self.assignment.pk])
+        self.api_url = reverse('assets:api_self_scan')
+
+    def request_scan(self, assignment=None, **extra):
+        url = reverse('assets:my_asset_scan', args=[(assignment or self.assignment).pk])
+        return self.client.post(url, **extra)
+
+    def token_from(self, response):
+        match = re.search(r"\$token = '([A-Za-z0-9_-]+)'", response.content.decode('ascii'))
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def status_of(self, ticket_id, client=None):
+        url = reverse('assets:my_asset_scan_status', args=[ticket_id])
+        return (client or self.client).get(url)
+
+    def post_capture(self, token, payload):
+        return self.client.post(
+            self.api_url,
+            data=json.dumps(payload),
+            content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {token}',
+        )
+
+    def test_my_assets_shows_scan_button_only_for_eligible_rows(self):
+        self.assign('Mouse', 'SN-MOUSE', 'INV-2', category=self.peripheral)
+        response = self.client.get(reverse('assets:my_assets'))
+        self.assertContains(response, self.scan_url)
+        self.assertContains(response, 'Scan this computer', count=1)
+
+    @override_settings(ASSETS_SELF_SCAN_ENABLED=False)
+    def test_my_assets_hides_scan_button_when_disabled(self):
+        response = self.client.get(reverse('assets:my_assets'))
+        self.assertNotContains(response, 'Scan this computer')
+
+    def test_scan_requires_post(self):
+        self.assertEqual(self.client.get(self.scan_url).status_code, 405)
+
+    def test_scan_downloads_windows_script_with_single_use_token(self):
+        response = self.request_scan()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response['Content-Disposition'],
+            f'attachment; filename="scan-{self.asset.pk}.cmd"',
+        )
+        ticket = CaptureTicket.objects.get()
+        self.assertEqual(response['X-Scan-Ticket-Id'], str(ticket.pk))
+        self.assertEqual(
+            response['X-Scan-Status-Url'],
+            reverse('assets:my_asset_scan_status', args=[ticket.pk]),
+        )
+        body = response.content.decode('ascii')
+        self.assertIn('\r\n', body)
+        self.assertNotIn('\n', body.replace('\r\n', ''))
+        self.assertIn('http://testserver/assets/api/self-scan/', body)
+        self.assertIn(f'$assetId = {self.asset.pk}', body)
+        token = self.token_from(response)
+        self.assertEqual(ticket.token_hash, hashlib.sha256(token.encode()).hexdigest())
+
+    def test_scan_of_foreign_assignment_returns_json_error(self):
+        _, foreign = self.assign('Desk PC', 'SN-OTHER', 'INV-3', employee=self.other_employee)
+        response = self.request_scan(foreign, HTTP_ACCEPT='application/json')
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()['error_code'], 'not_eligible')
+        self.assertFalse(CaptureTicket.objects.exists())
+
+    def test_scan_error_without_json_redirects_with_message(self):
+        _, foreign = self.assign('Desk PC', 'SN-OTHER', 'INV-3', employee=self.other_employee)
+        response = self.request_scan(foreign, follow=True)
+        self.assertRedirects(response, reverse('assets:my_assets'))
+        self.assertContains(response, 'currently assigned to you')
+
+    def test_status_is_pending_until_the_script_runs(self):
+        response = self.request_scan()
+        ticket_id = response['X-Scan-Ticket-Id']
+        data = self.status_of(ticket_id).json()
+        self.assertEqual(data['status'], 'pending')
+        self.assertIsNone(data['error_code'])
+        self.assertTrue(data['expires_at'])
+
+    def test_status_of_another_users_ticket_is_404(self):
+        ticket_id = self.request_scan()['X-Scan-Ticket-Id']
+        self.client.force_login(self.other_user)
+        self.assertEqual(self.status_of(ticket_id).status_code, 404)
+
+    def test_status_requires_login(self):
+        ticket_id = self.request_scan()['X-Scan-Ticket-Id']
+        self.client.logout()
+        self.assertEqual(self.status_of(ticket_id).status_code, 302)
+
+    def test_status_reports_expired_pending_ticket(self):
+        ticket_id = self.request_scan()['X-Scan-Ticket-Id']
+        CaptureTicket.objects.filter(pk=ticket_id).update(expires_at=timezone.now() - timedelta(minutes=1))
+        self.assertEqual(self.status_of(ticket_id).json()['status'], 'expired')
+
+    def test_api_capture_success_is_reported_by_status(self):
+        response = self.request_scan()
+        token = self.token_from(response)
+        result = self.post_capture(token, self.payload(asset_id=self.asset.pk))
+        self.assertEqual(result.status_code, 200)
+        data = result.json()
+        self.assertEqual(data['asset_id'], self.asset.pk)
+        self.assertIsNone(data['error_code'])
+        self.assertIn('hostname', data['updated_fields'])
+        status = self.status_of(response['X-Scan-Ticket-Id']).json()
+        self.assertEqual(status['status'], 'captured')
+        self.assertIn('hostname', status['updated_fields'])
+
+    def test_api_serial_mismatch_shows_both_serials(self):
+        response = self.request_scan()
+        result = self.post_capture(self.token_from(response), self.payload(serial_number='SN-WRONG'))
+        self.assertEqual(result.status_code, 403)
+        data = result.json()
+        self.assertEqual(data['error_code'], 'serial_mismatch')
+        self.assertIn('SN-WRONG', data['error'])
+        self.assertIn('SN-SCAN-1', data['error'])
+        status = self.status_of(response['X-Scan-Ticket-Id']).json()
+        self.assertEqual(status['status'], 'rejected')
+        self.assertEqual(status['error_code'], 'serial_mismatch')
+        self.assertEqual(status['message'], data['error'])
+
+    def test_api_without_token_is_401(self):
+        result = self.client.post(self.api_url, data='{}', content_type='application/json')
+        self.assertEqual(result.status_code, 401)
+        self.assertEqual(result.json()['error_code'], 'invalid_ticket')
+
+    def test_api_invalid_json_consumes_ticket(self):
+        response = self.request_scan()
+        result = self.client.post(
+            self.api_url,
+            data='not json',
+            content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {self.token_from(response)}',
+        )
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(result.json()['error_code'], 'invalid_payload')
+        self.assertEqual(CaptureTicket.objects.get().result, 'rejected')
+
+    def test_api_is_csrf_exempt(self):
+        client = self.client_class(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        token = self.token_from(self.request_scan())
+        result = client.post(
+            self.api_url,
+            data=json.dumps(self.payload()),
+            content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {token}',
+        )
+        self.assertEqual(result.status_code, 200)
+
+    @override_settings(ASSETS_SELF_SCAN_ENABLED=False)
+    def test_endpoints_return_404_when_disabled(self):
+        self.assertEqual(self.request_scan().status_code, 404)
+        self.assertEqual(self.post_capture('anything', self.payload()).status_code, 404)
+

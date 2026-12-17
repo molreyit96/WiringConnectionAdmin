@@ -4,6 +4,14 @@
 {% block assets_subtitle %}<p class="text-muted mb-0">Assets assigned to you, active and historical.</p>{% endblock %}
 
 {% block assets_content %}
+{% if has_scannable %}
+<div class="alert alert-info small">
+    <strong>Technical sheet scan.</strong>
+    Use the scan button on the row of the computer you are using right now. Open the downloaded file on that computer.
+    If Windows shows "Windows protected your PC", click <em>More info</em> and then <em>Run anyway</em>.
+    The link in the file works once and expires in 30 minutes. This page shows the result automatically.
+</div>
+{% endif %}
 <div class="card">
     <div class="table-responsive">
         <table class="table table-sm table-striped align-middle mb-0">
@@ -15,10 +23,12 @@
                     <th>Location</th>
                     <th>Returned</th>
                     <th>Status</th>
+                    {% if self_scan_enabled %}<th>Technical sheet</th>{% endif %}
                 </tr>
             </thead>
             <tbody>
-                {% for assignment in assignments %}
+                {% for row in rows %}
+                    {% with assignment=row.assignment %}
                     <tr>
                         <td>{{ assignment.asset.name }}</td>
                         <td>{{ assignment.asset.category.name }}</td>
@@ -26,12 +36,144 @@
                         <td>{{ assignment.location.name }}</td>
                         <td>{{ assignment.returned_at|date:"Y-m-d"|default:"—" }}</td>
                         <td>{% if assignment.returned_at %}Closed{% else %}<span class="badge bg-primary">Assigned</span>{% endif %}</td>
+                        {% if self_scan_enabled %}
+                        <td style="min-width: 16rem;">
+                            {% if row.can_scan %}
+                                <form method="post" action="{% url 'assets:my_asset_scan' assignment.pk %}" class="js-self-scan">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Scan this computer</button>
+                                </form>
+                                {% with scan=row.scan %}
+                                <div class="small mt-1 js-scan-status{% if scan %}{% if scan.status == 'captured' %} text-success{% elif scan.status == 'rejected' %} text-danger{% elif scan.status == 'pending' %} text-primary{% else %} text-muted{% endif %}{% endif %}"
+                                     {% if scan %}data-status-url="{% url 'assets:my_asset_scan_status' scan.ticket_id %}" data-status="{{ scan.status }}"{% endif %}>
+                                    {% if scan %}{{ scan.message }}{% if scan.updated_fields %} Updated: {{ scan.updated_fields|join:", " }}.{% endif %}{% endif %}
+                                </div>
+                                {% endwith %}
+                            {% else %}—{% endif %}
+                        </td>
+                        {% endif %}
                     </tr>
+                    {% endwith %}
                 {% empty %}
-                    <tr><td colspan="6" class="text-center text-muted py-4">You have no assigned assets.</td></tr>
+                    <tr><td colspan="{% if self_scan_enabled %}7{% else %}6{% endif %}" class="text-center text-muted py-4">You have no assigned assets.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
+{% if has_scannable %}
+<script>
+(function () {
+    var POLL_MS = 3000;
+    var MAX_FAILURES = 20;
+    var STYLES = {captured: 'text-success', rejected: 'text-danger', pending: 'text-primary'};
+
+    function show(box, text, status) {
+        box.className = 'small mt-1 js-scan-status ' + (STYLES[status] || 'text-muted');
+        box.textContent = text;
+    }
+
+    function clock(seconds) {
+        var minutes = Math.floor(seconds / 60);
+        var rest = seconds % 60;
+        return minutes + ':' + (rest < 10 ? '0' : '') + rest;
+    }
+
+    function render(box, data) {
+        var text = data.message;
+        if (data.status === 'pending') {
+            text += ' Time left: ' + clock(data.seconds_left) + '.';
+        }
+        if (data.status === 'captured' && data.updated_fields.length) {
+            text += ' Updated: ' + data.updated_fields.join(', ') + '.';
+        }
+        show(box, text, data.status);
+    }
+
+    function poll(box, url, failures) {
+        clearTimeout(box.scanTimer);
+        fetch(url, {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+            .then(function (response) {
+                if (response.status === 404) {
+                    throw {stop: true};
+                }
+                return response.json();
+            })
+            .then(function (data) {
+                render(box, data);
+                if (!data.finished) {
+                    box.scanTimer = setTimeout(function () { poll(box, url, 0); }, POLL_MS);
+                }
+            })
+            .catch(function (error) {
+                if (error && error.stop) {
+                    show(box, 'The scan request was not found. Request a new scan.', 'rejected');
+                } else if (failures < MAX_FAILURES) {
+                    box.scanTimer = setTimeout(function () { poll(box, url, failures + 1); }, POLL_MS * 2);
+                } else {
+                    show(box, 'Could not check the scan result. Reload the page.', 'rejected');
+                }
+            });
+    }
+
+    function download(blob, name) {
+        var link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(function () {
+            URL.revokeObjectURL(link.href);
+            link.parentNode.removeChild(link);
+        }, 1000);
+    }
+
+    document.querySelectorAll('form.js-self-scan').forEach(function (form) {
+        var box = form.parentNode.querySelector('.js-scan-status');
+        form.addEventListener('submit', function (event) {
+            if (!window.fetch || !window.URL) {
+                return;
+            }
+            event.preventDefault();
+            var button = form.querySelector('button');
+            button.disabled = true;
+            clearTimeout(box.scanTimer);
+            fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form),
+                credentials: 'same-origin',
+                headers: {'Accept': 'application/json'}
+            })
+                .then(function (response) {
+                    var type = response.headers.get('Content-Type') || '';
+                    if (type.indexOf('application/json') !== -1) {
+                        return response.json().then(function (data) { throw data; });
+                    }
+                    if (!response.ok) {
+                        throw {};
+                    }
+                    var disposition = response.headers.get('Content-Disposition') || '';
+                    var match = disposition.match(/filename="([^"]+)"/);
+                    var name = match ? match[1] : 'scan.cmd';
+                    var url = response.headers.get('X-Scan-Status-Url');
+                    return response.blob().then(function (blob) {
+                        download(blob, name);
+                        show(box, 'File ' + name + ' downloaded. Open it on this computer. Waiting for the scan...', 'pending');
+                        box.scanTimer = setTimeout(function () { poll(box, url, 0); }, POLL_MS);
+                    });
+                })
+                .catch(function (error) {
+                    show(box, (error && error.error) || 'The scan could not be requested. Try again.', 'rejected');
+                })
+                .then(function () {
+                    button.disabled = false;
+                });
+        });
+        if (box.getAttribute('data-status') === 'pending') {
+            poll(box, box.getAttribute('data-status-url'), 0);
+        }
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}

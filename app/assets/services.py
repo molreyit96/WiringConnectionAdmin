@@ -14,6 +14,7 @@ from workOrder.models import Employee, Locations, employeeLocation
 
 from assets import permissions, selectors
 from assets.models import (
+    COMPUTER_TECHNICAL_FIELDS,
     Asset,
     AssetAssignment,
     AssetAuditLog,
@@ -1435,24 +1436,8 @@ def capture_asset(device, payload, request=None):
     }
 
 
-COMPUTER_TECHNICAL_FIELDS = (
-    'hostname',
-    'os_name',
-    'os_version',
-    'architecture',
-    'processor',
-    'cores',
-    'threads',
-    'ram_total_mb',
-    'disks',
-    'gpu',
-    'mac_addresses',
-)
-
-
 SELF_SCAN_TICKET_MINUTES = 30
 SELF_SCAN_TICKETS_PER_HOUR = 10
-SELF_SCAN_KINDS = ('computer', 'tablet')
 GENERIC_SERIALS = {
     'TOBEFILLEDBYO.E.M.',
     'TOBEFILLEDBYOEM',
@@ -1525,12 +1510,7 @@ def issue_scan_ticket(user, assignment, request=None):
             403,
             request,
         )
-    if (
-        assignment.employee_id != employee.pk
-        or assignment.returned_at is not None
-        or asset.status != 'assigned'
-        or asset.category.kind not in SELF_SCAN_KINDS
-    ):
+    if not permissions.can_self_scan(employee, assignment):
         _self_scan_deny(
             user,
             asset,
@@ -1639,17 +1619,10 @@ def _validate_self_scan(ticket, payload, request=None):
             request,
             payload,
         )
-    assignment = AssetAssignment.objects.get(pk=ticket.assignment_id)
-    asset = Asset.objects.select_related('category').get(pk=ticket.asset_id)
+    assignment = AssetAssignment.objects.select_related('asset__category').get(pk=ticket.assignment_id)
+    asset = assignment.asset
     employee = permissions.get_employee(ticket.user)
-    if (
-        not ticket.user.is_active
-        or not employee
-        or assignment.employee_id != employee.pk
-        or assignment.returned_at is not None
-        or asset.status != 'assigned'
-        or asset.category.kind not in SELF_SCAN_KINDS
-    ):
+    if not ticket.user.is_active or not permissions.can_self_scan(employee, assignment):
         _reject_scan_ticket(
             ticket,
             'assignment_inactive',

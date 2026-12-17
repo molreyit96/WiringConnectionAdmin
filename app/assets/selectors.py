@@ -10,6 +10,8 @@ from workOrder.models import Employee
 
 from assets import permissions
 from assets.models import (
+    COMPUTER_TECHNICAL_FIELDS,
+    CaptureTicket,
     Asset,
     AssetAssignment,
     AssetAuditLog,
@@ -543,3 +545,53 @@ def consumable_movement_list_for_user(
     if date_to:
         queryset = queryset.filter(movement_date__lte=date_to)
     return queryset.order_by('-movement_date', '-created_at', '-id')
+
+
+SCAN_STATUS_MESSAGES = {
+    'pending': 'Waiting for the scan. Run the downloaded file on this computer.',
+    'captured': 'The technical sheet of this computer was updated.',
+    'expired': 'The scan link expired before the scan ran. Request a new scan.',
+    'superseded': 'This scan request was replaced by a newer one.',
+}
+
+
+def latest_scan_tickets(user, asset_ids):
+    tickets = {}
+    queryset = CaptureTicket.objects.filter(user=user, asset_id__in=list(asset_ids)).order_by(
+        'asset_id', '-created_at', '-id'
+    )
+    for ticket in queryset:
+        tickets.setdefault(ticket.asset_id, ticket)
+    return tickets
+
+
+def scan_ticket_status(ticket, now=None):
+    now = now or timezone.now()
+    status = ticket.result
+    if status == 'pending' and ticket.used_at is None and ticket.expires_at <= now:
+        status = 'expired'
+    updated_fields = []
+    if status == 'captured':
+        log = ticket.audit_logs.filter(action='self_capture').order_by('-id').first()
+        if log:
+            updated_fields = [
+                field
+                for field in COMPUTER_TECHNICAL_FIELDS
+                if (log.before or {}).get(field) != (log.after or {}).get(field)
+            ]
+    if status in ('rejected', 'expired') and ticket.result_detail:
+        message = ticket.result_detail
+    else:
+        message = SCAN_STATUS_MESSAGES.get(status, '')
+    return {
+        'ticket_id': ticket.pk,
+        'asset_id': ticket.asset_id,
+        'status': status,
+        'error_code': ticket.result_code if status != 'captured' else None,
+        'message': message,
+        'updated_fields': updated_fields,
+        'expires_at': ticket.expires_at.isoformat(),
+        'seconds_left': max(0, int((ticket.expires_at - now).total_seconds())) if status == 'pending' else 0,
+        'finished': status != 'pending',
+    }
+

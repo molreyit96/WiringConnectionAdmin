@@ -99,6 +99,21 @@ AUDIT_ACTION_CHOICES = (
     ('self_capture', 'Self capture'),
 )
 
+COMPUTER_TECHNICAL_FIELDS = (
+    'hostname',
+    'os_name',
+    'os_version',
+    'architecture',
+    'processor',
+    'cores',
+    'threads',
+    'ram_total_mb',
+    'disks',
+    'gpu',
+    'mac_addresses',
+)
+SELF_SCAN_KINDS = ('computer', 'tablet')
+
 CAPTURE_TICKET_RESULT_CHOICES = (
     ('pending', 'Pending'),
     ('captured', 'Captured'),

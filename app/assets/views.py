@@ -1,5 +1,6 @@
 import json
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -11,12 +12,13 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
-from assets import forms, permissions, reports, selectors, services
+from assets import forms, permissions, reports, selectors, self_scan_script, services
 from assets.models import (
     Asset,
     AssetAssignment,
     AssetCategory,
     CaptureDevice,
+    CaptureTicket,
     ConsumableLot,
     ConsumableMaterial,
     Provider,
@@ -561,14 +563,109 @@ def assignment_reassign(request, assignment_id):
 @login_required(login_url='/home/')
 def my_assets(request):
     employee = permissions.get_employee(request.user)
+    assignments = list(selectors.my_assignments(employee))
+    self_scan_enabled = getattr(settings, 'ASSETS_SELF_SCAN_ENABLED', True)
+    scannable = {
+        assignment.pk
+        for assignment in assignments
+        if self_scan_enabled and permissions.can_self_scan(employee, assignment)
+    }
+    tickets = selectors.latest_scan_tickets(
+        request.user,
+        [assignment.asset_id for assignment in assignments if assignment.pk in scannable],
+    )
+    rows = []
+    for assignment in assignments:
+        ticket = tickets.get(assignment.asset_id) if assignment.pk in scannable else None
+        rows.append(
+            {
+                'assignment': assignment,
+                'can_scan': assignment.pk in scannable,
+                'scan': selectors.scan_ticket_status(ticket) if ticket else None,
+            }
+        )
     context = _base_context(request)
     context.update(
         {
-            'assignments': selectors.my_assignments(employee),
+            'rows': rows,
+            'self_scan_enabled': self_scan_enabled,
+            'has_scannable': bool(scannable),
             'can_view_cost': False,
         }
     )
     return render(request, 'assets/my_assets.html', context)
+
+
+def _self_scan_error(code, message, status):
+    return JsonResponse(
+        {
+            'error': message,
+            'error_code': code,
+            'errors': [message],
+            'updated_fields': [],
+            'missing_fields': [],
+        },
+        status=status,
+    )
+
+
+@login_required(login_url='/home/')
+@require_POST
+def my_asset_scan(request, assignment_id):
+    assignment = get_object_or_404(
+        AssetAssignment.objects.select_related('asset__category'),
+        pk=assignment_id,
+    )
+    try:
+        ticket, token = services.issue_scan_ticket(request.user, assignment, request=request)
+    except services.SelfScanError as exc:
+        if 'application/json' in request.headers.get('Accept', ''):
+            return _self_scan_error(exc.code, str(exc), exc.status)
+        if exc.status == 404:
+            raise Http404(str(exc))
+        messages.error(request, str(exc))
+        return redirect('assets:my_assets')
+    script = self_scan_script.build_scan_script(
+        request.build_absolute_uri(reverse('assets:api_self_scan')),
+        token,
+        assignment.asset_id,
+    )
+    response = HttpResponse(script, content_type='application/octet-stream')
+    response['Content-Disposition'] = f'attachment; filename="scan-{assignment.asset_id}.cmd"'
+    response['X-Scan-Ticket-Id'] = str(ticket.pk)
+    response['X-Scan-Status-Url'] = reverse('assets:my_asset_scan_status', args=[ticket.pk])
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+@login_required(login_url='/home/')
+def my_asset_scan_status(request, ticket_id):
+    ticket = get_object_or_404(CaptureTicket, pk=ticket_id, user=request.user)
+    response = JsonResponse(selectors.scan_ticket_status(ticket))
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+@csrf_exempt
+@require_POST
+def api_self_scan(request):
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        payload = None
+    try:
+        asset, result = services.self_scan_capture(_bearer_token(request), payload, request=request)
+    except services.SelfScanError as exc:
+        return _self_scan_error(exc.code, str(exc), exc.status)
+    return JsonResponse(
+        {
+            'asset_id': asset.pk,
+            'updated_fields': result['updated_fields'],
+            'missing_fields': result['missing_fields'],
+            'errors': [],
+            'error_code': None,
+        }
+    )
 
 
 @login_required(login_url='/home/')

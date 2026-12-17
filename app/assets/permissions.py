@@ -1,5 +1,6 @@
 from django.core.exceptions import PermissionDenied
 
+from assets.models import SELF_SCAN_KINDS
 from workOrder.models import Employee
 
 
@@ -100,3 +101,14 @@ def can_view_consumables(user):
 
 def can_operate_consumables(user):
     return bool((is_admin(user) or is_manager(user)) and not is_read_only(user))
+
+
+def can_self_scan(employee, assignment):
+    asset = assignment.asset
+    return bool(
+        employee
+        and assignment.employee_id == employee.pk
+        and assignment.returned_at is None
+        and asset.status == 'assigned'
+        and asset.category.kind in SELF_SCAN_KINDS
+    )
