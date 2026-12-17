@@ -3,7 +3,7 @@
 {% block assets_title %}Capture Devices{% endblock %}
 {% block assets_subtitle %}<p class="text-muted mb-0">Issue and revoke agent tokens. Tokens are stored hashed and shown only once.</p>{% endblock %}
 {% block assets_actions %}
-    <a class="btn btn-outline-secondary" href="{% url 'assets:dashboard' %}">Back</a>
+    <a class="btn btn-danger" href="{% url 'assets:dashboard' %}">Close</a>
 {% endblock %}
 
 {% block assets_content %}
@@ -13,7 +13,7 @@
         <p class="mb-2">Copy this token now. It will not be shown again.</p>
         <div class="input-group mb-0">
             <input class="form-control font-monospace" id="issued-token" type="text" value="{{ issued_token }}" readonly>
-            <button class="btn btn-outline-dark" id="copy-token" type="button">Copy</button>
+            <button class="btn btn-primary" id="copy-token" type="button">Copy</button>
         </div>
     </div>
 {% endif %}
@@ -31,7 +31,7 @@
             <li class="mb-1">Download capture-agent.cmd. The file has no token inside, so it can be kept on a USB drive.</li>
             <li>Run capture-agent.cmd on each computer and paste the token when asked. Enter the asset ID to update a known asset, or leave it empty to match by serial number. A computer that is not registered yet becomes a draft asset.</li>
         </ol>
-        <a class="btn btn-outline-primary" href="{% url 'assets:capture_script' %}">Download capture-agent.cmd</a>
+        <a class="btn btn-primary" href="{% url 'assets:capture_script' %}">Download capture-agent.cmd</a>
     </div>
 </div>
 <div class="row g-4">
@@ -61,7 +61,7 @@
         <div class="card">
             <div class="card-header card-header-wc">Registered devices</div>
             <div class="table-responsive">
-                <table class="table table-sm table-striped mb-0">
+                <table class="table table-sm table-bordered table-striped mb-0">
                     <thead>
                         <tr>
                             <th>User</th>
@@ -101,19 +101,19 @@
                                 </td>
                                 <td class="text-end">
                                     {% if device.is_active and not device.expired %}
-                                        <form method="post" action="{% url 'assets:capture_device_revoke' device.pk %}">
+                                        <form method="post" action="{% url 'assets:capture_device_revoke' device.pk %}" onsubmit="return confirm('Revoke this token? The agent using it will stop working and cannot be undone.');">
                                             {% csrf_token %}
-                                            <button class="btn btn-sm btn-outline-danger" type="submit">Revoke</button>
+                                            <button class="btn btn-sm btn-danger" type="submit" title="Revoke" aria-label="Revoke {{ device.device_name }}"><i class="fa-solid fa-ban" aria-hidden="true"></i></button>
                                         </form>
                                     {% else %}
-                                        <form method="post" action="{% url 'assets:capture_device_renew' device.pk %}" class="d-flex gap-1 justify-content-end">
+                                        <form method="post" action="{% url 'assets:capture_device_renew' device.pk %}" class="d-flex flex-wrap gap-1 justify-content-end">
                                             {% csrf_token %}
                                             <select class="form-select form-select-sm w-auto" name="expires_in" aria-label="Token expires in">
                                                 {% for value, label in renew_form.fields.expires_in.choices %}
                                                     <option value="{{ value }}" {% if value == '30' %}selected{% endif %}>{{ label }}</option>
                                                 {% endfor %}
                                             </select>
-                                            <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit">Renew token</button>
+                                            <button class="btn btn-sm btn-primary" type="submit" title="Renew token" aria-label="Renew token {{ device.device_name }}"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></button>
                                         </form>
                                     {% endif %}
                                 </td>

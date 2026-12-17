@@ -3,13 +3,13 @@
 {% block assets_title %}Asset Cost Permissions{% endblock %}
 {% block assets_subtitle %}<p class="text-muted mb-0">Cost visibility is explicit and is not inherited from administrator roles.</p>{% endblock %}
 {% block assets_actions %}
-    <a class="btn btn-outline-secondary" href="{% url 'assets:dashboard' %}">Back</a>
+    <a class="btn btn-danger" href="{% url 'assets:dashboard' %}">Close</a>
 {% endblock %}
 
 {% block assets_content %}
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm table-striped align-middle mb-0">
+        <table class="table table-sm table-bordered table-striped align-middle mb-0">
             <thead class="table-primary">
                 <tr>
                     <th>Employee</th>
@@ -29,7 +29,7 @@
                         <td class="text-end">
                             <form method="post" action="{% url 'assets:cost_manager_toggle' employee.pk %}">
                                 {% csrf_token %}
-                                <button class="btn btn-sm btn-outline-secondary" type="submit">{% if employee.is_asset_cost_manager %}Remove{% else %}Grant{% endif %}</button>
+                                <button class="btn btn-sm btn-{% if employee.is_asset_cost_manager %}warning{% else %}success{% endif %}" type="submit" title="{% if employee.is_asset_cost_manager %}Remove cost access{% else %}Grant cost access{% endif %}" aria-label="{% if employee.is_asset_cost_manager %}Remove cost access{% else %}Grant cost access{% endif %} {{ employee.first_name }} {{ employee.last_name }}">{% if employee.is_asset_cost_manager %}<i class="fa-solid fa-user-xmark" aria-hidden="true"></i>{% else %}<i class="fa-solid fa-user-check" aria-hidden="true"></i>{% endif %}</button>
                             </form>
                         </td>
                     </tr>

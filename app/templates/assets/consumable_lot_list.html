@@ -5,14 +5,14 @@
     {% if can_operate %}
         <a class="btn btn-primary" href="{% url 'assets:consumable_receive' %}">Receive</a>
     {% endif %}
-    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_report' %}">Movement report</a>
-    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_reconciliation' %}">Reconciliation</a>
-    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_export' %}?{{ request.GET.urlencode }}">Export CSV</a>
-    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_export_excel' %}?{{ request.GET.urlencode }}">Export Excel</a>
-    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_export_pdf' %}?{{ request.GET.urlencode }}">Export PDF</a>
+    <a class="btn btn-primary" href="{% url 'assets:consumable_report' %}">Movement report</a>
+    <a class="btn btn-primary" href="{% url 'assets:consumable_reconciliation' %}">Reconciliation</a>
+    <a class="btn btn-primary" href="{% url 'assets:consumable_lot_export' %}?{{ request.GET.urlencode }}">Export CSV</a>
+    <a class="btn btn-primary" href="{% url 'assets:consumable_lot_export_excel' %}?{{ request.GET.urlencode }}">Export Excel</a>
+    <a class="btn btn-primary" href="{% url 'assets:consumable_lot_export_pdf' %}?{{ request.GET.urlencode }}">Export PDF</a>
     {% if can_manage_catalog %}
-        <a class="btn btn-outline-secondary" href="{% url 'assets:provider_list' %}">Providers</a>
-        <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_material_list' %}">Materials</a>
+        <a class="btn btn-primary" href="{% url 'assets:provider_list' %}">Providers</a>
+        <a class="btn btn-primary" href="{% url 'assets:consumable_material_list' %}">Materials</a>
     {% endif %}
 {% endblock %}
 
@@ -26,7 +26,7 @@
 <div class="card mb-3">
     <div class="card-body">
         <form method="get" class="row g-2 align-items-end">
-            <div class="col-md-2">
+            <div class="col-md">
                 <label class="form-label" for="material">Material</label>
                 <select class="form-select" id="material" name="material">
                     <option value="">All</option>
@@ -35,7 +35,7 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-md">
                 <label class="form-label" for="warehouse">Warehouse</label>
                 <select class="form-select" id="warehouse" name="warehouse">
                     <option value="">All</option>
@@ -44,7 +44,7 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-md">
                 <label class="form-label" for="provider">Provider</label>
                 <select class="form-select" id="provider" name="provider">
                     <option value="">All</option>
@@ -53,7 +53,7 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-md">
                 <label class="form-label" for="project">Project</label>
                 <select class="form-select" id="project" name="project">
                     <option value="">All</option>
@@ -62,15 +62,17 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-3">
                 <label class="form-label" for="search">Search</label>
                 <input class="form-control" id="search" name="search" value="{{ filters.search|default:'' }}" placeholder="Material, lot or provider">
             </div>
-            <div class="col-md-1 form-check ms-2">
-                <input class="form-check-input" type="checkbox" id="low_stock" name="low_stock" value="1" {% if filters.low_stock %}checked{% endif %}>
-                <label class="form-check-label" for="low_stock">Low</label>
+            <div class="col-md-auto">
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="low_stock" name="low_stock" value="1" {% if filters.low_stock %}checked{% endif %}>
+                    <label class="form-check-label" for="low_stock">Low stock only</label>
+                </div>
             </div>
-            <div class="col-md-1">
+            <div class="col-md-auto">
                 <button class="btn btn-primary w-100" type="submit">Filter</button>
             </div>
         </form>
@@ -79,7 +81,7 @@
 
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm table-striped align-middle mb-0">
+        <table class="table table-sm table-bordered table-striped align-middle mb-0">
             <thead class="table-primary">
                 <tr>
                     <th>Material</th>
@@ -109,10 +111,10 @@
                             {% if not lot.is_active %}<span class="badge bg-secondary">Inactive</span>{% endif %}
                         </td>
                         {% if can_view_cost %}<td>{{ lot.unit_cost|default:"—" }}</td>{% endif %}
-                        <td class="text-end">
-                            <a class="btn btn-sm btn-outline-primary" href="{% url 'assets:consumable_lot_detail' lot.pk %}">View</a>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-primary" href="{% url 'assets:consumable_lot_detail' lot.pk %}" title="View" aria-label="View {{ lot.material.name }}"><i class="fa-solid fa-eye" aria-hidden="true"></i></a>
                             {% if can_operate %}
-                                <a class="btn btn-sm btn-outline-secondary" href="{% url 'assets:consumable_consume' lot.pk %}">Consume</a>
+                                <a class="btn btn-sm btn-primary" href="{% url 'assets:consumable_consume' lot.pk %}" title="Consume" aria-label="Consume {{ lot.material.name }}"><i class="fa-solid fa-circle-minus" aria-hidden="true"></i></a>
                             {% endif %}
                         </td>
                     </tr>

@@ -5,10 +5,10 @@
 {% block assets_actions %}
     {% if can_operate %}
         <a class="btn btn-primary" href="{% url 'assets:consumable_consume' lot.pk %}">Consume</a>
-        <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_return' lot.pk %}">Return</a>
-        <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_adjust' lot.pk %}">Adjust</a>
+        <a class="btn btn-primary" href="{% url 'assets:consumable_return' lot.pk %}">Return</a>
+        <a class="btn btn-primary" href="{% url 'assets:consumable_adjust' lot.pk %}">Adjust</a>
     {% endif %}
-    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_list' %}">Back</a>
+    <a class="btn btn-danger" href="{% url 'assets:consumable_lot_list' %}">Close</a>
 {% endblock %}
 
 {% block assets_content %}
@@ -39,7 +39,7 @@
         <div class="card">
             <div class="card-header card-header-wc">Movements</div>
             <div class="table-responsive">
-                <table class="table table-sm table-striped align-middle mb-0">
+                <table class="table table-sm table-bordered table-striped align-middle mb-0">
                     <thead class="table-primary">
                         <tr>
                             <th>Date</th>

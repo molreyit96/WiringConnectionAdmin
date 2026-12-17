@@ -14,7 +14,7 @@
             {{ form.as_p }}
             <div class="d-flex gap-2 mt-3">
                 <button class="btn btn-primary" type="submit">Save</button>
-                <a class="btn btn-outline-secondary" href="{% url 'assets:asset_detail' asset.pk %}">Cancel</a>
+                <a class="btn btn-danger" href="{% url 'assets:asset_detail' asset.pk %}">Close</a>
             </div>
         </form>
     </div>

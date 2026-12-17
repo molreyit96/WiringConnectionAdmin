@@ -6,11 +6,11 @@
     {% if can_manage %}
         <a class="btn btn-primary" href="{% url 'assets:asset_update' asset.pk %}">Edit</a>
         {% if is_vehicle %}
-            <a class="btn btn-outline-primary" href="{% url 'assets:vehicle_update' asset.pk %}">Edit Vehicle Sheet</a>
+            <a class="btn btn-primary" href="{% url 'assets:vehicle_update' asset.pk %}">Edit Vehicle Sheet</a>
         {% endif %}
-        <a class="btn btn-outline-secondary" href="{% url 'assets:asset_photo_add' asset.pk %}">Add Photo</a>
-        <a class="btn btn-outline-secondary" href="{% url 'assets:asset_move' asset.pk %}">Move</a>
-        <a class="btn btn-outline-danger" href="{% url 'assets:asset_discontinue' asset.pk %}">Discontinue / Retire</a>
+        <a class="btn btn-primary" href="{% url 'assets:asset_photo_add' asset.pk %}">Add Photo</a>
+        <a class="btn btn-primary" href="{% url 'assets:asset_move' asset.pk %}">Move</a>
+        <a class="btn btn-danger" href="{% url 'assets:asset_discontinue' asset.pk %}">Discontinue / Retire</a>
     {% endif %}
     {% if can_assign and asset.status == 'available' %}
         {% if is_vehicle %}
@@ -25,11 +25,11 @@
         {% else %}
             <a class="btn btn-warning" href="{% url 'assets:assignment_return' active_assignment.pk %}">Return</a>
             {% if is_uniform %}
-                <a class="btn btn-outline-warning" href="{% url 'assets:uniform_replace' active_assignment.pk %}">Replace Uniform</a>
+                <a class="btn btn-warning" href="{% url 'assets:uniform_replace' active_assignment.pk %}">Replace Uniform</a>
             {% endif %}
         {% endif %}
     {% endif %}
-    <a class="btn btn-outline-secondary" href="{% url 'assets:asset_list' %}">Back</a>
+    <a class="btn btn-danger" href="{% url 'assets:asset_list' %}">Close</a>
 {% endblock %}
 
 {% block assets_content %}
@@ -135,7 +135,7 @@
                 <div class="card mb-4">
                     <div class="card-header card-header-wc">Assignment history</div>
                     <div class="table-responsive">
-                        <table class="table table-sm table-striped mb-0">
+                        <table class="table table-sm table-bordered table-striped mb-0">
                             <thead>
                                 <tr>
                                     <th>Employee</th>
@@ -165,7 +165,7 @@
                 <div class="card">
                     <div class="card-header card-header-wc">Warehouse movements</div>
                     <div class="table-responsive">
-                        <table class="table table-sm table-striped mb-0">
+                        <table class="table table-sm table-bordered table-striped mb-0">
                             <thead>
                                 <tr>
                                     <th>Type</th>
@@ -253,8 +253,8 @@
                 <div class="card-header card-header-wc d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <span>Technical sheet</span>
                     <span class="d-flex flex-wrap gap-2">
-                        {% if can_manage %}<button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#captureHelpModal">Get System Data / Update Data</button>{% endif %}
-                        <a class="btn btn-sm btn-outline-secondary" href="{% url 'assets:asset_technical_pdf' asset.pk %}">Export PDF</a>
+                        {% if can_manage %}<button class="btn btn-sm btn-light" type="button" data-bs-toggle="modal" data-bs-target="#captureHelpModal">Get System Data / Update Data</button>{% endif %}
+                        <a class="btn btn-sm btn-light" href="{% url 'assets:asset_technical_pdf' asset.pk %}">Export PDF</a>
                     </span>
                 </div>
                 <div class="card-body">
@@ -317,7 +317,7 @@
                     {% if current_version %}<span class="badge bg-primary">Current v{{ current_version.version_number }}</span>{% endif %}
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-sm table-striped mb-0">
+                    <table class="table table-sm table-bordered table-striped mb-0">
                         <thead>
                             <tr>
                                 <th>Version</th>
@@ -377,7 +377,7 @@
                         <p class="mb-0">The agent only sends technical fields. Inventory number and cost remain manual and protected. If no agent is available, complete the technical fields below.</p>
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                        <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Close</button>
                     </div>
                 </div>
             </div>

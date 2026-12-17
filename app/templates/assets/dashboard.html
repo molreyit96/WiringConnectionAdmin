@@ -5,11 +5,11 @@
 {% block assets_actions %}
     {% if can_manage %}
         <a class="btn btn-primary" href="{% url 'assets:asset_create' %}">New Asset</a>
-        <a class="btn btn-outline-secondary" href="{% url 'assets:warehouse_list' %}">Warehouses</a>
-        <a class="btn btn-outline-secondary" href="{% url 'assets:category_list' %}">Categories</a>
+        <a class="btn btn-primary" href="{% url 'assets:warehouse_list' %}">Warehouses</a>
+        <a class="btn btn-primary" href="{% url 'assets:category_list' %}">Categories</a>
     {% endif %}
     {% if can_report %}
-        <a class="btn btn-outline-secondary" href="{% url 'assets:report_list' %}">Reports</a>
+        <a class="btn btn-primary" href="{% url 'assets:report_list' %}">Reports</a>
     {% endif %}
 {% endblock %}
 
@@ -58,10 +58,10 @@
         <div class="card h-100">
             <div class="card-header card-header-wc d-flex justify-content-between align-items-center">
                 <span>Recent active assignments</span>
-                <a class="btn btn-sm btn-outline-primary" href="{% url 'assets:assignment_list' %}">View all</a>
+                <a class="btn btn-sm btn-light" href="{% url 'assets:assignment_list' %}">View all</a>
             </div>
             <div class="table-responsive">
-                <table class="table table-sm table-striped mb-0">
+                <table class="table table-sm table-bordered table-striped mb-0">
                     <thead>
                         <tr>
                             <th>Asset</th>
@@ -90,10 +90,10 @@
         <div class="card h-100">
             <div class="card-header card-header-wc d-flex justify-content-between align-items-center">
                 <span>Pending returns</span>
-                <a class="btn btn-sm btn-outline-primary" href="{% url 'assets:assignment_list' %}?scope=pending">View all</a>
+                <a class="btn btn-sm btn-light" href="{% url 'assets:assignment_list' %}?scope=pending">View all</a>
             </div>
             <div class="table-responsive">
-                <table class="table table-sm table-striped mb-0">
+                <table class="table table-sm table-bordered table-striped mb-0">
                     <thead>
                         <tr>
                             <th>Asset</th>

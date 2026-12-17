@@ -3,11 +3,11 @@
 {% block assets_title %}{{ title }}{% endblock %}
 {% block assets_actions %}
     {% if cancel_url %}
-        <a class="btn btn-outline-secondary" href="{{ cancel_url }}">Cancel</a>
+        <a class="btn btn-danger" href="{{ cancel_url }}">Close</a>
     {% elif asset %}
-        <a class="btn btn-outline-secondary" href="{% url 'assets:asset_detail' asset.pk %}">Cancel</a>
+        <a class="btn btn-danger" href="{% url 'assets:asset_detail' asset.pk %}">Close</a>
     {% else %}
-        <a class="btn btn-outline-secondary" href="{% url 'assets:asset_list' %}">Cancel</a>
+        <a class="btn btn-danger" href="{% url 'assets:asset_list' %}">Close</a>
     {% endif %}
 {% endblock %}
 
@@ -26,11 +26,11 @@
             <div class="d-flex gap-2 mt-3">
                 <button class="btn btn-primary" type="submit">Save</button>
                 {% if cancel_url %}
-                    <a class="btn btn-outline-secondary" href="{{ cancel_url }}">Cancel</a>
+                    <a class="btn btn-danger" href="{{ cancel_url }}">Close</a>
                 {% elif asset %}
-                    <a class="btn btn-outline-secondary" href="{% url 'assets:asset_detail' asset.pk %}">Cancel</a>
+                    <a class="btn btn-danger" href="{% url 'assets:asset_detail' asset.pk %}">Close</a>
                 {% else %}
-                    <a class="btn btn-outline-secondary" href="{% url 'assets:asset_list' %}">Cancel</a>
+                    <a class="btn btn-danger" href="{% url 'assets:asset_list' %}">Close</a>
                 {% endif %}
             </div>
         </form>

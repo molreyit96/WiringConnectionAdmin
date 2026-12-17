@@ -2,14 +2,14 @@
 {% load static %}
 
 {% block container %}
-<div class="container-fluid">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3">
-        <div>
-            <h4 class="mb-1">{% block assets_title %}Asset Inventory{% endblock %}</h4>
-            {% block assets_subtitle %}{% endblock %}
-        </div>
-        <div class="d-flex flex-wrap gap-2">{% block assets_actions %}{% endblock %}</div>
-    </div>
+<style>
+    .assets-page-header .text-muted { color: rgba(247, 249, 255, 0.85) !important; }
+    .assets-page-header h6 { margin-bottom: 0; }
+    .assets-page p > .form-check-input { float: none; margin: 0 0 0 0.5rem; vertical-align: middle; }
+    .assets-page p:has(> .form-check-input) > label { cursor: pointer; }
+</style>
+<div class="container-fluid assets-page">
+    <div class="d-flex flex-wrap justify-content-end gap-2 my-3">{% block assets_actions %}{% endblock %}</div>
 
     {% if messages %}
         {% for message in messages %}
@@ -20,6 +20,14 @@
         {% endfor %}
     {% endif %}
 
-    {% block assets_content %}{% endblock %}
+    <div class="card mb-3">
+        <div class="card-header card-header-wc assets-page-header">
+            <h6>{% block assets_title %}Asset Inventory{% endblock %}</h6>
+            {% block assets_subtitle %}{% endblock %}
+        </div>
+        <div class="card-body">
+            {% block assets_content %}{% endblock %}
+        </div>
+    </div>
 </div>
 {% endblock %}

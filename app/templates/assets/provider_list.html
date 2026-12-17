@@ -3,13 +3,13 @@
 {% block assets_title %}Providers{% endblock %}
 {% block assets_actions %}
     <a class="btn btn-primary" href="{% url 'assets:provider_create' %}">New Provider</a>
-    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_list' %}">Consumables</a>
+    <a class="btn btn-primary" href="{% url 'assets:consumable_lot_list' %}">Consumables</a>
 {% endblock %}
 
 {% block assets_content %}
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm table-striped align-middle mb-0">
+        <table class="table table-sm table-bordered table-striped align-middle mb-0">
             <thead class="table-primary">
                 <tr>
                     <th>Code</th>
@@ -36,11 +36,11 @@
                             {% if provider.email %}<div class="text-muted small">{{ provider.email }}</div>{% endif %}
                         </td>
                         <td>{% if provider.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}</td>
-                        <td class="text-end">
-                            <a class="btn btn-sm btn-outline-secondary" href="{% url 'assets:provider_update' provider.pk %}">Edit</a>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-primary" href="{% url 'assets:provider_update' provider.pk %}" title="Edit" aria-label="Edit {{ provider.name }}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></a>
                             <form method="post" action="{% url 'assets:provider_toggle' provider.pk %}" class="d-inline">
                                 {% csrf_token %}
-                                <button class="btn btn-sm btn-outline-{% if provider.is_active %}warning{% else %}success{% endif %}" type="submit">{% if provider.is_active %}Disable{% else %}Enable{% endif %}</button>
+                                <button class="btn btn-sm btn-{% if provider.is_active %}warning{% else %}success{% endif %}" type="submit" title="{% if provider.is_active %}Disable{% else %}Enable{% endif %}" aria-label="{% if provider.is_active %}Disable{% else %}Enable{% endif %} {{ provider.name }}">{% if provider.is_active %}<i class="fa-solid fa-ban" aria-hidden="true"></i>{% else %}<i class="fa-solid fa-circle-check" aria-hidden="true"></i>{% endif %}</button>
                             </form>
                         </td>
                     </tr>

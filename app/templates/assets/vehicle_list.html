@@ -5,7 +5,7 @@
     {% if can_manage %}
         <a class="btn btn-primary" href="{% url 'assets:vehicle_create' %}">New Vehicle</a>
     {% endif %}
-    <a class="btn btn-outline-secondary" href="{% url 'assets:dashboard' %}">Back</a>
+    <a class="btn btn-danger" href="{% url 'assets:dashboard' %}">Close</a>
 {% endblock %}
 
 {% block assets_content %}
@@ -30,11 +30,11 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-5">
+            <div class="col-md">
                 <label class="form-label" for="search">Search</label>
                 <input class="form-control" id="search" name="search" value="{{ search }}" placeholder="Plate, VIN, type or name">
             </div>
-            <div class="col-md-1">
+            <div class="col-md-auto">
                 <button class="btn btn-primary w-100" type="submit">Filter</button>
             </div>
         </form>
@@ -43,7 +43,7 @@
 
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm table-striped align-middle mb-0">
+        <table class="table table-sm table-bordered table-striped align-middle mb-0">
             <thead class="table-primary">
                 <tr>
                     <th>Plate</th>
@@ -74,10 +74,10 @@
                                 <span class="text-muted">—</span>
                             {% endfor %}
                         </td>
-                        <td class="text-end">
-                            <a class="btn btn-sm btn-outline-primary" href="{% url 'assets:asset_detail' asset.pk %}">View</a>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-primary" href="{% url 'assets:asset_detail' asset.pk %}" title="View" aria-label="View {{ asset.name }}"><i class="fa-solid fa-eye" aria-hidden="true"></i></a>
                             {% if can_manage %}
-                                <a class="btn btn-sm btn-outline-secondary" href="{% url 'assets:vehicle_update' asset.pk %}">Sheet</a>
+                                <a class="btn btn-sm btn-primary" href="{% url 'assets:vehicle_update' asset.pk %}" title="Edit vehicle sheet" aria-label="Edit vehicle sheet {{ asset.name }}"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i></a>
                             {% endif %}
                         </td>
                     </tr>

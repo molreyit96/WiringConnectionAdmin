@@ -17,9 +17,9 @@
             <div class="d-flex gap-2 mt-3">
                 <button class="btn btn-primary" type="submit">Save</button>
                 {% if lot %}
-                    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_detail' lot.pk %}">Cancel</a>
+                    <a class="btn btn-danger" href="{% url 'assets:consumable_lot_detail' lot.pk %}">Close</a>
                 {% else %}
-                    <a class="btn btn-outline-secondary" href="{% url 'assets:consumable_lot_list' %}">Cancel</a>
+                    <a class="btn btn-danger" href="{% url 'assets:consumable_lot_list' %}">Close</a>
                 {% endif %}
             </div>
         </form>

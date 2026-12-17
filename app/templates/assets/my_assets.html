@@ -66,7 +66,7 @@
 {% endif %}
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm table-striped align-middle mb-0">
+        <table class="table table-sm table-bordered table-striped align-middle mb-0">
             <thead class="table-primary">
                 <tr>
                     <th>Asset</th>
@@ -99,9 +99,9 @@
                                         <form method="post" action="{% url 'assets:my_asset_scan' assignment.pk %}" class="js-scan-form">
                                             {% csrf_token %}
                                             {% if scan.status == 'pending' %}
-                                                <button type="submit" class="btn btn-sm btn-outline-primary js-scan-button" disabled><span class="spinner-border scan-spinner" aria-hidden="true"></span>Waiting for scan…</button>
+                                                <button type="submit" class="btn btn-sm btn-primary js-scan-button" disabled><span class="spinner-border scan-spinner" aria-hidden="true"></span>Waiting for scan…</button>
                                             {% else %}
-                                                <button type="submit" class="btn btn-sm btn-outline-primary js-scan-button">Scan this computer</button>
+                                                <button type="submit" class="btn btn-sm btn-primary js-scan-button">Scan this computer</button>
                                             {% endif %}
                                         </form>
                                         <form method="post" action="{% if scan.status == 'pending' %}{% url 'assets:my_asset_scan_cancel' scan.ticket_id %}{% endif %}" class="js-cancel-form"{% if scan.status != 'pending' %} hidden{% endif %}>

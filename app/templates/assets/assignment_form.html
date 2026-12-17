@@ -19,9 +19,9 @@
             <div class="d-flex gap-2 mt-3">
                 <button class="btn btn-primary" type="submit">Save</button>
                 {% if asset %}
-                    <a class="btn btn-outline-secondary" href="{% url 'assets:asset_detail' asset.pk %}">Cancel</a>
+                    <a class="btn btn-danger" href="{% url 'assets:asset_detail' asset.pk %}">Close</a>
                 {% else %}
-                    <a class="btn btn-outline-secondary" href="{% url 'assets:assignment_list' %}">Cancel</a>
+                    <a class="btn btn-danger" href="{% url 'assets:assignment_list' %}">Close</a>
                 {% endif %}
             </div>
         </form>

@@ -4,9 +4,9 @@
 {% block assets_subtitle %}<p class="text-muted mb-0">{{ report_count }} asset{{ report_count|pluralize }} in the current report.</p>{% endblock %}
 {% block assets_actions %}
     <a class="btn btn-primary" href="{% url 'assets:report_export' %}?{{ request.GET.urlencode }}">Export CSV</a>
-    <a class="btn btn-outline-primary" href="{% url 'assets:report_export_excel' %}?{{ request.GET.urlencode }}">Export Excel</a>
-    <a class="btn btn-outline-primary" href="{% url 'assets:report_export_pdf' %}?{{ request.GET.urlencode }}">Export PDF</a>
-    <a class="btn btn-outline-secondary" href="{% url 'assets:dashboard' %}">Back</a>
+    <a class="btn btn-primary" href="{% url 'assets:report_export_excel' %}?{{ request.GET.urlencode }}">Export Excel</a>
+    <a class="btn btn-primary" href="{% url 'assets:report_export_pdf' %}?{{ request.GET.urlencode }}">Export PDF</a>
+    <a class="btn btn-danger" href="{% url 'assets:dashboard' %}">Close</a>
 {% endblock %}
 
 {% block assets_content %}
@@ -63,7 +63,7 @@
                 <input class="form-control" id="search" name="search" value="{{ filters.search }}" placeholder="Name, serial, inventory, brand or model">
             </div>
             <div class="col-12 d-flex gap-2 justify-content-end">
-                <a class="btn btn-outline-secondary" href="{% url 'assets:report_list' %}">Clear</a>
+                <a class="btn btn-warning" href="{% url 'assets:report_list' %}">Clear</a>
                 <button class="btn btn-primary" type="submit">Filter</button>
             </div>
         </form>
@@ -72,7 +72,7 @@
 
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm table-striped align-middle mb-0">
+        <table class="table table-sm table-bordered table-striped align-middle mb-0">
             <thead class="table-primary">
                 <tr>
                     <th>Inventory</th>
