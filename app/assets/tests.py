@@ -3430,6 +3430,31 @@ class AssetConsumableViewTests(TestCase):
         self.assertContains(filtered, 'LOT-9601')
         self.assertNotContains(filtered, 'LOT-9602')
 
+    def test_project_filters_only_list_projects_with_consumables(self):
+        unused = workOrder.objects.create(
+            prismID='PR-9699',
+            workOrderId='WO-9699-UNUSED',
+            PO='PO-9699',
+            Location=self.location,
+        )
+        ConsumableLot.objects.create(
+            material=self.material,
+            lot_code='FILTER-LOT-1',
+            warehouse=self.warehouse,
+            provider=self.provider,
+            project=self.project,
+            quantity_received=Decimal('1'),
+            quantity_on_hand=Decimal('1'),
+            received_date=date.today(),
+        )
+        self.client.force_login(self.admin_user)
+        for name in ('consumable_lot_list', 'consumable_reconciliation', 'consumable_report'):
+            response = self.client.get(reverse(f'assets:{name}'))
+            projects = list(response.context['projects'])
+            self.assertIn(self.project, projects, name)
+            self.assertNotIn(unused, projects, name)
+            self.assertNotContains(response, 'WO-9699-UNUSED')
+
     def test_consumable_lists_are_paginated(self):
         for index in range(30):
             ConsumableLot.objects.create(

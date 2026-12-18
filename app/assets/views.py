@@ -5,6 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -24,6 +25,7 @@ from assets.models import (
     CaptureTicket,
     ConsumableLot,
     ConsumableMaterial,
+    ConsumableMovement,
     Provider,
     Warehouse,
 )
@@ -1330,7 +1332,14 @@ def _manager_location(user):
 
 
 def _visible_projects(user):
-    projects = workOrder.objects.select_related('Location').order_by('workOrderId', 'id')
+    projects = (
+        workOrder.objects.filter(
+            Q(pk__in=ConsumableLot.objects.values('project_id'))
+            | Q(pk__in=ConsumableMovement.objects.values('project_id'))
+        )
+        .only('id', 'workOrderId', 'Location_id')
+        .order_by('workOrderId', 'id')
+    )
     if permissions.is_admin(user):
         return projects
     employee = permissions.get_employee(user)
