@@ -15,6 +15,7 @@
             <input class="form-control font-monospace" id="issued-token" type="text" value="{{ issued_token }}" readonly>
             <button class="btn btn-primary" id="copy-token" type="button">Copy</button>
         </div>
+        <div class="form-text" id="copy-token-status" aria-live="polite"></div>
     </div>
 {% endif %}
 
@@ -131,10 +132,37 @@
 <script>
     const copyButton = document.getElementById('copy-token');
     if (copyButton) {
-        copyButton.addEventListener('click', () => {
-            const input = document.getElementById('issued-token');
+        const input = document.getElementById('issued-token');
+        const status = document.getElementById('copy-token-status');
+        const showResult = (copied) => {
+            status.textContent = copied
+                ? 'Token copied to the clipboard.'
+                : 'The token could not be copied automatically. It is selected: press Ctrl+C to copy it.';
+            status.className = copied ? 'form-text text-success' : 'form-text text-danger';
+            if (!copied) {
+                input.focus();
+                input.select();
+            }
+        };
+        const legacyCopy = () => {
+            input.focus();
             input.select();
-            navigator.clipboard.writeText(input.value);
+            input.setSelectionRange(0, input.value.length);
+            try {
+                return document.execCommand('copy');
+            } catch (error) {
+                return false;
+            }
+        };
+        copyButton.addEventListener('click', () => {
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(input.value).then(
+                    () => showResult(true),
+                    () => showResult(legacyCopy())
+                );
+            } else {
+                showResult(legacyCopy());
+            }
         });
     }
 </script>
