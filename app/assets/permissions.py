@@ -71,10 +71,7 @@ def can_view_assets(user):
 
 
 def can_view_reports(user):
-    return (
-        (is_admin(user) or is_manager(user) or is_supervisor(user))
-        and not is_read_only(user)
-    )
+    return bool(is_admin(user) or is_manager(user) or is_supervisor(user))
 
 
 def can_access_location(user, location):

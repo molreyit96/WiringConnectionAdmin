@@ -30,7 +30,7 @@ Abreviaturas de rol, calculadas en servidor con permissions.py:
 - **Admin**: `can_manage_assets` ([app/assets/permissions.py:51](../../app/assets/permissions.py#L51)). Súper admin, admin o `is_staff`, siempre que no sea read-only.
 - **Asig**: `can_assign_assets` ([app/assets/permissions.py:55](../../app/assets/permissions.py#L55)). Admin o manager, sin read-only.
 - **Ver**: `can_view_assets` ([app/assets/permissions.py:59](../../app/assets/permissions.py#L59)). Cualquier `Employee` activo, o staff.
-- **Rep**: `can_view_reports` ([app/assets/permissions.py:64](../../app/assets/permissions.py#L64)). Admin, manager o supervisor, sin read-only.
+- **Rep**: `can_view_reports` ([app/assets/permissions.py:73](../../app/assets/permissions.py#L73)). Admin, manager o supervisor, también en read-only. El alcance es el de los listados y el costo nunca aparece para read-only, porque `can_view_cost` lo excluye.
 - **CV**: `can_view_consumables` ([app/assets/permissions.py:98](../../app/assets/permissions.py#L98)). Admin, manager o supervisor; aquí read-only no excluye.
 - **CO**: `can_operate_consumables` ([app/assets/permissions.py:102](../../app/assets/permissions.py#L102)). Admin o manager, sin read-only.
 - **Cat**: `can_manage_catalog` ([app/assets/permissions.py:47](../../app/assets/permissions.py#L47)). Igual que Admin.
@@ -318,7 +318,7 @@ Permite que el empleado actualice la ficha técnica de su propio computador o ta
 |---|---|
 | Todo intento denegado se registra como `denied` ([03:45](../assets-inventory/F0/03-permisos-reglas-flujos.md)) | Las vistas devuelven 403 antes de llamar al servicio ([views.py:45](../../app/assets/views.py#L45)), así que los intentos desde la UI de usuarios sin rol no se auditan. Los `_deny` que ocurren dentro de `transaction.atomic` se revierten (ver Riesgos). |
 | El flag de costo lo asigna quien administra roles, desde el formulario de empleado ([02:465](../assets-inventory/F0/02-modelo-datos.md)) | Se gestiona solo en `/assets/cost-managers/`, y puede hacerlo cualquier admin del módulo. No aparece en ningún formulario de `workOrder`. |
-| Read-only/RRHH: lectura y reportes "según permiso, sin costo" ([03:31](../assets-inventory/F0/03-permisos-reglas-flujos.md)) | `can_view_reports` excluye a todo read-only. Un read-only sin otros flags se trata como empleado común. |
+| Read-only/RRHH: lectura y reportes "según permiso, sin costo" ([03:31](../assets-inventory/F0/03-permisos-reglas-flujos.md)) | Un read-only con flag de admin, manager o supervisor ve los reportes y exportaciones de su alcance, sin costo. Un read-only sin otros flags se trata como empleado común y no tiene reportes. |
 | Usuario final: "solo My Assets" (F5 manual, [manual:46](../assets-inventory/F5/manual-usuario-por-rol.md)) | Cualquier `Employee` puede abrir el dashboard y los listados de activos, uniformes, vehículos y asignaciones, filtrados a sus asignaciones activas. El sidebar le muestra Assets, Uniforms y Vehicles. |
 | Manager y supervisor ven "su localización exacta" ([03:12](../assets-inventory/F0/03-permisos-reglas-flujos.md)) | Además ven todos los activos `available` de la bodega central ([selectors.py:79](../../app/assets/selectors.py#L79)). |
 | Transición `discontinued` → `retired` permitida; `retired` sin salida ([02:490](../assets-inventory/F0/02-modelo-datos.md)) | `move_asset` impide retirar un activo descontinuado ([services.py:676](../../app/assets/services.py#L676)), pero un activo `retired` puede moverse con `return` y volver a `available` ([services.py:695](../../app/assets/services.py#L695)). |

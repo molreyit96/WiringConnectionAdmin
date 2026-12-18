@@ -880,13 +880,12 @@ class AssetViewTests(TestCase):
         'assets:warehouse_list',
         'assets:category_list',
         'assets:capture_device_list',
-        'assets:report_list',
         'assets:consumable_material_list',
         'assets:cost_manager_list',
         'assets:provider_list',
     )
 
-    def test_read_only_menu_hides_screens_it_cannot_open(self):
+    def create_read_only_user(self, **employee_flags):
         readonly_user = User.objects.create_user(
             username='view-readonly',
             password='test',
@@ -900,7 +899,27 @@ class AssetViewTests(TestCase):
             user=readonly_user,
             is_admin=True,
             is_read_only=True,
+            **employee_flags,
         )
+        return readonly_user
+
+    def test_read_only_can_view_and_export_reports_without_cost(self):
+        self.create_asset()
+        readonly_user = self.create_read_only_user(is_asset_cost_manager=True)
+        self.client.force_login(readonly_user)
+        response = self.client.get(reverse('assets:report_list'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'View Laptop')
+        self.assertNotContains(response, 'Acquisition cost')
+        csv_response = self.client.get(reverse('assets:report_export'))
+        self.assertEqual(csv_response.status_code, 200)
+        self.assertNotIn(b'Acquisition cost', csv_response.content)
+        self.assertIn(b'View Laptop', csv_response.content)
+        for name in ('assets:report_export_excel', 'assets:report_export_pdf'):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)
+
+    def test_read_only_menu_hides_screens_it_cannot_open(self):
+        readonly_user = self.create_read_only_user()
         self.client.force_login(readonly_user)
         response = self.client.get(reverse('assets:dashboard'))
         self.assertEqual(response.status_code, 200)
@@ -910,6 +929,7 @@ class AssetViewTests(TestCase):
             self.assertEqual(self.client.get(url).status_code, 403, name)
         self.assertContains(response, f'href="{reverse("assets:asset_list")}"')
         self.assertContains(response, f'href="{reverse("assets:consumable_lot_list")}"')
+        self.assertContains(response, f'href="{reverse("assets:report_list")}"')
 
     def test_admin_menu_shows_restricted_screens(self):
         self.client.force_login(self.admin_user)
