@@ -256,7 +256,8 @@ def asset_update(request, asset_id):
     )
     if request.method == 'POST' and form.is_valid():
         try:
-            services.update_asset(request.user, asset, form.cleaned_data, request=request)
+            stored_asset = Asset.objects.select_related('category', 'current_warehouse').get(pk=asset.pk)
+            services.update_asset(request.user, stored_asset, form.cleaned_data, request=request)
             messages.success(request, 'Asset updated.')
             return redirect('assets:asset_detail', asset_id=asset.pk)
         except services.AssetServiceError as exc:

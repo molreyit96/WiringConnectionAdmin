@@ -694,6 +694,93 @@ class AssetViewTests(TestCase):
             },
         )
 
+    def asset_update_payload(self, asset, **overrides):
+        payload = {
+            'category': asset.category_id,
+            'name': asset.name,
+            'description': asset.description or '',
+            'brand': asset.brand or '',
+            'model': asset.model or '',
+            'serial_number': asset.serial_number or '',
+            'inventory_number': asset.inventory_number or '',
+            'current_warehouse': asset.current_warehouse_id,
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_asset_update_view_records_changed_fields(self):
+        asset = self.create_asset()
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:asset_update', args=[asset.pk]),
+            self.asset_update_payload(asset, name='View Laptop Renamed'),
+        )
+        self.assertEqual(response.status_code, 302)
+        version = AssetVersion.objects.filter(asset=asset).order_by('-version_number').first()
+        self.assertEqual(
+            version.changed_fields.get('name'),
+            {'before': 'View Laptop', 'after': 'View Laptop Renamed'},
+        )
+        audit = AssetAuditLog.objects.filter(
+            entity_type='asset',
+            entity_id=str(asset.pk),
+            action='update',
+        ).latest('created_at')
+        self.assertEqual(audit.before['name'], 'View Laptop')
+        self.assertEqual(audit.after['name'], 'View Laptop Renamed')
+
+    def test_asset_update_view_records_cost_change(self):
+        asset = self.create_asset()
+        self.admin.is_asset_cost_manager = True
+        self.admin.save(update_fields=('is_asset_cost_manager',))
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:asset_update', args=[asset.pk]),
+            self.asset_update_payload(asset, acquisition_cost='150.00'),
+        )
+        self.assertEqual(response.status_code, 302)
+        asset.refresh_from_db()
+        self.assertEqual(asset.acquisition_cost, Decimal('150.00'))
+        self.assertIsNotNone(asset.cost_updated_at)
+        self.assertEqual(asset.cost_updated_by, self.admin_user)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='cost',
+                entity_id=str(asset.pk),
+                action='cost_change',
+            ).exists()
+        )
+
+    def test_asset_update_view_warehouse_change_creates_transfer(self):
+        asset = self.create_asset()
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:asset_update', args=[asset.pk]),
+            self.asset_update_payload(asset, current_warehouse=self.secondary_warehouse.pk),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            WarehouseMovement.objects.filter(
+                asset=asset,
+                movement_type='transfer',
+                from_warehouse=self.warehouse,
+                to_warehouse=self.secondary_warehouse,
+            ).exists()
+        )
+
+    def test_asset_update_view_rejects_warehouse_change_with_active_assignment(self):
+        asset = self.create_asset()
+        services.assign_asset(self.admin_user, asset, self.plain_employee, self.location)
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:asset_update', args=[asset.pk]),
+            self.asset_update_payload(asset, current_warehouse=self.secondary_warehouse.pk),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Return or reassign the active assignment')
+        asset.refresh_from_db()
+        self.assertEqual(asset.current_warehouse, self.warehouse)
+
     def test_dashboard_renders_for_admin(self):
         self.client.force_login(self.admin_user)
         response = self.client.get(reverse('assets:dashboard'))
