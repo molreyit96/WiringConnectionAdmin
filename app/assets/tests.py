@@ -890,6 +890,35 @@ class AssetViewTests(TestCase):
         self.assertLess(html.index('id="id_employee"'), error_at)
         self.assertLess(error_at, html.index('for="id_location"'))
 
+    def assert_submenu_open(self, response, submenu_id):
+        self.assertContains(response, f'show" id="{submenu_id}"', status_code=response.status_code)
+
+    def test_setup_menu_stays_open_after_renewing_capture_token(self):
+        device, _ = services.issue_capture_device(
+            self.plain_user,
+            'View Laptop',
+            'view-laptop-001',
+            created_by=self.admin_user,
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:capture_device_renew', args=[device.pk]),
+            {'expires_in': '30'},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assert_submenu_open(response, 'assetInvSetupSubmenu')
+
+    def test_inventory_menu_stays_open_on_photo_and_consumable_report(self):
+        asset = self.create_asset()
+        self.client.force_login(self.admin_user)
+        for url in (
+            reverse('assets:asset_photo_add', args=[asset.pk]),
+            reverse('assets:consumable_report'),
+        ):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200, url)
+            self.assert_submenu_open(response, 'assetInvInventorySubmenu')
+
     def test_forbidden_page_keeps_menu_and_way_back(self):
         self.client.force_login(self.plain_user)
         response = self.client.get(reverse('assets:warehouse_list'))

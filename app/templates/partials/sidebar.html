@@ -55,15 +55,14 @@
 
         <!--Asset Inventory Menu-->
         {% if emp or user.is_staff %}
-        {% with rm=request.resolver_match.url_name|default:'' %}
         <li class="active">
           <a href="#assetInventorySubmenu" data-toggle="collapse" aria-expanded="{% if request.resolver_match and request.resolver_match.app_name == 'assets' %}true{% else %}false{% endif %}" class="dropdown-toggle{% if not request.resolver_match or request.resolver_match.app_name != 'assets' %} collapsed{% endif %}"><span class="fa fa-boxes-stacked"></span> Asset Inventory</a>
           <ul class="collapse list-unstyled{% if request.resolver_match and request.resolver_match.app_name == 'assets' %} show{% endif %}" id="assetInventorySubmenu" data-parent="#sidebar">
             <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:dashboard' %}"><i class="icon ion-md-speedometer"></i> Dashboard</a></li>
 
             <li>
-              <a href="#assetInvInventorySubmenu" data-toggle="collapse" aria-expanded="{% if rm == 'asset_list' or rm == 'asset_create' or rm == 'asset_detail' or rm == 'asset_update' or rm == 'asset_move' or rm == 'asset_discontinue' or rm == 'assign_asset' or rm == 'uniform_list' or rm == 'uniform_create' or rm == 'uniform_replace' or rm == 'vehicle_list' or rm == 'vehicle_create' or rm == 'vehicle_update' or rm == 'vehicle_assign' or rm == 'vehicle_return' or rm == 'consumable_lot_list' or rm == 'consumable_lot_detail' or rm == 'consumable_receive' or rm == 'consumable_consume' or rm == 'consumable_return' or rm == 'consumable_adjust' or rm == 'consumable_material_list' or rm == 'consumable_material_create' or rm == 'consumable_material_update' %}true{% else %}false{% endif %}" class="dropdown-toggle d-block text-light p-2{% if rm != 'asset_list' and rm != 'asset_create' and rm != 'asset_detail' and rm != 'asset_update' and rm != 'asset_move' and rm != 'asset_discontinue' and rm != 'assign_asset' and rm != 'uniform_list' and rm != 'uniform_create' and rm != 'uniform_replace' and rm != 'vehicle_list' and rm != 'vehicle_create' and rm != 'vehicle_update' and rm != 'vehicle_assign' and rm != 'vehicle_return' and rm != 'consumable_lot_list' and rm != 'consumable_lot_detail' and rm != 'consumable_receive' and rm != 'consumable_consume' and rm != 'consumable_return' and rm != 'consumable_adjust' and rm != 'consumable_material_list' and rm != 'consumable_material_create' and rm != 'consumable_material_update' %} collapsed{% endif %}"><i class="icon ion-md-cube"></i> Inventory</a>
-              <ul class="collapse list-unstyled pl-3{% if rm == 'asset_list' or rm == 'asset_create' or rm == 'asset_detail' or rm == 'asset_update' or rm == 'asset_move' or rm == 'asset_discontinue' or rm == 'assign_asset' or rm == 'uniform_list' or rm == 'uniform_create' or rm == 'uniform_replace' or rm == 'vehicle_list' or rm == 'vehicle_create' or rm == 'vehicle_update' or rm == 'vehicle_assign' or rm == 'vehicle_return' or rm == 'consumable_lot_list' or rm == 'consumable_lot_detail' or rm == 'consumable_receive' or rm == 'consumable_consume' or rm == 'consumable_return' or rm == 'consumable_adjust' or rm == 'consumable_material_list' or rm == 'consumable_material_create' or rm == 'consumable_material_update' %} show{% endif %}" id="assetInvInventorySubmenu" data-parent="#assetInventorySubmenu">
+              <a href="#assetInvInventorySubmenu" data-toggle="collapse" aria-expanded="{% if asset_nav.group == 'inventory' %}true{% else %}false{% endif %}" class="dropdown-toggle d-block text-light p-2{% if asset_nav.group != 'inventory' %} collapsed{% endif %}"><i class="icon ion-md-cube"></i> Inventory</a>
+              <ul class="collapse list-unstyled pl-3{% if asset_nav.group == 'inventory' %} show{% endif %}" id="assetInvInventorySubmenu" data-parent="#assetInventorySubmenu">
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:asset_list' %}"><i class="icon ion-md-cube"></i> Assets</a></li>
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:uniform_list' %}"><i class="icon ion-md-shirt"></i> Uniforms</a></li>
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:vehicle_list' %}"><i class="icon ion-md-car"></i> Vehicles</a></li>
@@ -77,8 +76,8 @@
             </li>
 
             <li>
-              <a href="#assetInvPeopleSubmenu" data-toggle="collapse" aria-expanded="{% if rm == 'my_assets' or rm == 'cost_manager_list' or rm == 'cost_manager_toggle' or rm == 'provider_list' or rm == 'provider_create' or rm == 'provider_update' or rm == 'provider_toggle' %}true{% else %}false{% endif %}" class="dropdown-toggle d-block text-light p-2{% if rm != 'my_assets' and rm != 'cost_manager_list' and rm != 'cost_manager_toggle' and rm != 'provider_list' and rm != 'provider_create' and rm != 'provider_update' and rm != 'provider_toggle' %} collapsed{% endif %}"><i class="icon ion-md-people"></i> People</a>
-              <ul class="collapse list-unstyled pl-3{% if rm == 'my_assets' or rm == 'cost_manager_list' or rm == 'cost_manager_toggle' or rm == 'provider_list' or rm == 'provider_create' or rm == 'provider_update' or rm == 'provider_toggle' %} show{% endif %}" id="assetInvPeopleSubmenu" data-parent="#assetInventorySubmenu">
+              <a href="#assetInvPeopleSubmenu" data-toggle="collapse" aria-expanded="{% if asset_nav.group == 'people' %}true{% else %}false{% endif %}" class="dropdown-toggle d-block text-light p-2{% if asset_nav.group != 'people' %} collapsed{% endif %}"><i class="icon ion-md-people"></i> People</a>
+              <ul class="collapse list-unstyled pl-3{% if asset_nav.group == 'people' %} show{% endif %}" id="assetInvPeopleSubmenu" data-parent="#assetInventorySubmenu">
                 {% if emp %}
                   <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:my_assets' %}"><i class="icon ion-md-person"></i> My Assets</a></li>
                 {% endif %}
@@ -93,8 +92,8 @@
 
             {% if asset_nav.can_view_consumables %}
             <li>
-              <a href="#assetInvOpsSubmenu" data-toggle="collapse" aria-expanded="{% if rm == 'consumable_reconciliation' or rm == 'assignment_list' or rm == 'assignment_return' or rm == 'assignment_reassign' %}true{% else %}false{% endif %}" class="dropdown-toggle d-block text-light p-2{% if rm != 'consumable_reconciliation' and rm != 'assignment_list' and rm != 'assignment_return' and rm != 'assignment_reassign' %} collapsed{% endif %}"><i class="icon ion-md-git-compare"></i> Operations</a>
-              <ul class="collapse list-unstyled pl-3{% if rm == 'consumable_reconciliation' or rm == 'assignment_list' or rm == 'assignment_return' or rm == 'assignment_reassign' %} show{% endif %}" id="assetInvOpsSubmenu" data-parent="#assetInventorySubmenu">
+              <a href="#assetInvOpsSubmenu" data-toggle="collapse" aria-expanded="{% if asset_nav.group == 'operations' %}true{% else %}false{% endif %}" class="dropdown-toggle d-block text-light p-2{% if asset_nav.group != 'operations' %} collapsed{% endif %}"><i class="icon ion-md-git-compare"></i> Operations</a>
+              <ul class="collapse list-unstyled pl-3{% if asset_nav.group == 'operations' %} show{% endif %}" id="assetInvOpsSubmenu" data-parent="#assetInventorySubmenu">
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:consumable_reconciliation' %}"><i class="icon ion-md-git-compare"></i> Reconciliation</a></li>
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:assignment_list' %}"><i class="icon ion-md-swap"></i> Assignments</a></li>
               </ul>
@@ -103,8 +102,8 @@
 
             {% if asset_nav.can_manage %}
             <li>
-              <a href="#assetInvSetupSubmenu" data-toggle="collapse" aria-expanded="{% if rm == 'warehouse_list' or rm == 'warehouse_create' or rm == 'warehouse_update' or rm == 'warehouse_toggle' or rm == 'category_list' or rm == 'category_create' or rm == 'category_update' or rm == 'category_toggle' or rm == 'capture_device_list' or rm == 'capture_device_revoke' %}true{% else %}false{% endif %}" class="dropdown-toggle d-block text-light p-2{% if rm != 'warehouse_list' and rm != 'warehouse_create' and rm != 'warehouse_update' and rm != 'warehouse_toggle' and rm != 'category_list' and rm != 'category_create' and rm != 'category_update' and rm != 'category_toggle' and rm != 'capture_device_list' and rm != 'capture_device_revoke' %} collapsed{% endif %}"><i class="icon ion-md-settings"></i> Setup</a>
-              <ul class="collapse list-unstyled pl-3{% if rm == 'warehouse_list' or rm == 'warehouse_create' or rm == 'warehouse_update' or rm == 'warehouse_toggle' or rm == 'category_list' or rm == 'category_create' or rm == 'category_update' or rm == 'category_toggle' or rm == 'capture_device_list' or rm == 'capture_device_revoke' %} show{% endif %}" id="assetInvSetupSubmenu" data-parent="#assetInventorySubmenu">
+              <a href="#assetInvSetupSubmenu" data-toggle="collapse" aria-expanded="{% if asset_nav.group == 'setup' %}true{% else %}false{% endif %}" class="dropdown-toggle d-block text-light p-2{% if asset_nav.group != 'setup' %} collapsed{% endif %}"><i class="icon ion-md-settings"></i> Setup</a>
+              <ul class="collapse list-unstyled pl-3{% if asset_nav.group == 'setup' %} show{% endif %}" id="assetInvSetupSubmenu" data-parent="#assetInventorySubmenu">
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:warehouse_list' %}"><i class="icon ion-md-home"></i> Warehouses</a></li>
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:category_list' %}"><i class="icon ion-md-pricetags"></i> Categories</a></li>
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:capture_device_list' %}"><i class="icon ion-md-finger-print"></i> Capture Devices</a></li>
@@ -117,7 +116,6 @@
             {% endif %}
           </ul>
         </li>
-        {% endwith %}
         {% endif %}
 
         <!--Catalog Menu-->
