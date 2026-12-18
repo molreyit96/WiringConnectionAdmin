@@ -215,5 +215,7 @@ urlpatterns = [
         path('assets/', include('assets.urls')),
     ]
 
+handler403 = 'authentication.views.permission_denied'
+
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL,document_root=settings.MEDIA_ROOT, )

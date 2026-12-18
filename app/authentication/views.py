@@ -343,3 +343,15 @@ def change_password(request):
                 'error': 'Passwords do not match.'
             })
     return render(request, 'change_password.html')
+
+def permission_denied(request, exception=None):
+    emp = None
+    if request.user.is_authenticated:
+        emp = woModels.Employee.objects.filter(user=request.user).first()
+    context = {
+        'emp': emp,
+        'per': woModels.period.objects.filter(status__in=(1, 2)).first(),
+        'message': str(exception) if exception else '',
+        'in_assets': request.path.startswith('/assets/'),
+    }
+    return render(request, '403.html', context, status=403)

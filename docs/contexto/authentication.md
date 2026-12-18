@@ -20,6 +20,7 @@ La app `authentication` cubre el inicio y cierre de sesión, la recuperación de
 | `/change-password/` | `change_password` ([app/app/urls.py:211](../../app/app/urls.py#L211)) | `change_password.html` / `change_password_done.html` (extienden `index.html`) | GET, POST | Usuario autenticado ([app/authentication/views.py:331](../../app/authentication/views.py#L331)) |
 | `/admin/` | `admin.site.urls` con tema `jazzmin` ([app/app/urls.py:12](../../app/app/urls.py#L12), [app/app/settings.py:52](../../app/app/settings.py#L52)) | Admin de Django | GET, POST | `is_staff` (comportamiento estándar del admin) |
 | `/login_audit/` | `workOrder.views.login_audit` ([app/app/urls.py:194](../../app/app/urls.py#L194)) | `login_audit.html` | GET, POST | Solo referencia: ver [workorder-catalogos.md](workorder-catalogos.md) |
+| (cualquier 403) | `handler403` → `permission_denied` ([app/app/urls.py:218](../../app/app/urls.py#L218), [app/authentication/views.py:347](../../app/authentication/views.py#L347)) | `403.html` (extiende `index.html`) | Cualquiera | Se usa cuando una vista lanza `PermissionDenied`. Conserva menú y navbar (carga `emp` y `per`), muestra el mensaje de la excepción y ofrece **Go back**, **Home** y, bajo `/assets/`, el dashboard de inventario. Las vistas que devuelven `HttpResponseForbidden` directamente no pasan por aquí |
 | `''` (inalcanzable) | `LoginView` con `BootstrapAuthenticationForm` ([app/app/urls.py:196-206](../../app/app/urls.py#L196)) | `login.html` | — | Ninguno: la ruta `''` de la línea 193 la tapa |
 
 ## Modelos

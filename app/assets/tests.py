@@ -876,6 +876,21 @@ class AssetViewTests(TestCase):
         self.assertContains(response, 'Outside Person')
         self.assertContains(response, 'View Other')
 
+    def test_forbidden_page_keeps_menu_and_way_back(self):
+        self.client.force_login(self.plain_user)
+        response = self.client.get(reverse('assets:warehouse_list'))
+        self.assertEqual(response.status_code, 403)
+        self.assertTemplateUsed(response, '403.html')
+        self.assertContains(response, 'Access denied', status_code=403)
+        self.assertContains(
+            response,
+            'You do not have permission to manage asset inventory.',
+            status_code=403,
+        )
+        self.assertContains(response, 'Asset Inventory', status_code=403)
+        self.assertContains(response, f'href="{reverse("assets:dashboard")}"', status_code=403)
+        self.assertContains(response, 'href="/home/"', status_code=403)
+
     RESTRICTED_MENU_URLS = (
         'assets:warehouse_list',
         'assets:category_list',

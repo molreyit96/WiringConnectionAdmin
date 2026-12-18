@@ -1,0 +1,20 @@
+{% extends 'index.html' %}
+
+{% block container %}
+<div class="container py-5">
+    <div class="card shadow-sm mx-auto" style="max-width: 640px;">
+        <div class="card-body p-4">
+            <h1 class="h3 mb-3"><i class="icon ion-md-lock mr-2"></i>Access denied</h1>
+            <p class="mb-2">You do not have permission to open this page.</p>
+            {% if message %}<p class="text-muted mb-4">{{ message }}</p>{% endif %}
+            <div class="d-flex flex-wrap" style="gap: .5rem;">
+                <button type="button" class="btn btn-secondary" onclick="history.back()">Go back</button>
+                {% if in_assets %}
+                    <a class="btn btn-primary" href="{% url 'assets:dashboard' %}">Asset Inventory dashboard</a>
+                {% endif %}
+                <a class="btn btn-primary" href="/home/">Home</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
