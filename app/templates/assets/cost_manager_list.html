@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}Asset Cost Permissions{% endblock %}
-{% block assets_subtitle %}<p class="text-muted mb-0">Cost visibility is explicit and is not inherited from administrator roles. Only super administrators or users with cost permission can change it, and never their own.</p>{% endblock %}
+{% block assets_subtitle %}<div class="alert alert-info py-2 assets-page-context" role="note">Cost visibility is explicit and is not inherited from administrator roles. Only super administrators or users with cost permission can change it, and never their own.</div>{% endblock %}
 {% block assets_actions %}
     <a class="btn btn-danger" href="{% url 'assets:dashboard' %}">Close</a>
 {% endblock %}

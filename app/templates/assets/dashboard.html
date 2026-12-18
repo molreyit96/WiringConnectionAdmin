@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}Asset Inventory{% endblock %}
-{% block assets_subtitle %}<p class="text-muted mb-0">Inventory, assignments and warehouse control.</p>{% endblock %}
+{% block assets_subtitle %}<p class="mb-3 assets-page-lead">Inventory, assignments and warehouse control.</p>{% endblock %}
 {% block assets_actions %}
     {% if can_manage %}
         <a class="btn btn-primary" href="{% url 'assets:asset_create' %}">New Asset</a>
@@ -16,39 +16,39 @@
 {% block assets_content %}
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100"><div class="card-body">
-            <div class="text-muted small">Assets</div>
-            <div class="fs-3 fw-semibold">{{ assets_total }}</div>
+        <div class="card h-100 assets-kpi"><div class="card-body">
+            <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i></span><span class="assets-kpi-label">Assets</span></div>
+            <div class="assets-kpi-value">{{ assets_total }}</div>
         </div></div>
     </div>
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100"><div class="card-body">
-            <div class="text-muted small">Available</div>
-            <div class="fs-3 fw-semibold text-success">{{ assets_available }}</div>
+        <div class="card h-100 assets-kpi assets-kpi-success"><div class="card-body">
+            <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span><span class="assets-kpi-label">Available</span></div>
+            <div class="assets-kpi-value">{{ assets_available }}</div>
         </div></div>
     </div>
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100"><div class="card-body">
-            <div class="text-muted small">Assigned</div>
-            <div class="fs-3 fw-semibold text-primary">{{ assets_assigned }}</div>
+        <div class="card h-100 assets-kpi assets-kpi-primary"><div class="card-body">
+            <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-user-tag" aria-hidden="true"></i></span><span class="assets-kpi-label">Assigned</span></div>
+            <div class="assets-kpi-value">{{ assets_assigned }}</div>
         </div></div>
     </div>
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100"><div class="card-body">
-            <div class="text-muted small">Discontinued / retired</div>
-            <div class="fs-3 fw-semibold text-secondary">{{ assets_discontinued }}</div>
+        <div class="card h-100 assets-kpi assets-kpi-secondary"><div class="card-body">
+            <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-box-archive" aria-hidden="true"></i></span><span class="assets-kpi-label">Discontinued / retired</span></div>
+            <div class="assets-kpi-value">{{ assets_discontinued }}</div>
         </div></div>
     </div>
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100"><div class="card-body">
-            <div class="text-muted small">Active assignments</div>
-            <div class="fs-3 fw-semibold">{{ assignments_active }}</div>
+        <div class="card h-100 assets-kpi assets-kpi-indigo"><div class="card-body">
+            <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-handshake" aria-hidden="true"></i></span><span class="assets-kpi-label">Active assignments</span></div>
+            <div class="assets-kpi-value">{{ assignments_active }}</div>
         </div></div>
     </div>
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100"><div class="card-body">
-            <div class="text-muted small">Pending returns</div>
-            <div class="fs-3 fw-semibold text-warning">{{ assignments_pending_return }}</div>
+        <div class="card h-100 assets-kpi assets-kpi-warning"><div class="card-body">
+            <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></span><span class="assets-kpi-label">Pending returns</span></div>
+            <div class="assets-kpi-value">{{ assignments_pending_return }}</div>
         </div></div>
     </div>
 </div>
@@ -61,7 +61,7 @@
                 <a class="btn btn-sm btn-light" href="{% url 'assets:assignment_list' %}">View all</a>
             </div>
             <div class="table-responsive">
-                <table class="table table-sm table-bordered table-striped mb-0">
+                <table class="table table-sm assets-table mb-0">
                     <thead>
                         <tr>
                             <th>Asset</th>
@@ -76,7 +76,7 @@
                                 <td><a href="{% url 'assets:asset_detail' assignment.asset_id %}">{{ assignment.asset.name }}</a></td>
                                 <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</td>
                                 <td>{{ assignment.location.name }}</td>
-                                <td>{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
+                                <td class="assets-table-date">{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
                             </tr>
                         {% empty %}
                             <tr><td colspan="4" class="text-center text-muted py-4">No active assignments.</td></tr>
@@ -93,7 +93,7 @@
                 <a class="btn btn-sm btn-light" href="{% url 'assets:assignment_list' %}?scope=pending">View all</a>
             </div>
             <div class="table-responsive">
-                <table class="table table-sm table-bordered table-striped mb-0">
+                <table class="table table-sm assets-table mb-0">
                     <thead>
                         <tr>
                             <th>Asset</th>

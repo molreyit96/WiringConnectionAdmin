@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}Capture Devices{% endblock %}
-{% block assets_subtitle %}<p class="text-muted mb-0">Issue and revoke agent tokens. Tokens are stored hashed and shown only once.</p>{% endblock %}
+{% block assets_subtitle %}<div class="alert alert-info py-2 assets-page-context" role="note">Issue and revoke agent tokens. Tokens are stored hashed and shown only once.</div>{% endblock %}
 {% block assets_actions %}
     <a class="btn btn-danger" href="{% url 'assets:dashboard' %}">Close</a>
 {% endblock %}

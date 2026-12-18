@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}{{ lot.material.name }} · {{ lot.lot_code }}{% endblock %}
-{% block assets_subtitle %}<p class="text-muted mb-0">{{ lot.warehouse.name }} · {{ lot.provider.name }} · {% if lot.project %}{{ lot.project.workOrderId }}{% else %}No project{% endif %}</p>{% endblock %}
+{% block assets_subtitle %}<p class="text-muted mb-3 assets-page-context">{{ lot.warehouse.name }} · {{ lot.provider.name }} · {% if lot.project %}{{ lot.project.workOrderId }}{% else %}No project{% endif %}</p>{% endblock %}
 {% block assets_actions %}
     {% if can_operate %}
         <a class="btn btn-primary" href="{% url 'assets:consumable_consume' lot.pk %}">Consume</a>

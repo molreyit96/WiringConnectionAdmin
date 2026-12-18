@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}{{ asset.name }}{% endblock %}
-{% block assets_subtitle %}<p class="text-muted mb-0">{{ asset.category.name }} · {{ asset.get_status_display }} · {{ asset.current_warehouse.name }}</p>{% endblock %}
+{% block assets_subtitle %}<p class="text-muted mb-3 assets-page-context">{{ asset.category.name }} · {{ asset.get_status_display }} · {{ asset.current_warehouse.name }}</p>{% endblock %}
 {% block assets_actions %}
     {% if can_manage %}
         <a class="btn btn-primary" href="{% url 'assets:asset_update' asset.pk %}">Edit</a>

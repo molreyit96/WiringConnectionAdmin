@@ -3,8 +3,30 @@
 
 {% block container %}
 <style>
-    .assets-page-header .text-muted { color: rgba(247, 249, 255, 0.85) !important; }
-    .assets-page-header h6 { margin-bottom: 0; }
+    .assets-page .card-header { padding: 0.5rem 1rem; font-size: 1rem; font-weight: 500; }
+    .assets-page .assets-page-header { padding: 0.75rem 1.25rem; }
+    .assets-page .assets-page-header h6 { font-size: 1.25rem; font-weight: 500; margin-bottom: 0; }
+    .assets-page > .card > .card-body { padding: 1.25rem; }
+    .assets-page-context { font-size: 0.875rem; }
+    .assets-page-lead { color: #37474f !important; font-size: 0.9375rem; border-left: 3px solid #006079; padding: 0.15rem 0 0.15rem 0.75rem; }
+    .assets-kpi { --kpi: #006079; --kpi-bg: #e0eef1; border: 1px solid #e3e8ec; border-left: 4px solid var(--kpi); border-radius: 0.5rem; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08); }
+    .assets-kpi .card-body { padding: 0.9rem 1rem; }
+    .assets-kpi-head { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.4rem; }
+    .assets-kpi-icon { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--kpi-bg); color: var(--kpi); font-size: 0.95rem; }
+    .assets-kpi-label { font-size: 0.8125rem; font-weight: 600; color: #546e7a; line-height: 1.2; }
+    .assets-kpi-value { font-size: 2rem; font-weight: 700; color: #1f2d3d; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .assets-kpi-success { --kpi: #14a44d; --kpi-bg: #e3f5ea; }
+    .assets-kpi-primary { --kpi: #1266f1; --kpi-bg: #e4edfd; }
+    .assets-kpi-secondary { --kpi: #6c757d; --kpi-bg: #eceef0; }
+    .assets-kpi-indigo { --kpi: #3b5bdb; --kpi-bg: #e7ebfb; }
+    .assets-kpi-warning { --kpi: #d48806; --kpi-bg: #fbf0dc; }
+    .assets-table thead th { background: #eef4f6; color: #004b5f; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; border-bottom: 2px solid #006079 !important; padding: 0.6rem 0.75rem; }
+    .assets-table td { padding: 0.6rem 0.75rem; border-color: #e9eef1 !important; vertical-align: middle; }
+    .assets-table tbody tr > * { background: #fff; }
+    .assets-table tbody tr:nth-of-type(odd) > * { background: #f8fbfc; }
+    .assets-table tbody tr:hover > * { background: #e6f2f5; }
+    .assets-table td a { font-weight: 500; text-decoration: none; }
+    .assets-table td.assets-table-date { color: #546e7a; font-variant-numeric: tabular-nums; white-space: nowrap; }
 </style>
 <div class="container-fluid assets-page">
     <div class="d-flex flex-wrap justify-content-end gap-2 my-3">{% block assets_actions %}{% endblock %}</div>
@@ -21,9 +43,9 @@
     <div class="card mb-3">
         <div class="card-header card-header-wc assets-page-header">
             <h6>{% block assets_title %}Asset Inventory{% endblock %}</h6>
-            {% block assets_subtitle %}{% endblock %}
         </div>
         <div class="card-body">
+            {% block assets_subtitle %}{% endblock %}
             {% block assets_content %}{% endblock %}
         </div>
     </div>

@@ -2,7 +2,7 @@
 
 {% block assets_title %}{{ title }}{% endblock %}
 {% block assets_subtitle %}
-    <p class="text-muted mb-0">
+    <p class="text-muted mb-3 assets-page-context">
         {% if asset %}{{ asset.name }} · {{ asset.category.name }}{% elif assignment %}{{ assignment.asset.name }} · currently {{ assignment.employee.first_name }} {{ assignment.employee.last_name }}{% endif %}
     </p>
 {% endblock %}

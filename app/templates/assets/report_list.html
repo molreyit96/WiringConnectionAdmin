@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}Asset Reports{% endblock %}
-{% block assets_subtitle %}<p class="text-muted mb-0">{{ report_count }} asset{{ report_count|pluralize }} in the current report.</p>{% endblock %}
+{% block assets_subtitle %}<p class="text-muted mb-3 assets-page-context">{{ report_count }} asset{{ report_count|pluralize }} in the current report.</p>{% endblock %}
 {% block assets_actions %}
     <a class="btn btn-primary" href="{% url 'assets:report_export' %}?{{ request.GET.urlencode }}">Export CSV</a>
     <a class="btn btn-primary" href="{% url 'assets:report_export_excel' %}?{{ request.GET.urlencode }}">Export Excel</a>
