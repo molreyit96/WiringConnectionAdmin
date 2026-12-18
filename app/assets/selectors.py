@@ -6,7 +6,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
-from workOrder.models import Employee, Locations, employeeLocation
+from workOrder.models import Employee, Locations, employeeLocation, workOrder
 
 from assets import permissions
 from assets.models import (
@@ -679,3 +679,14 @@ def scan_ticket_status(ticket, now=None):
         'finished': status != 'pending',
     }
 
+
+def search_work_orders(query, location=None, limit=20):
+    query = (query or '').strip()
+    if len(query) < 2:
+        return []
+    orders = workOrder.objects.select_related('Location').filter(
+        Q(workOrderId__icontains=query) | Q(prismID__icontains=query) | Q(PO__icontains=query)
+    )
+    if location is not None:
+        orders = orders.filter(Location=location)
+    return list(orders.order_by('workOrderId', 'id')[:limit])

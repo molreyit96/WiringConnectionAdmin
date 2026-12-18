@@ -25,4 +25,50 @@
         </form>
     </div>
 </div>
+<script>
+document.querySelectorAll('[data-work-order-search]').forEach(function (input) {
+    var select = document.getElementById(input.getAttribute('aria-controls'));
+    var status = document.getElementById(select.id + '_status');
+    var url = input.getAttribute('data-work-order-search');
+    var timer = null;
+    var controller = null;
+
+    function setOptions(results) {
+        var current = select.options[select.selectedIndex];
+        var keep = current && current.value && !results.some(function (item) { return String(item.id) === current.value; }) ? current : null;
+        select.innerHTML = '';
+        select.add(new Option('---------', ''));
+        if (keep) { select.add(new Option(keep.text, keep.value, true, true)); }
+        results.forEach(function (item) {
+            select.add(new Option(item.label, item.id, false, current && String(item.id) === current.value));
+        });
+    }
+
+    input.addEventListener('input', function () {
+        clearTimeout(timer);
+        var query = input.value.trim();
+        if (query.length < 2) {
+            status.textContent = query.length ? 'Type at least 2 characters.' : '';
+            return;
+        }
+        timer = setTimeout(function () {
+            if (controller) { controller.abort(); }
+            controller = new AbortController();
+            status.textContent = 'Searching…';
+            fetch(url + '?q=' + encodeURIComponent(query), {signal: controller.signal, headers: {'Accept': 'application/json'}})
+                .then(function (response) { if (!response.ok) { throw new Error(response.status); } return response.json(); })
+                .then(function (data) {
+                    setOptions(data.results);
+                    status.textContent = data.results.length
+                        ? data.results.length + ' work order' + (data.results.length === 1 ? '' : 's') + ' found' + (data.results.length === 20 ? ' (first 20, refine the search)' : '') + '. Choose one below.'
+                        : 'No work orders match "' + query + '".';
+                    if (data.results.length === 1) { select.value = String(data.results[0].id); }
+                })
+                .catch(function (error) {
+                    if (error.name !== 'AbortError') { status.textContent = 'Search failed. Try again.'; }
+                });
+        }, 250);
+    });
+});
+</script>
 {% endblock %}

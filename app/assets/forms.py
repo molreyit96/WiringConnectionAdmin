@@ -2,7 +2,9 @@ from decimal import Decimal
 
 from django import forms
 from django.db import models
+from django.urls import reverse_lazy
 from django.utils import timezone
+from django.utils.html import format_html
 
 from workOrder.models import Employee, Locations, workOrder
 
@@ -18,6 +20,38 @@ from assets.models import (
     VehicleDetail,
     Warehouse,
 )
+
+
+def work_order_label(order):
+    location = order.Location.name if order.Location_id else 'No location'
+    return f'{order.workOrderId} · {order.prismID or "—"} · {location}'
+
+
+class WorkOrderSearchSelect(forms.Select):
+    def __init__(self, search_url='', attrs=None):
+        super().__init__(attrs)
+        self.search_url = search_url
+
+    def optgroups(self, name, value, attrs=None):
+        selected = [item for item in value if item]
+        options = [self.create_option(name, '', '---------', not selected, 0)]
+        if selected:
+            order = workOrder.objects.select_related('Location').filter(pk__in=selected).first()
+            if order:
+                options.append(self.create_option(name, str(order.pk), work_order_label(order), True, 1))
+        return [(None, options, 0)]
+
+    def render(self, name, value, attrs=None, renderer=None):
+        select_id = (attrs or {}).get('id') or self.attrs.get('id') or f'id_{name}'
+        search = format_html(
+            '<input type="search" class="form-control assets-search-input mb-2" id="{0}_search" autocomplete="off" '
+            'placeholder="Type at least 2 characters of the work order, PRISM ID or PO" '
+            'aria-label="Search work orders" aria-controls="{0}" data-work-order-search="{1}">'
+            '<p class="form-text mt-0 mb-1" id="{0}_status" aria-live="polite"></p>',
+            select_id,
+            self.search_url,
+        )
+        return search + super().render(name, value, attrs, renderer)
 
 
 class AssetFormMixin:
@@ -516,6 +550,7 @@ class ConsumableReceiptForm(AssetFormMixin, forms.Form):
         queryset=workOrder.objects.none(),
         required=False,
         label='Project / work order',
+        widget=WorkOrderSearchSelect(search_url=reverse_lazy('assets:consumable_project_search')),
     )
     lot_code = forms.CharField(max_length=80)
     quantity = forms.DecimalField(min_value=Decimal('0.01'), max_digits=12, decimal_places=2)
@@ -539,7 +574,7 @@ class ConsumableReceiptForm(AssetFormMixin, forms.Form):
         self.fields['warehouse'].queryset = Warehouse.objects.filter(
             is_active=True,
         ).exclude(warehouse_type='discontinued').order_by('name')
-        projects = workOrder.objects.select_related('Location').order_by('workOrderId', 'id')
+        projects = workOrder.objects.all()
         if manager_location:
             projects = projects.filter(Location=manager_location)
             self.fields['project'].required = True

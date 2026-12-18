@@ -3207,6 +3207,54 @@ class AssetConsumableViewTests(TestCase):
         self.assertEqual(report_response.status_code, 200)
         self.assertContains(report_response, 'Receipt')
 
+    def test_receive_form_does_not_render_every_work_order(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:consumable_receive'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'WO-9601')
+        self.assertNotContains(response, 'WO-9602')
+        self.assertContains(response, reverse('assets:consumable_project_search'))
+        invalid = self.client.post(reverse('assets:consumable_receive'), {'project': self.project.pk})
+        self.assertContains(invalid, f'<option value="{self.project.pk}" selected>WO-9601')
+
+    def test_project_search_matches_scopes_and_limits_results(self):
+        url = reverse('assets:consumable_project_search')
+        for index in range(25):
+            workOrder.objects.create(
+                prismID=f'PR-SRCH-{index}',
+                workOrderId=f'WO-SRCH-{index:02d}',
+                PO='PO-SRCH',
+                Location=self.location,
+            )
+        self.client.force_login(self.admin_user)
+        self.assertEqual(self.client.get(url, {'q': 'W'}).json()['results'], [])
+        found = self.client.get(url, {'q': '9602'}).json()['results']
+        self.assertEqual([item['id'] for item in found], [self.other_project.pk])
+        self.assertIn('WO-9602', found[0]['label'])
+        self.assertEqual(len(self.client.get(url, {'q': 'srch'}).json()['results']), 20)
+        self.client.force_login(self.manager_user)
+        self.assertEqual(self.client.get(url, {'q': '9602'}).json()['results'], [])
+        self.assertEqual(len(self.client.get(url, {'q': '9601'}).json()['results']), 1)
+        self.client.force_login(self.plain_user)
+        self.assertEqual(self.client.get(url, {'q': '9601'}).status_code, 403)
+
+    def test_manager_cannot_receive_into_project_outside_location(self):
+        self.client.force_login(self.manager_user)
+        response = self.client.post(
+            reverse('assets:consumable_receive'),
+            {
+                'material': self.material.pk,
+                'provider': self.provider.pk,
+                'warehouse': self.warehouse.pk,
+                'project': self.other_project.pk,
+                'lot_code': 'LOT-OUTSIDE',
+                'quantity': '5',
+                'received_date': date.today().isoformat(),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(ConsumableLot.objects.filter(lot_code='LOT-OUTSIDE').exists())
+
     def test_receipt_consume_return_adjust_views(self):
         self.client.force_login(self.admin_user)
         self.assertEqual(self.client.get(reverse('assets:consumable_receive')).status_code, 200)

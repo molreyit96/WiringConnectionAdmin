@@ -1570,6 +1570,18 @@ def consumable_receive(request):
 
 
 @login_required(login_url='/home/')
+def consumable_project_search(request):
+    _require_consumable_operate(request)
+    orders = selectors.search_work_orders(
+        request.GET.get('q'),
+        location=_manager_location(request.user),
+    )
+    return JsonResponse(
+        {'results': [{'id': order.pk, 'label': forms.work_order_label(order)} for order in orders]}
+    )
+
+
+@login_required(login_url='/home/')
 def consumable_consume(request, lot_id):
     _require_consumable_operate(request)
     lot = selectors.consumable_lot_queryset(request.user).filter(pk=lot_id).first()
