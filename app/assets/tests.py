@@ -876,6 +876,47 @@ class AssetViewTests(TestCase):
         self.assertContains(response, 'Outside Person')
         self.assertContains(response, 'View Other')
 
+    RESTRICTED_MENU_URLS = (
+        'assets:warehouse_list',
+        'assets:category_list',
+        'assets:capture_device_list',
+        'assets:report_list',
+        'assets:consumable_material_list',
+        'assets:cost_manager_list',
+        'assets:provider_list',
+    )
+
+    def test_read_only_menu_hides_screens_it_cannot_open(self):
+        readonly_user = User.objects.create_user(
+            username='view-readonly',
+            password='test',
+            is_staff=True,
+        )
+        Employee.objects.create(
+            employeeID=9207,
+            first_name='View',
+            last_name='Readonly',
+            Location=self.location,
+            user=readonly_user,
+            is_admin=True,
+            is_read_only=True,
+        )
+        self.client.force_login(readonly_user)
+        response = self.client.get(reverse('assets:dashboard'))
+        self.assertEqual(response.status_code, 200)
+        for name in self.RESTRICTED_MENU_URLS:
+            url = reverse(name)
+            self.assertNotContains(response, f'href="{url}"', msg_prefix=name)
+            self.assertEqual(self.client.get(url).status_code, 403, name)
+        self.assertContains(response, f'href="{reverse("assets:asset_list")}"')
+        self.assertContains(response, f'href="{reverse("assets:consumable_lot_list")}"')
+
+    def test_admin_menu_shows_restricted_screens(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:dashboard'))
+        for name in self.RESTRICTED_MENU_URLS:
+            self.assertContains(response, f'href="{reverse(name)}"', msg_prefix=name)
+
     def test_admin_without_cost_permission_cannot_grant_it_to_self(self):
         self.client.force_login(self.admin_user)
         list_response = self.client.get(reverse('assets:cost_manager_list'))

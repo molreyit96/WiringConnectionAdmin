@@ -67,10 +67,10 @@
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:asset_list' %}"><i class="icon ion-md-cube"></i> Assets</a></li>
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:uniform_list' %}"><i class="icon ion-md-shirt"></i> Uniforms</a></li>
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:vehicle_list' %}"><i class="icon ion-md-car"></i> Vehicles</a></li>
-                {% if emp.is_superAdmin or emp.is_admin or emp.is_manager or emp.is_supervisor or user.is_staff %}
+                {% if asset_nav.can_view_consumables %}
                   <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:consumable_lot_list' %}"><i class="icon ion-md-archive"></i> Consumables</a></li>
                 {% endif %}
-                {% if emp.is_superAdmin or emp.is_admin or user.is_staff %}
+                {% if asset_nav.can_manage_catalog %}
                   <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:consumable_material_list' %}"><i class="icon ion-md-list-box"></i> Consumable Materials</a></li>
                 {% endif %}
               </ul>
@@ -82,14 +82,16 @@
                 {% if emp %}
                   <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:my_assets' %}"><i class="icon ion-md-person"></i> My Assets</a></li>
                 {% endif %}
-                {% if emp.is_superAdmin or emp.is_admin or user.is_staff %}
+                {% if asset_nav.can_manage %}
                   <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:cost_manager_list' %}"><i class="icon ion-md-key"></i> Cost Permissions</a></li>
+                {% endif %}
+                {% if asset_nav.can_manage_catalog %}
                   <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:provider_list' %}"><i class="icon ion-md-people"></i> Providers</a></li>
                 {% endif %}
               </ul>
             </li>
 
-            {% if emp.is_superAdmin or emp.is_admin or emp.is_manager or emp.is_supervisor or user.is_staff %}
+            {% if asset_nav.can_view_consumables %}
             <li>
               <a href="#assetInvOpsSubmenu" data-toggle="collapse" aria-expanded="{% if rm == 'consumable_reconciliation' or rm == 'assignment_list' or rm == 'assignment_return' or rm == 'assignment_reassign' %}true{% else %}false{% endif %}" class="dropdown-toggle d-block text-light p-2{% if rm != 'consumable_reconciliation' and rm != 'assignment_list' and rm != 'assignment_return' and rm != 'assignment_reassign' %} collapsed{% endif %}"><i class="icon ion-md-git-compare"></i> Operations</a>
               <ul class="collapse list-unstyled pl-3{% if rm == 'consumable_reconciliation' or rm == 'assignment_list' or rm == 'assignment_return' or rm == 'assignment_reassign' %} show{% endif %}" id="assetInvOpsSubmenu" data-parent="#assetInventorySubmenu">
@@ -99,7 +101,7 @@
             </li>
             {% endif %}
 
-            {% if emp.is_superAdmin or emp.is_admin or user.is_staff %}
+            {% if asset_nav.can_manage %}
             <li>
               <a href="#assetInvSetupSubmenu" data-toggle="collapse" aria-expanded="{% if rm == 'warehouse_list' or rm == 'warehouse_create' or rm == 'warehouse_update' or rm == 'warehouse_toggle' or rm == 'category_list' or rm == 'category_create' or rm == 'category_update' or rm == 'category_toggle' or rm == 'capture_device_list' or rm == 'capture_device_revoke' %}true{% else %}false{% endif %}" class="dropdown-toggle d-block text-light p-2{% if rm != 'warehouse_list' and rm != 'warehouse_create' and rm != 'warehouse_update' and rm != 'warehouse_toggle' and rm != 'category_list' and rm != 'category_create' and rm != 'category_update' and rm != 'category_toggle' and rm != 'capture_device_list' and rm != 'capture_device_revoke' %} collapsed{% endif %}"><i class="icon ion-md-settings"></i> Setup</a>
               <ul class="collapse list-unstyled pl-3{% if rm == 'warehouse_list' or rm == 'warehouse_create' or rm == 'warehouse_update' or rm == 'warehouse_toggle' or rm == 'category_list' or rm == 'category_create' or rm == 'category_update' or rm == 'category_toggle' or rm == 'capture_device_list' or rm == 'capture_device_revoke' %} show{% endif %}" id="assetInvSetupSubmenu" data-parent="#assetInventorySubmenu">
@@ -110,7 +112,7 @@
             </li>
             {% endif %}
 
-            {% if emp.is_superAdmin or emp.is_admin or emp.is_manager or emp.is_supervisor or user.is_staff %}
+            {% if asset_nav.can_view_reports %}
             <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:report_list' %}"><i class="icon ion-md-stats"></i> Reports</a></li>
             {% endif %}
           </ul>
