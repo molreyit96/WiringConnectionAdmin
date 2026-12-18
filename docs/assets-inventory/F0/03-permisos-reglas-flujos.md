@@ -370,6 +370,7 @@ Consumibles > Consumo
   -> Disminuye stock, valida saldo
 Consumibles > Devolución
   -> Sobrante al proveedor; saldo pendiente de conciliación
+  -> No supera lo consumido del lote en ese proyecto menos lo ya devuelto
 Consumibles > Reportes
   -> Existencias por bodega/proyecto/proveedor/lote
   -> Alertas de stock mínimo

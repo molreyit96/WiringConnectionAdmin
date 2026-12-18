@@ -2590,6 +2590,43 @@ class AssetConsumableServiceTests(TestCase):
         lot.refresh_from_db()
         self.assertEqual(lot.quantity_on_hand, Decimal('70'))
 
+    def test_return_cannot_exceed_consumed_quantity(self):
+        lot = self.receive()
+        services.consume_consumable(self.admin_user, lot, Decimal('10'), self.project, self.employee)
+        with self.assertRaises(services.AssetValidationError):
+            services.return_consumable(self.admin_user, lot, Decimal('11'), self.project, self.employee)
+        lot.refresh_from_db()
+        self.assertEqual(lot.quantity_on_hand, Decimal('90'))
+        self.assertFalse(lot.movements.filter(movement_type='return').exists())
+
+    def test_return_cap_counts_previous_returns(self):
+        lot = self.receive()
+        services.consume_consumable(self.admin_user, lot, Decimal('10'), self.project, self.employee)
+        services.return_consumable(self.admin_user, lot, Decimal('6'), self.project, self.employee)
+        services.return_consumable(self.admin_user, lot, Decimal('4'), self.project, self.employee)
+        with self.assertRaises(services.AssetValidationError):
+            services.return_consumable(self.admin_user, lot, Decimal('1'), self.project, self.employee)
+        lot.refresh_from_db()
+        self.assertEqual(lot.quantity_on_hand, Decimal('100'))
+
+    def test_return_without_consumption_is_rejected(self):
+        lot = self.receive()
+        with self.assertRaises(services.AssetValidationError):
+            services.return_consumable(self.admin_user, lot, Decimal('1'), self.project, self.employee)
+        lot.refresh_from_db()
+        self.assertEqual(lot.quantity_on_hand, Decimal('100'))
+
+    def test_return_cap_is_per_project(self):
+        lot = self.receive(project=None, lot_code='LOT-9501-OPEN')
+        services.consume_consumable(self.admin_user, lot, Decimal('10'), self.project, self.employee)
+        with self.assertRaises(services.AssetValidationError):
+            services.return_consumable(
+                self.admin_user, lot, Decimal('1'), self.other_project, self.employee
+            )
+        services.return_consumable(self.admin_user, lot, Decimal('10'), self.project, self.employee)
+        lot.refresh_from_db()
+        self.assertEqual(lot.quantity_on_hand, Decimal('100'))
+
     def test_return_and_adjustment_update_stock(self):
         lot = self.receive()
         services.consume_consumable(

@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Max, Q
+from django.db.models import Max, Q, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -2937,6 +2937,18 @@ def consume_consumable(
     return movement
 
 
+def _returnable_quantity(lot, project):
+    movements = lot.movements.all()
+    if project:
+        movements = movements.filter(project=project)
+    totals = movements.aggregate(
+        consumed=Sum('quantity', filter=Q(movement_type='consumption')),
+        returned=Sum('quantity', filter=Q(movement_type='return')),
+    )
+    returnable = (totals['consumed'] or Decimal('0')) - (totals['returned'] or Decimal('0'))
+    return max(returnable, Decimal('0'))
+
+
 def return_consumable(
     user,
     lot,
@@ -2960,6 +2972,16 @@ def return_consumable(
         )
         if not lot.is_active or not lot.material.is_active:
             raise AssetValidationError('This consumable lot is inactive.')
+        returnable = _returnable_quantity(lot, project)
+        if not returnable:
+            raise AssetValidationError(
+                'There is no consumed quantity left to return from this lot for this project.'
+            )
+        if quantity > returnable:
+            raise AssetValidationError(
+                f'You can return at most {returnable} {lot.material.unit_of_measure} '
+                'consumed from this lot for this project.'
+            )
         before = _consumable_lot_snapshot(lot)
         lot.quantity_on_hand += quantity
         lot.save(update_fields=('quantity_on_hand', 'updated_at'))
