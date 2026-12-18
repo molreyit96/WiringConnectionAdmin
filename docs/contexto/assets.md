@@ -53,6 +53,12 @@ Todas las vistas, salvo `api_capture`, llevan `@login_required(login_url='/home/
 
 Cada cuadro de resumen del dashboard enlaza a la lista que da su número ([dashboard_counts](../../app/assets/selectors.py#L305)): Assets, Available y Assigned abren el listado de activos sin filtro o con `?status=available`/`assigned`; Discontinued / retired usa `?status=discontinued_retired`, la opción combinada del filtro de estado ([asset_list_for_user](../../app/assets/selectors.py#L95)); Active assignments abre `/assets/assignments/` y Pending returns `?scope=pending`.
 
+Otros elementos del dashboard:
+
+- **Alcance**: la línea de descripción dice qué datos se ven según el rol: todas las localizaciones (admin), la localización del manager o supervisor más el stock disponible en bodegas centrales, o solo las asignaciones activas del usuario ([dashboard_scope_label](../../app/assets/selectors.py#L269)).
+- **Borradores por revisar**: si quien puede gestionar activos tiene borradores del agente de captura pendientes, aparece un aviso con enlace a `?review=pending` ([views.py:68](../../app/assets/views.py#L70)).
+- **Pending returns**: muestra la fecha de baja del empleado y los días transcurridos, ordenado de la baja más antigua a la más reciente; las fechas no válidas van al final ([dashboard_pending_returns](../../app/assets/selectors.py#L256)).
+
 ### Activos
 
 | URL | Vista | Template | Método(s) | Roles |

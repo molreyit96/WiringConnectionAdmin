@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}Asset Inventory{% endblock %}
-{% block assets_subtitle %}<p class="mb-3 assets-page-lead">Inventory, assignments and warehouse control.</p>{% endblock %}
+{% block assets_subtitle %}<p class="mb-3 assets-page-lead">Inventory, assignments and warehouse control. <span class="fw-semibold">{{ data_scope }}</span></p>{% endblock %}
 {% block assets_actions %}
     {% if can_manage %}
         <a class="btn btn-primary" href="{% url 'assets:asset_create' %}">New Asset</a>
@@ -14,6 +14,13 @@
 {% endblock %}
 
 {% block assets_content %}
+{% if pending_review_count %}
+<div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 py-2 mb-3" role="status">
+    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+    <span>{{ pending_review_count }} captured asset{{ pending_review_count|pluralize }} need{{ pending_review_count|pluralize:"s," }} review: drafts created by the capture agent still need an inventory number.</span>
+    <a class="alert-link ms-auto" href="{% url 'assets:asset_list' %}?review=pending">Review drafts</a>
+</div>
+{% endif %}
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-2">
         <a class="assets-kpi-link" href="{% url 'assets:asset_list' %}"><div class="card h-100 assets-kpi"><div class="card-body">
@@ -98,15 +105,18 @@
                         <tr>
                             <th>Asset</th>
                             <th>Employee</th>
-                            <th>Location</th>
+                            <th>Terminated</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for assignment in pending_returns %}
                             <tr>
                                 <td><a href="{% url 'assets:asset_detail' assignment.asset_id %}">{{ assignment.asset.name }}</a></td>
-                                <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</td>
-                                <td>{{ assignment.location.name }}</td>
+                                <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}<div class="assets-table-sub">{{ assignment.location.name }}</div></td>
+                                <td class="assets-table-date">
+                                    {{ assignment.termination_date_display }}
+                                    {% if assignment.days_since_termination is not None %}<div><span class="badge assets-age-badge">{{ assignment.days_since_termination }} day{{ assignment.days_since_termination|pluralize }}</span></div>{% endif %}
+                                </td>
                             </tr>
                         {% empty %}
                             <tr><td colspan="3" class="text-center text-muted py-4">No pending returns.</td></tr>

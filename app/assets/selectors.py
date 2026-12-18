@@ -253,6 +253,29 @@ def pending_return_assignments(user):
     return assignment_list_for_user(user, scope='pending')
 
 
+def dashboard_pending_returns(user, limit=10):
+    today = timezone.localdate()
+    assignments = list(pending_return_assignments(user))
+    for assignment in assignments:
+        terminated = parse_termination_date(assignment.employee.termination_date)
+        assignment.termination_date_display = terminated.isoformat() if terminated else 'No valid date'
+        assignment.days_since_termination = (today - terminated).days if terminated else None
+    assignments.sort(
+        key=lambda item: (item.days_since_termination is None, -(item.days_since_termination or 0))
+    )
+    return assignments[:limit]
+
+
+def dashboard_scope_label(user):
+    if permissions.is_admin(user):
+        return 'Showing all locations.'
+    employee = permissions.get_employee(user)
+    if employee and (permissions.is_manager(user) or permissions.is_supervisor(user)):
+        location = employee.Location.name if employee.Location else 'your location'
+        return f'Showing {location} and available stock in central warehouses.'
+    return 'Showing your active assignments.'
+
+
 def asset_movements(asset):
     return WarehouseMovement.objects.select_related(
         'from_warehouse',

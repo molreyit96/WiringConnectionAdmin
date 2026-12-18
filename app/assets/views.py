@@ -62,10 +62,14 @@ def dashboard(request):
         request.user,
         scope='active',
     )[:10]
-    context['pending_returns'] = selectors.pending_return_assignments(request.user)[:10]
+    context['pending_returns'] = selectors.dashboard_pending_returns(request.user)
+    context['data_scope'] = selectors.dashboard_scope_label(request.user)
     context['can_manage'] = permissions.can_manage_assets(request.user)
     context['can_assign'] = permissions.can_assign_assets(request.user)
     context['can_report'] = permissions.can_view_reports(request.user)
+    context['pending_review_count'] = (
+        selectors.pending_review_count(request.user) if context['can_manage'] else 0
+    )
     return render(request, 'assets/dashboard.html', context)
 
 

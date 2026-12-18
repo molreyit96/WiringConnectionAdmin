@@ -1097,6 +1097,67 @@ class AssetViewTests(TestCase):
         ):
             self.assertContains(response, f'class="assets-kpi-link" href="{href}"')
 
+    def test_dashboard_shows_pending_review_notice_only_to_asset_managers(self):
+        Asset.objects.create(
+            category=self.category,
+            name='Captured draft',
+            serial_number='DASH-DRAFT-1',
+            current_warehouse=self.warehouse,
+            needs_review=True,
+        )
+        review_href = f'{reverse("assets:asset_list")}?review=pending'
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:dashboard'))
+        self.assertContains(response, review_href)
+        self.assertContains(response, '1 captured asset needs review')
+        self.client.force_login(self.manager_user)
+        response = self.client.get(reverse('assets:dashboard'))
+        self.assertNotContains(response, review_href)
+
+    def test_dashboard_pending_returns_show_termination_oldest_first(self):
+        other_user = User.objects.create_user(username='view-other', password='test')
+        other_employee = Employee.objects.create(
+            employeeID=9204,
+            first_name='View',
+            last_name='Other',
+            Location=self.location,
+            user=other_user,
+        )
+        today = timezone.localdate()
+        cases = (
+            (self.plain_employee, 'DASH-PEND-1', (today - timedelta(days=3)).isoformat()),
+            (other_employee, 'DASH-PEND-2', (today - timedelta(days=40)).isoformat()),
+        )
+        for employee, serial, termination in cases:
+            asset = Asset.objects.create(
+                category=self.category,
+                name=f'Pending {serial}',
+                serial_number=serial,
+                current_warehouse=self.warehouse,
+            )
+            services.assign_asset(self.admin_user, asset, employee, location=self.location)
+            employee.is_active = False
+            employee.termination_date = termination
+            employee.save(update_fields=('is_active', 'termination_date'))
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:dashboard'))
+        pending = response.context['pending_returns']
+        self.assertEqual([item.asset.serial_number for item in pending], ['DASH-PEND-2', 'DASH-PEND-1'])
+        self.assertEqual([item.days_since_termination for item in pending], [40, 3])
+        self.assertContains(response, cases[1][2])
+        self.assertContains(response, '40 days')
+
+    def test_dashboard_states_data_scope_by_role(self):
+        self.client.force_login(self.admin_user)
+        self.assertContains(self.client.get(reverse('assets:dashboard')), 'Showing all locations.')
+        self.client.force_login(self.manager_user)
+        self.assertContains(
+            self.client.get(reverse('assets:dashboard')),
+            'Showing View Main and available stock in central warehouses.',
+        )
+        self.client.force_login(self.plain_user)
+        self.assertContains(self.client.get(reverse('assets:dashboard')), 'Showing your active assignments.')
+
     def test_asset_list_filters_discontinued_and_retired_together(self):
         Asset.objects.bulk_create(
             [
