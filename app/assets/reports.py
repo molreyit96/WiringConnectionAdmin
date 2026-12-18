@@ -6,8 +6,6 @@ from xml.sax.saxutils import escape
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 
-from workOrder.models import Employee, Locations
-
 from assets import permissions, selectors
 from assets.models import Asset, AssetAssignment, AssetCategory, Warehouse
 
@@ -486,15 +484,13 @@ def report_filename(prefix='assets-report', extension='csv'):
     return f'{prefix}-{timezone.localdate().isoformat()}.{extension}'
 
 
-def report_filter_options():
+def report_filter_options(user):
+    employees, locations = selectors.filter_employees_and_locations(user)
     return {
         'categories': AssetCategory.objects.filter(is_active=True).order_by('name'),
         'warehouses': Warehouse.objects.filter(is_active=True).order_by('name'),
-        'employees': Employee.objects.filter(is_active=True).select_related('Location').order_by(
-            'first_name',
-            'last_name',
-        ),
-        'locations': Locations.objects.filter(is_active=True).order_by('name'),
+        'employees': employees,
+        'locations': locations,
         'status_choices': Asset._meta.get_field('status').choices,
     }
 

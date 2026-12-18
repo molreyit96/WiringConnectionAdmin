@@ -827,6 +827,55 @@ class AssetViewTests(TestCase):
         asset.refresh_from_db()
         self.assertEqual(asset.current_warehouse, self.warehouse)
 
+    def create_scope_employees(self):
+        Employee.objects.create(
+            employeeID=9205,
+            first_name='Outside',
+            last_name='Person',
+            Location=self.other_location,
+            is_active=True,
+        )
+        linked = Employee.objects.create(
+            employeeID=9206,
+            first_name='Linked',
+            last_name='Person',
+            Location=self.other_location,
+            is_active=True,
+        )
+        employeeLocation.objects.create(employeeID=linked, LocationID=self.location)
+
+    def test_manager_assign_form_lists_only_location_employees(self):
+        asset = self.create_asset()
+        self.create_scope_employees()
+        self.client.force_login(self.manager_user)
+        response = self.client.get(reverse('assets:assign_asset', args=[asset.pk]))
+        self.assertContains(response, 'View, User')
+        self.assertContains(response, 'Linked, Person')
+        self.assertNotContains(response, 'Outside, Person')
+
+    def test_admin_assign_form_lists_all_employees(self):
+        asset = self.create_asset()
+        self.create_scope_employees()
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:assign_asset', args=[asset.pk]))
+        self.assertContains(response, 'Outside, Person')
+
+    def test_manager_report_filters_list_only_own_location(self):
+        self.create_scope_employees()
+        self.client.force_login(self.manager_user)
+        response = self.client.get(reverse('assets:report_list'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'View User')
+        self.assertNotContains(response, 'Outside Person')
+        self.assertNotContains(response, 'View Other')
+
+    def test_admin_report_filters_list_all_locations(self):
+        self.create_scope_employees()
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:report_list'))
+        self.assertContains(response, 'Outside Person')
+        self.assertContains(response, 'View Other')
+
     def test_admin_without_cost_permission_cannot_grant_it_to_self(self):
         self.client.force_login(self.admin_user)
         list_response = self.client.get(reverse('assets:cost_manager_list'))
@@ -2822,6 +2871,39 @@ class AssetConsumableViewTests(TestCase):
         self.assertEqual(adjust_response.status_code, 302)
         lot.refresh_from_db()
         self.assertEqual(lot.quantity_on_hand, Decimal('40'))
+
+    def create_outside_employee(self):
+        return Employee.objects.create(
+            employeeID=9605,
+            first_name='Outside',
+            last_name='Consumer',
+            Location=self.other_location,
+            is_active=True,
+        )
+
+    def test_manager_consume_form_lists_only_location_employees(self):
+        self.create_outside_employee()
+        self.client.force_login(self.manager_user)
+        for name in ('assets:consumable_consume', 'assets:consumable_return'):
+            response = self.client.get(reverse(name, args=[self.lot.pk]))
+            self.assertContains(response, 'Consumable, Responsible')
+            self.assertNotContains(response, 'Outside, Consumer')
+
+    def test_manager_cannot_consume_for_employee_outside_location(self):
+        outside = self.create_outside_employee()
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.consume_consumable(self.manager_user, self.lot, '1', self.project, outside)
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.return_consumable(self.manager_user, self.lot, '1', self.project, outside)
+        self.assertEqual(
+            AssetAuditLog.objects.filter(entity_type='consumable', action='denied').count(),
+            2,
+        )
+
+    def test_admin_can_consume_for_employee_outside_location(self):
+        outside = self.create_outside_employee()
+        movement = services.consume_consumable(self.admin_user, self.lot, '1', self.project, outside)
+        self.assertEqual(movement.employee, outside)
 
     def test_provider_update_view_records_before_values(self):
         self.client.force_login(self.admin_user)

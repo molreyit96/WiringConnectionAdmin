@@ -6,7 +6,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
-from workOrder.models import Employee
+from workOrder.models import Employee, Locations, employeeLocation
 
 from assets import permissions
 from assets.models import (
@@ -260,6 +260,29 @@ def asset_audit_logs(asset, limit=50):
         entity_type='asset',
         entity_id=str(asset.pk),
     ).order_by('-created_at', '-id')[:limit]
+
+
+def employees_for_location(location):
+    linked = employeeLocation.objects.filter(LocationID=location).values('employeeID')
+    return Employee.objects.filter(
+        Q(Location=location) | Q(pk__in=linked),
+        is_active=True,
+    ).order_by('first_name', 'last_name')
+
+
+def filter_employees_and_locations(user):
+    employees = Employee.objects.filter(is_active=True).select_related('Location')
+    locations = Locations.objects.filter(is_active=True)
+    if not permissions.is_admin(user):
+        employee = permissions.get_employee(user)
+        location = employee.Location if employee else None
+        if location:
+            employees = employees_for_location(location).select_related('Location')
+            locations = locations.filter(pk=location.pk)
+        else:
+            employees = employees.none()
+            locations = locations.none()
+    return employees.order_by('first_name', 'last_name'), locations.order_by('name')
 
 
 def cost_manager_employees():

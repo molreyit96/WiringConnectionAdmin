@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from workOrder.models import Employee, Locations, workOrder
 
+from assets.selectors import employees_for_location
 from assets.models import (
     Asset,
     AssetCategory,
@@ -172,10 +173,13 @@ class AssignmentForm(AssetFormMixin, forms.Form):
 
     def __init__(self, *args, manager_location=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['employee'].queryset = Employee.objects.filter(is_active=True).order_by(
-            'first_name',
-            'last_name',
-        )
+        if manager_location:
+            self.fields['employee'].queryset = employees_for_location(manager_location)
+        else:
+            self.fields['employee'].queryset = Employee.objects.filter(is_active=True).order_by(
+                'first_name',
+                'last_name',
+            )
         location_queryset = Locations.objects.filter(is_active=True).order_by('name')
         if manager_location:
             location_queryset = location_queryset.filter(pk=manager_location.pk)
@@ -566,9 +570,12 @@ class ConsumableConsumptionForm(AssetFormMixin, forms.Form):
         self.fields['project'].queryset = projects
         if lot and lot.project_id:
             self.fields['project'].initial = lot.project_id
-        self.fields['employee'].queryset = Employee.objects.filter(
-            is_active=True,
-        ).order_by('first_name', 'last_name')
+        if manager_location:
+            self.fields['employee'].queryset = employees_for_location(manager_location)
+        else:
+            self.fields['employee'].queryset = Employee.objects.filter(
+                is_active=True,
+            ).order_by('first_name', 'last_name')
         self.fields['movement_date'].initial = timezone.localdate()
         self.style_fields()
 
@@ -598,9 +605,12 @@ class ConsumableReturnForm(AssetFormMixin, forms.Form):
         self.fields['project'].queryset = projects
         if lot and lot.project_id:
             self.fields['project'].initial = lot.project_id
-        self.fields['employee'].queryset = Employee.objects.filter(
-            is_active=True,
-        ).order_by('first_name', 'last_name')
+        if manager_location:
+            self.fields['employee'].queryset = employees_for_location(manager_location)
+        else:
+            self.fields['employee'].queryset = Employee.objects.filter(
+                is_active=True,
+            ).order_by('first_name', 'last_name')
         self.fields['movement_date'].initial = timezone.localdate()
         self.style_fields()
 

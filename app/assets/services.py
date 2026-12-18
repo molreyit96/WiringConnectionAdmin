@@ -2563,6 +2563,21 @@ def _assert_operate_consumables(user, entity_type='consumable', entity_id=''):
         )
 
 
+def _validate_consumable_employee(user, employee, lot, request=None):
+    if not employee or not permissions.is_manager(user):
+        return
+    actor = permissions.get_employee(user)
+    if not actor or not _employee_can_use_location(employee, actor.Location):
+        _deny(
+            user,
+            'consumable',
+            lot.pk,
+            'denied',
+            'Managers can only record consumables for employees of their location.',
+            request=request,
+        )
+
+
 def _validate_consumable_project(user, project, lot=None, required=False):
     if required and not project:
         raise AssetValidationError('Select a project for this consumable operation.')
@@ -2882,6 +2897,7 @@ def consume_consumable(
     if not employee or not employee.is_active:
         raise AssetValidationError('Select an active responsible employee.')
     _validate_consumable_project(user, project, lot=lot)
+    _validate_consumable_employee(user, employee, lot, request=request)
     with transaction.atomic():
         lot = (
             ConsumableLot.objects.select_for_update(of=('self',))
@@ -2935,6 +2951,7 @@ def return_consumable(
     quantity = _positive_decimal(quantity)
     project = project or lot.project
     _validate_consumable_project(user, project, lot=lot)
+    _validate_consumable_employee(user, employee, lot, request=request)
     with transaction.atomic():
         lot = (
             ConsumableLot.objects.select_for_update(of=('self',))

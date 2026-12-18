@@ -741,7 +741,7 @@ def report_list(request):
     queryset = reports.asset_report_queryset(request.user, filters)
     rows = reports.asset_report_rows(request.user, queryset)
     context = _base_context(request)
-    context.update(reports.report_filter_options())
+    context.update(reports.report_filter_options(request.user))
     context.update(
         {
             'rows': rows,
