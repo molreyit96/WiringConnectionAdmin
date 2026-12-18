@@ -19,7 +19,7 @@
             {% if form.non_field_errors %}
                 <div class="alert alert-danger">{{ form.non_field_errors }}</div>
             {% endif %}
-            {{ form.as_p }}
+            {% include 'assets/_form_fields.html' %}
             {% if not can_view_cost %}
                 <p class="text-muted small mb-0">Cost fields are restricted to users with asset cost permission.</p>
             {% endif %}

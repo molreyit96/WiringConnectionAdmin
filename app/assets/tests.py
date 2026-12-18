@@ -876,6 +876,20 @@ class AssetViewTests(TestCase):
         self.assertContains(response, 'Outside Person')
         self.assertContains(response, 'View Other')
 
+    def test_required_field_error_is_shown_below_its_field(self):
+        asset = self.create_asset()
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:assign_asset', args=[asset.pk]),
+            {'location': self.location.pk, 'assigned_at': '2026-01-01T10:00'},
+        )
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertEqual(html.count('This field is required.'), 1)
+        error_at = html.index('This field is required.')
+        self.assertLess(html.index('id="id_employee"'), error_at)
+        self.assertLess(error_at, html.index('for="id_location"'))
+
     def test_forbidden_page_keeps_menu_and_way_back(self):
         self.client.force_login(self.plain_user)
         response = self.client.get(reverse('assets:warehouse_list'))
@@ -2984,6 +2998,21 @@ class AssetConsumableViewTests(TestCase):
         self.assertEqual(adjust_response.status_code, 302)
         lot.refresh_from_db()
         self.assertEqual(lot.quantity_on_hand, Decimal('40'))
+
+    def test_operation_error_is_shown_once(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:consumable_return', args=[self.lot.pk]),
+            {
+                'project': self.project.pk,
+                'employee': self.employee.pk,
+                'quantity': '99',
+                'movement_date': date.today().isoformat(),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        message = 'There is no consumed quantity left to return from this lot for this project.'
+        self.assertEqual(response.content.decode().count(message), 1)
 
     def create_outside_employee(self):
         return Employee.objects.create(
