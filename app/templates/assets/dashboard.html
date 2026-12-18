@@ -16,40 +16,40 @@
 {% block assets_content %}
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100 assets-kpi"><div class="card-body">
+        <a class="assets-kpi-link" href="{% url 'assets:asset_list' %}"><div class="card h-100 assets-kpi"><div class="card-body">
             <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i></span><span class="assets-kpi-label">Assets</span></div>
             <div class="assets-kpi-value">{{ assets_total }}</div>
-        </div></div>
+        </div></div></a>
     </div>
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100 assets-kpi assets-kpi-success"><div class="card-body">
+        <a class="assets-kpi-link" href="{% url 'assets:asset_list' %}?status=available"><div class="card h-100 assets-kpi assets-kpi-success"><div class="card-body">
             <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span><span class="assets-kpi-label">Available</span></div>
             <div class="assets-kpi-value">{{ assets_available }}</div>
-        </div></div>
+        </div></div></a>
     </div>
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100 assets-kpi assets-kpi-primary"><div class="card-body">
+        <a class="assets-kpi-link" href="{% url 'assets:asset_list' %}?status=assigned"><div class="card h-100 assets-kpi assets-kpi-primary"><div class="card-body">
             <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-user-tag" aria-hidden="true"></i></span><span class="assets-kpi-label">Assigned</span></div>
             <div class="assets-kpi-value">{{ assets_assigned }}</div>
-        </div></div>
+        </div></div></a>
     </div>
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100 assets-kpi assets-kpi-secondary"><div class="card-body">
+        <a class="assets-kpi-link" href="{% url 'assets:asset_list' %}?status=discontinued_retired"><div class="card h-100 assets-kpi assets-kpi-secondary"><div class="card-body">
             <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-box-archive" aria-hidden="true"></i></span><span class="assets-kpi-label">Discontinued / retired</span></div>
             <div class="assets-kpi-value">{{ assets_discontinued }}</div>
-        </div></div>
+        </div></div></a>
     </div>
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100 assets-kpi assets-kpi-indigo"><div class="card-body">
+        <a class="assets-kpi-link" href="{% url 'assets:assignment_list' %}"><div class="card h-100 assets-kpi assets-kpi-indigo"><div class="card-body">
             <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-handshake" aria-hidden="true"></i></span><span class="assets-kpi-label">Active assignments</span></div>
             <div class="assets-kpi-value">{{ assignments_active }}</div>
-        </div></div>
+        </div></div></a>
     </div>
     <div class="col-sm-6 col-xl-2">
-        <div class="card h-100 assets-kpi assets-kpi-warning"><div class="card-body">
+        <a class="assets-kpi-link" href="{% url 'assets:assignment_list' %}?scope=pending"><div class="card h-100 assets-kpi assets-kpi-warning"><div class="card-body">
             <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></span><span class="assets-kpi-label">Pending returns</span></div>
             <div class="assets-kpi-value">{{ assignments_pending_return }}</div>
-        </div></div>
+        </div></div></a>
     </div>
 </div>
 

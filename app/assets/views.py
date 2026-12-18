@@ -206,7 +206,8 @@ def asset_list(request):
             'assets': assets,
             'categories': selectors.category_list(),
             'warehouses': selectors.warehouse_list(),
-            'status_choices': Asset._meta.get_field('status').choices,
+            'status_choices': list(Asset._meta.get_field('status').choices)
+            + [(selectors.DISCONTINUED_OR_RETIRED, 'Discontinued / retired')],
             'selected_category': category_id,
             'selected_status': status,
             'selected_warehouse': warehouse_id,

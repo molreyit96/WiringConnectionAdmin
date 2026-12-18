@@ -1082,6 +1082,37 @@ class AssetViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Asset Inventory')
 
+    def test_dashboard_summary_cards_link_to_matching_lists(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:dashboard'))
+        asset_list = reverse('assets:asset_list')
+        assignment_list = reverse('assets:assignment_list')
+        for href in (
+            asset_list,
+            f'{asset_list}?status=available',
+            f'{asset_list}?status=assigned',
+            f'{asset_list}?status=discontinued_retired',
+            assignment_list,
+            f'{assignment_list}?scope=pending',
+        ):
+            self.assertContains(response, f'class="assets-kpi-link" href="{href}"')
+
+    def test_asset_list_filters_discontinued_and_retired_together(self):
+        Asset.objects.bulk_create(
+            [
+                Asset(category=self.category, name=f'Status {status}', status=status, current_warehouse=self.warehouse)
+                for status in ('available', 'assigned', 'discontinued', 'retired', 'maintenance')
+            ]
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_list'), {'status': 'discontinued_retired'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            sorted(asset.name for asset in response.context['assets']),
+            ['Status discontinued', 'Status retired'],
+        )
+        self.assertContains(response, '<option value="discontinued_retired" selected>Discontinued / retired</option>')
+
     def test_asset_list_and_detail_render(self):
         asset = self.create_asset()
         self.client.force_login(self.admin_user)

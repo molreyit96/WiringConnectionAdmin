@@ -51,6 +51,8 @@ Todas las vistas, salvo `api_capture`, llevan `@login_required(login_url='/home/
 | `/assets/warehouses/<id>/edit/` | [warehouse_update](../../app/assets/views.py#L151) | `warehouse_form.html` | GET, POST | Admin |
 | `/assets/warehouses/<id>/toggle/` | [warehouse_toggle](../../app/assets/views.py#L169) | (redirect) | POST | Admin |
 
+Cada cuadro de resumen del dashboard enlaza a la lista que da su número ([dashboard_counts](../../app/assets/selectors.py#L305)): Assets, Available y Assigned abren el listado de activos sin filtro o con `?status=available`/`assigned`; Discontinued / retired usa `?status=discontinued_retired`, la opción combinada del filtro de estado ([asset_list_for_user](../../app/assets/selectors.py#L95)); Active assignments abre `/assets/assignments/` y Pending returns `?scope=pending`.
+
 ### Activos
 
 | URL | Vista | Template | Método(s) | Roles |
@@ -325,7 +327,7 @@ Permite que el empleado actualice la ficha técnica de su propio computador o ta
 | El borrador del agente se revisa antes de guardarse ([03:99](../assets-inventory/F0/03-permisos-reglas-flujos.md)) | El borrador se guarda de inmediato como `available` en la bodega central, pero queda marcado `needs_review` y no se puede asignar hasta tener número de inventario. |
 | Migración `assets.0002_seed_categories_warehouses` ([02:475](../assets-inventory/F0/02-modelo-datos.md)) | `0002` añade `direction`; las semillas de categorías y bodegas están en `0003_seed_catalogs`. Los datos de prueba viven en el comando `seed_assets_uat`. |
 | El supervisor "solicita" asignaciones | No existe un flujo de solicitud. |
-| Filtro por Location en el listado de activos (wireframe 5.1) y menú con Available, Discontinued y Movements | El listado filtra por categoría, estado, bodega y texto. El filtro por localización solo está en Reports. No hay pantalla de movimientos de activos aparte de la ficha. |
+| Filtro por Location en el listado de activos (wireframe 5.1) y menú con Available, Discontinued y Movements | El listado filtra por categoría, estado (incluida la opción combinada Discontinued / retired), bodega y texto. El filtro por localización solo está en Reports. No hay pantalla de movimientos de activos aparte de la ficha. |
 | Documentos de vehículo (P-05) | Solo metadatos y vencimientos, sin adjuntos. |
 | Devolución de consumible "al proveedor" ([03:210](../assets-inventory/F0/03-permisos-reglas-flujos.md)) | `return` aumenta el saldo del lote, es decir, se trata como reingreso. |
 | Token revocado responde 401/403 (manual F5) | Responde 401. |

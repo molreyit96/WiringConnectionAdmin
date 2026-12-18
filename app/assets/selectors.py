@@ -88,6 +88,10 @@ def report_asset_queryset(user):
     return _visible_asset_queryset(user)
 
 
+DISCONTINUED_OR_RETIRED = 'discontinued_retired'
+DISCONTINUED_OR_RETIRED_STATUSES = ('discontinued', 'retired')
+
+
 def asset_list_for_user(
     user,
     category=None,
@@ -103,7 +107,9 @@ def asset_list_for_user(
         queryset = queryset.filter(needs_review=False)
     if category:
         queryset = queryset.filter(category_id=category)
-    if status:
+    if status == DISCONTINUED_OR_RETIRED:
+        queryset = queryset.filter(status__in=DISCONTINUED_OR_RETIRED_STATUSES)
+    elif status:
         queryset = queryset.filter(status=status)
     if warehouse:
         queryset = queryset.filter(current_warehouse_id=warehouse)
@@ -305,7 +311,7 @@ def dashboard_counts(user):
         'assets_available': assets.filter(status='available').count(),
         'assets_assigned': assets.filter(status='assigned').count(),
         'assets_discontinued': assets.filter(
-            status__in=('discontinued', 'retired'),
+            status__in=DISCONTINUED_OR_RETIRED_STATUSES,
         ).count(),
         'assignments_active': assignments.count(),
         'assignments_pending_return': pending.count(),
