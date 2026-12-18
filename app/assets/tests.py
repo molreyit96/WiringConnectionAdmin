@@ -781,6 +781,75 @@ class AssetViewTests(TestCase):
         asset.refresh_from_db()
         self.assertEqual(asset.current_warehouse, self.warehouse)
 
+    def test_category_update_view_records_before_values(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:category_update', args=[self.category.pk]),
+            {
+                'code': self.category.code,
+                'name': 'Computer View Renamed',
+                'kind': self.category.kind,
+                'description': '',
+                'requires_serial': 'on',
+                'requires_inventory_number': 'on',
+                'requires_technical_sheet': 'on',
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        audit = AssetAuditLog.objects.filter(
+            entity_id=str(self.category.pk),
+            action='update',
+            reason='Asset category updated',
+        ).latest('created_at')
+        self.assertEqual(audit.before['name'], 'Computer View')
+        self.assertEqual(audit.after['name'], 'Computer View Renamed')
+
+    def warehouse_update_payload(self, warehouse, **overrides):
+        payload = {
+            'code': warehouse.code,
+            'name': warehouse.name,
+            'warehouse_type': warehouse.warehouse_type,
+            'parent': warehouse.parent_id or '',
+            'address': warehouse.address or '',
+            'is_active': 'on',
+        }
+        if warehouse.is_central:
+            payload['is_central'] = 'on'
+        payload.update(overrides)
+        return {key: value for key, value in payload.items() if value is not None}
+
+    def test_warehouse_update_view_records_before_values(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:warehouse_update', args=[self.secondary_warehouse.pk]),
+            self.warehouse_update_payload(self.secondary_warehouse, name='Secondary View Renamed'),
+        )
+        self.assertEqual(response.status_code, 302)
+        audit = AssetAuditLog.objects.filter(
+            entity_type='warehouse',
+            entity_id=str(self.secondary_warehouse.pk),
+            action='update',
+        ).latest('created_at')
+        self.assertEqual(audit.before['name'], 'Secondary View')
+        self.assertEqual(audit.after['name'], 'Secondary View Renamed')
+
+    def test_warehouse_update_view_rejects_deactivation_with_active_assets(self):
+        Asset.objects.create(
+            category=self.category,
+            name='Stored Laptop',
+            current_warehouse=self.secondary_warehouse,
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:warehouse_update', args=[self.secondary_warehouse.pk]),
+            self.warehouse_update_payload(self.secondary_warehouse, is_active=None),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Move or retire active assets before deactivating this warehouse.')
+        self.secondary_warehouse.refresh_from_db()
+        self.assertTrue(self.secondary_warehouse.is_active)
+
     def test_dashboard_renders_for_admin(self):
         self.client.force_login(self.admin_user)
         response = self.client.get(reverse('assets:dashboard'))
@@ -2695,6 +2764,44 @@ class AssetConsumableViewTests(TestCase):
         self.assertEqual(adjust_response.status_code, 302)
         lot.refresh_from_db()
         self.assertEqual(lot.quantity_on_hand, Decimal('40'))
+
+    def test_provider_update_view_records_before_values(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:provider_update', args=[self.provider.pk]),
+            {'code': self.provider.code, 'name': 'View Provider Renamed', 'is_active': 'on'},
+        )
+        self.assertEqual(response.status_code, 302)
+        audit = AssetAuditLog.objects.filter(
+            entity_type='provider',
+            entity_id=str(self.provider.pk),
+            action='update',
+        ).latest('created_at')
+        self.assertEqual(audit.before['name'], 'View Provider')
+        self.assertEqual(audit.after['name'], 'View Provider Renamed')
+
+    def test_material_update_view_records_before_values(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:consumable_material_update', args=[self.material.pk]),
+            {
+                'code': self.material.code,
+                'name': 'View Cable Renamed',
+                'description': '',
+                'unit_of_measure': self.material.unit_of_measure,
+                'ownership': self.material.ownership,
+                'minimum_stock': '10',
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        audit = AssetAuditLog.objects.filter(
+            entity_type='consumable',
+            entity_id=str(self.material.pk),
+            action='update',
+        ).latest('created_at')
+        self.assertEqual(audit.before['name'], 'View Cable')
+        self.assertEqual(audit.after['name'], 'View Cable Renamed')
 
     def test_provider_and_material_catalog_views(self):
         self.client.force_login(self.admin_user)

@@ -100,7 +100,8 @@ def category_update(request, category_id):
     form = forms.AssetCategoryForm(request.POST or None, instance=category)
     if request.method == 'POST' and form.is_valid():
         try:
-            services.update_category(request.user, category, form.cleaned_data, request=request)
+            stored_category = AssetCategory.objects.get(pk=category.pk)
+            services.update_category(request.user, stored_category, form.cleaned_data, request=request)
             messages.success(request, 'Asset category updated.')
             return redirect('assets:category_list')
         except services.AssetServiceError as exc:
@@ -154,7 +155,8 @@ def warehouse_update(request, warehouse_id):
     form = forms.WarehouseForm(request.POST or None, instance=warehouse)
     if request.method == 'POST' and form.is_valid():
         try:
-            services.update_warehouse(request.user, warehouse, form.cleaned_data, request=request)
+            stored_warehouse = Warehouse.objects.get(pk=warehouse.pk)
+            services.update_warehouse(request.user, stored_warehouse, form.cleaned_data, request=request)
             messages.success(request, 'Warehouse updated.')
             return redirect('assets:warehouse_list')
         except services.AssetServiceError as exc:
@@ -1323,7 +1325,8 @@ def provider_update(request, provider_id):
     form = forms.ProviderForm(request.POST or None, instance=provider)
     if request.method == 'POST' and form.is_valid():
         try:
-            services.update_provider(request.user, provider, form.cleaned_data, request=request)
+            stored_provider = Provider.objects.get(pk=provider.pk)
+            services.update_provider(request.user, stored_provider, form.cleaned_data, request=request)
             messages.success(request, 'Provider updated.')
             return redirect('assets:provider_list')
         except services.AssetServiceError as exc:
@@ -1386,9 +1389,10 @@ def consumable_material_update(request, material_id):
     form = forms.ConsumableMaterialForm(request.POST or None, instance=material)
     if request.method == 'POST' and form.is_valid():
         try:
+            stored_material = ConsumableMaterial.objects.get(pk=material.pk)
             services.update_consumable_material(
                 request.user,
-                material,
+                stored_material,
                 form.cleaned_data,
                 request=request,
             )
