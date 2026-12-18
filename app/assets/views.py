@@ -709,6 +709,7 @@ def cost_manager_list(request):
     _require_manage(request)
     context = _base_context(request)
     context['employees'] = selectors.cost_manager_employees()
+    context['can_grant_cost'] = permissions.can_grant_cost(request.user)
     return render(request, 'assets/cost_manager_list.html', context)
 
 

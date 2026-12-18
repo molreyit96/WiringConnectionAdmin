@@ -44,6 +44,15 @@ def can_view_cost(user):
     )
 
 
+def can_grant_cost(user):
+    employee = get_employee(user)
+    return bool(
+        employee
+        and can_manage_assets(user)
+        and (employee.is_superAdmin or employee.is_asset_cost_manager)
+    )
+
+
 def can_manage_catalog(user):
     return is_admin(user) and not is_read_only(user)
 

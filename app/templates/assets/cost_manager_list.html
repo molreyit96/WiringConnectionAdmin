@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}Asset Cost Permissions{% endblock %}
-{% block assets_subtitle %}<p class="text-muted mb-0">Cost visibility is explicit and is not inherited from administrator roles.</p>{% endblock %}
+{% block assets_subtitle %}<p class="text-muted mb-0">Cost visibility is explicit and is not inherited from administrator roles. Only super administrators or users with cost permission can change it, and never their own.</p>{% endblock %}
 {% block assets_actions %}
     <a class="btn btn-danger" href="{% url 'assets:dashboard' %}">Close</a>
 {% endblock %}
@@ -27,10 +27,12 @@
                         <td>{% if employee.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}</td>
                         <td>{% if employee.is_asset_cost_manager %}<span class="badge bg-primary">Allowed</span>{% else %}—{% endif %}</td>
                         <td class="text-end">
+                            {% if can_grant_cost and employee.user_id != request.user.pk %}
                             <form method="post" action="{% url 'assets:cost_manager_toggle' employee.pk %}">
                                 {% csrf_token %}
                                 <button class="btn btn-sm btn-{% if employee.is_asset_cost_manager %}warning{% else %}success{% endif %}" type="submit" title="{% if employee.is_asset_cost_manager %}Remove cost access{% else %}Grant cost access{% endif %}" aria-label="{% if employee.is_asset_cost_manager %}Remove cost access{% else %}Grant cost access{% endif %} {{ employee.first_name }} {{ employee.last_name }}">{% if employee.is_asset_cost_manager %}<i class="fa-solid fa-user-xmark" aria-hidden="true"></i>{% else %}<i class="fa-solid fa-user-check" aria-hidden="true"></i>{% endif %}</button>
                             </form>
+                            {% else %}—{% endif %}
                         </td>
                     </tr>
                 {% empty %}

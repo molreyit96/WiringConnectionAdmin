@@ -5,7 +5,7 @@
 
 ## 1. Matriz de permisos
 
-La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is_supervisor`, `is_read_only`, `is_active` y `user`. El costo se controla con el flag explícito adicional `is_asset_cost_manager`, asignable por los usuarios que administran roles.
+La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is_supervisor`, `is_read_only`, `is_active` y `user`. El costo se controla con el flag explícito adicional `is_asset_cost_manager`, asignable solo por un superadmin o por un administrador que ya tiene ese permiso, nunca sobre sí mismo.
 
 | Acción | Súper Admin / Admin | Manager | Supervisor | Usuario final | Solo lectura / RRHH |
 |---|---|---|---|---|---|
@@ -19,7 +19,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 | Editar número de inventario | Sí | No, solo consulta | No, solo consulta | No | No |
 | Ver costo | Solo con `is_asset_cost_manager` | No | No | No | No |
 | Editar costo | Solo con `is_asset_cost_manager` | No | No | No | No |
-| Asignar rol de costo | Sí, desde administración de roles | No | No | No | No |
+| Asignar rol de costo | Solo superadmin o con `is_asset_cost_manager`; nunca a sí mismo | No | No | No | No |
 | Ver uniformes | Sí | Sí, su localización exacta | Sí, su localización exacta | Solo los asignados | Según permiso |
 | Crear/editar unidades de uniforme | Sí | No | No | No | No |
 | Asignar uniforme | Sí | Sí, dentro de su localización exacta | Solicita / consulta | No | No |
@@ -42,7 +42,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - El usuario final solo ve asignaciones activas o históricas de su propio `Employee`.
 - El costo se excluye del queryset para perfiles sin `is_asset_cost_manager`; no se oculta solo con CSS.
 - Las exportaciones usan el mismo selector seguro de costo.
-- El flag de costo no se concede automáticamente a administradores; se asigna explícitamente desde la administración de roles.
+- El flag de costo no se concede automáticamente a administradores; se asigna explícitamente desde la administración de roles, solo por un superadmin o un administrador con `is_asset_cost_manager`. Nadie puede cambiar su propio flag; el intento se audita como `denied`.
 - Todo intento denegado de modificar costo o inventario se registra en `AssetAuditLog` con acción `denied`.
 - Las mutaciones usan POST y CSRF; no se aceptan cambios por GET.
 - El endpoint del agente exige token de dispositivo activo y revocable.

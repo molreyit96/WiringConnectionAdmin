@@ -450,7 +450,7 @@ class AssetServiceTests(TestCase):
         self.assertEqual(new_assignment.employee, self.other_employee)
 
     def test_set_cost_manager_updates_flag_and_audits(self):
-        services.set_cost_manager(self.admin_user, self.cost_target, True)
+        services.set_cost_manager(self.cost_admin_user, self.cost_target, True)
         self.cost_target.refresh_from_db()
         self.assertTrue(self.cost_target.is_asset_cost_manager)
         self.assertTrue(
@@ -463,7 +463,53 @@ class AssetServiceTests(TestCase):
 
     def test_set_cost_manager_rejects_non_admin(self):
         with self.assertRaises(services.AssetValidationError):
-            services.set_cost_manager(self.admin_user, self.employee, True)
+            services.set_cost_manager(self.cost_admin_user, self.employee, True)
+
+    def test_set_cost_manager_rejects_self_grant(self):
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.set_cost_manager(self.admin_user, self.admin, True)
+        self.admin.refresh_from_db()
+        self.assertFalse(self.admin.is_asset_cost_manager)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='cost',
+                entity_id=str(self.admin.pk),
+                action='denied',
+            ).exists()
+        )
+
+    def test_set_cost_manager_rejects_self_change_by_cost_admin(self):
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.set_cost_manager(self.cost_admin_user, self.cost_admin, False)
+        self.cost_admin.refresh_from_db()
+        self.assertTrue(self.cost_admin.is_asset_cost_manager)
+
+    def test_set_cost_manager_requires_cost_permission(self):
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.set_cost_manager(self.admin_user, self.cost_target, True)
+        self.cost_target.refresh_from_db()
+        self.assertFalse(self.cost_target.is_asset_cost_manager)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(
+                entity_type='cost',
+                entity_id=str(self.cost_target.pk),
+                action='denied',
+            ).exists()
+        )
+
+    def test_superadmin_can_set_cost_manager_without_cost_flag(self):
+        super_user = User.objects.create_user(username='asset-super', password='test')
+        Employee.objects.create(
+            employeeID=9107,
+            first_name='Asset',
+            last_name='Super',
+            Location=self.location,
+            user=super_user,
+            is_superAdmin=True,
+        )
+        services.set_cost_manager(super_user, self.cost_target, True)
+        self.cost_target.refresh_from_db()
+        self.assertTrue(self.cost_target.is_asset_cost_manager)
 
     def test_manager_with_cost_flag_cannot_view_cost(self):
         self.manager.is_asset_cost_manager = True
@@ -780,6 +826,18 @@ class AssetViewTests(TestCase):
         self.assertContains(response, 'Return or reassign the active assignment')
         asset.refresh_from_db()
         self.assertEqual(asset.current_warehouse, self.warehouse)
+
+    def test_admin_without_cost_permission_cannot_grant_it_to_self(self):
+        self.client.force_login(self.admin_user)
+        list_response = self.client.get(reverse('assets:cost_manager_list'))
+        self.assertNotContains(
+            list_response,
+            reverse('assets:cost_manager_toggle', args=[self.admin.pk]),
+        )
+        response = self.client.post(reverse('assets:cost_manager_toggle', args=[self.admin.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertFalse(self.admin.is_asset_cost_manager)
 
     def test_category_update_view_records_before_values(self):
         self.client.force_login(self.admin_user)

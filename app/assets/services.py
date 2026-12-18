@@ -1050,6 +1050,24 @@ def reassign_asset(
 
 def set_cost_manager(user, employee, enabled, request=None):
     _assert_manage_assets(user, request=request, entity_type='cost', entity_id=employee.pk)
+    if employee.user_id and employee.user_id == user.pk:
+        _deny(
+            user,
+            'cost',
+            employee.pk,
+            'denied',
+            'You cannot change your own asset cost permission.',
+            request=request,
+        )
+    if not permissions.can_grant_cost(user):
+        _deny(
+            user,
+            'cost',
+            employee.pk,
+            'denied',
+            'Only super administrators or users with asset cost permission can change it.',
+            request=request,
+        )
     if not employee.is_active or employee.is_read_only or not (
         employee.is_admin or employee.is_superAdmin
     ):
@@ -1057,18 +1075,19 @@ def set_cost_manager(user, employee, enabled, request=None):
             'Asset cost permission can only be assigned to active administrators.'
         )
     before = {'is_asset_cost_manager': employee.is_asset_cost_manager}
-    employee.is_asset_cost_manager = bool(enabled)
-    employee.save(update_fields=('is_asset_cost_manager',))
-    write_audit(
-        entity_type='cost',
-        entity_id=employee.pk,
-        action='cost_change',
-        user=user,
-        before=before,
-        after={'is_asset_cost_manager': employee.is_asset_cost_manager},
-        reason='Asset cost permission updated',
-        request=request,
-    )
+    with transaction.atomic():
+        employee.is_asset_cost_manager = bool(enabled)
+        employee.save(update_fields=('is_asset_cost_manager',))
+        write_audit(
+            entity_type='cost',
+            entity_id=employee.pk,
+            action='cost_change',
+            user=user,
+            before=before,
+            after={'is_asset_cost_manager': employee.is_asset_cost_manager},
+            reason='Asset cost permission updated',
+            request=request,
+        )
     return employee
 
 
