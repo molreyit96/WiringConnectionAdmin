@@ -8,6 +8,7 @@ from django.core.paginator import Paginator
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import urlencode
 from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -18,6 +19,7 @@ from assets.models import (
     Asset,
     AssetAssignment,
     AssetCategory,
+    AssetVersion,
     CaptureDevice,
     CaptureTicket,
     ConsumableLot,
@@ -32,14 +34,26 @@ def _base_context(request):
     return {'emp': permissions.get_employee(request.user)}
 
 
-def _paginate(request, items, per_page=25):
-    return Paginator(items, per_page).get_page(request.GET.get('page'))
+def _paginate(request, items, per_page=10, param='page'):
+    return Paginator(items, per_page).get_page(request.GET.get(param))
+
+
+def _pager(request, page_obj, param='page'):
+    params = request.GET.copy()
+    params.pop(param, None)
+    return {
+        'page_obj': page_obj,
+        'param': param,
+        'querystring': params.urlencode(),
+        'page_range': list(
+            page_obj.paginator.get_elided_page_range(page_obj.number, on_each_side=2, on_ends=1)
+        ),
+    }
 
 
 def _pagination_context(request, page_obj):
-    params = request.GET.copy()
-    params.pop('page', None)
-    return {'page_obj': page_obj, 'querystring': params.urlencode()}
+    pager = _pager(request, page_obj)
+    return {'page_obj': page_obj, 'querystring': pager['querystring'], 'pager': pager}
 
 
 def _require_manage(request):
@@ -77,7 +91,9 @@ def dashboard(request):
 def category_list(request):
     _require_manage(request)
     context = _base_context(request)
-    context['categories'] = selectors.category_list(include_inactive=True)
+    categories = _paginate(request, selectors.category_list(include_inactive=True))
+    context.update(_pagination_context(request, categories))
+    context['categories'] = categories
     return render(request, 'assets/category_list.html', context)
 
 
@@ -132,7 +148,9 @@ def category_toggle(request, category_id):
 def warehouse_list(request):
     _require_manage(request)
     context = _base_context(request)
-    context['warehouses'] = selectors.warehouse_list(include_inactive=True)
+    warehouses = _paginate(request, selectors.warehouse_list(include_inactive=True))
+    context.update(_pagination_context(request, warehouses))
+    context['warehouses'] = warehouses
     return render(request, 'assets/warehouse_list.html', context)
 
 
@@ -318,7 +336,7 @@ def asset_detail(request, asset_id):
         else:
             technical_form = forms.ComputerAssetDetailForm(instance=computer_detail)
     show_history = is_computer or is_uniform or is_vehicle
-    versions = list(selectors.asset_versions(asset)) if show_history else []
+    versions = selectors.asset_versions(asset) if show_history else AssetVersion.objects.none()
     active_assignment = selectors.active_assignment_for_asset(asset)
     can_self_scan = bool(
         is_computer
@@ -327,14 +345,19 @@ def asset_detail(request, asset_id):
         and getattr(settings, 'ASSETS_SELF_SCAN_ENABLED', True)
         and permissions.can_self_scan(permissions.get_employee(request.user), active_assignment)
     )
+    assignments = _paginate(request, selectors.assignments_for_asset(asset), param='assignments_page')
+    movements = _paginate(request, selectors.asset_movements(asset), param='movements_page')
+    versions_page = _paginate(request, versions, param='versions_page')
     context = _base_context(request)
     context.update(
         {
             'asset': asset,
             'active_assignment': active_assignment,
             'can_self_scan': can_self_scan,
-            'assignments': selectors.assignments_for_asset(asset),
-            'movements': selectors.asset_movements(asset),
+            'assignments': assignments,
+            'assignments_pager': _pager(request, assignments, 'assignments_page'),
+            'movements': movements,
+            'movements_pager': _pager(request, movements, 'movements_page'),
             'audit_logs': selectors.asset_audit_logs(asset),
             'can_manage': can_manage,
             'can_assign': permissions.can_assign_assets(request.user),
@@ -350,8 +373,10 @@ def asset_detail(request, asset_id):
             'technical_form': technical_form,
             'technical_active': bool(technical_form and technical_form.is_bound)
             or (is_computer and request.GET.get('tab') == 'technical'),
-            'versions': versions,
-            'current_version': versions[0] if versions else None,
+            'versions': versions_page,
+            'versions_pager': _pager(request, versions_page, 'versions_page'),
+            'history_active': show_history and 'versions_page' in request.GET,
+            'current_version': versions.first(),
             'capture_devices': selectors.capture_devices_for_user(request.user) if can_manage else [],
         }
     )
@@ -606,7 +631,9 @@ def my_assets(request):
                 'scan': selectors.scan_ticket_status(ticket) if ticket else None,
             }
         )
+    rows = _paginate(request, rows)
     context = _base_context(request)
+    context.update(_pagination_context(request, rows))
     context.update(
         {
             'rows': rows,
@@ -712,8 +739,12 @@ def api_self_scan(request):
 @login_required(login_url='/home/')
 def cost_manager_list(request):
     _require_manage(request)
+    search = request.GET.get('search', '').strip()
+    employees = _paginate(request, selectors.cost_manager_employees(search))
     context = _base_context(request)
-    context['employees'] = selectors.cost_manager_employees()
+    context.update(_pagination_context(request, employees))
+    context['employees'] = employees
+    context['search'] = search
     context['can_grant_cost'] = permissions.can_grant_cost(request.user)
     return render(request, 'assets/cost_manager_list.html', context)
 
@@ -735,7 +766,15 @@ def cost_manager_toggle(request, employee_id):
         messages.success(request, 'Asset cost permission updated.')
     except services.AssetServiceError as exc:
         messages.error(request, str(exc))
-    return redirect('assets:cost_manager_list')
+    params = {}
+    search = request.POST.get('return_search', '').strip()
+    page = request.POST.get('return_page', '').strip()
+    if search:
+        params['search'] = search
+    if page.isdigit():
+        params['page'] = page
+    url = reverse('assets:cost_manager_list')
+    return redirect(f'{url}?{urlencode(params)}' if params else url)
 
 
 @login_required(login_url='/home/')
@@ -744,15 +783,16 @@ def report_list(request):
         raise PermissionDenied('You do not have permission to view asset reports.')
     filters = reports.clean_filters(request.GET)
     queryset = reports.asset_report_queryset(request.user, filters)
-    rows = reports.asset_report_rows(request.user, queryset)
+    page = _paginate(request, queryset)
     context = _base_context(request)
     context.update(reports.report_filter_options(request.user))
+    context.update(_pagination_context(request, page))
     context.update(
         {
-            'rows': rows,
+            'rows': reports.asset_report_rows(request.user, page.object_list),
             'filters': filters,
             'can_view_cost': permissions.can_view_cost(request.user),
-            'report_count': len(rows),
+            'report_count': page.paginator.count,
         }
     )
     return render(request, 'assets/report_list.html', context)
@@ -907,10 +947,11 @@ def capture_device_list(request):
 
 def _render_capture_devices(request, form, issued_device=None, issued_token=None):
     now = timezone.now()
-    devices = list(selectors.capture_devices())
+    devices = _paginate(request, selectors.capture_devices())
     for device in devices:
         device.expired = device.is_expired(now)
     context = _base_context(request)
+    context.update(_pagination_context(request, devices))
     context.update(
         {
             'form': form,
@@ -1476,8 +1517,9 @@ def consumable_lot_detail(request, lot_id):
         if ConsumableLot.objects.filter(pk=lot_id).exists():
             raise PermissionDenied('You do not have permission to view this lot.')
         raise Http404('Consumable lot not found.')
-    movements = selectors.consumable_movements_for_lot(lot)
+    movements = _paginate(request, selectors.consumable_movements_for_lot(lot))
     context = _base_context(request)
+    context.update(_pagination_context(request, movements))
     context.update(
         {
             'lot': lot,

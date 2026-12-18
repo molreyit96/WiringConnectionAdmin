@@ -7,6 +7,25 @@
 {% endblock %}
 
 {% block assets_content %}
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end" role="search">
+            <div class="col-md">
+                <label class="form-label" for="search">Search</label>
+                <input class="form-control" id="search" name="search" type="search" value="{{ search }}" placeholder="Name, username or location" autocomplete="off">
+            </div>
+            <div class="col-md-auto">
+                <button class="btn btn-primary w-100" type="submit">Filter</button>
+            </div>
+            {% if search %}
+            <div class="col-md-auto">
+                <a class="btn btn-warning w-100" href="{% url 'assets:cost_manager_list' %}">Clear</a>
+            </div>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
 <div class="card">
     <div class="table-responsive">
         <table class="table table-sm assets-table mb-0">
@@ -30,16 +49,19 @@
                             {% if can_grant_cost and employee.user_id != request.user.pk %}
                             <form method="post" action="{% url 'assets:cost_manager_toggle' employee.pk %}">
                                 {% csrf_token %}
+                                <input type="hidden" name="return_search" value="{{ search }}">
+                                <input type="hidden" name="return_page" value="{{ employees.number }}">
                                 <button class="btn btn-sm btn-{% if employee.is_asset_cost_manager %}warning{% else %}success{% endif %}" type="submit" title="{% if employee.is_asset_cost_manager %}Remove cost access{% else %}Grant cost access{% endif %}" aria-label="{% if employee.is_asset_cost_manager %}Remove cost access{% else %}Grant cost access{% endif %} {{ employee.first_name }} {{ employee.last_name }}">{% if employee.is_asset_cost_manager %}<i class="fa-solid fa-user-xmark" aria-hidden="true"></i>{% else %}<i class="fa-solid fa-user-check" aria-hidden="true"></i>{% endif %}</button>
                             </form>
                             {% else %}—{% endif %}
                         </td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="5" class="text-center text-muted py-4">No employees found.</td></tr>
+                    <tr><td colspan="5" class="text-center text-muted py-4">{% if search %}No administrators match "{{ search }}".{% else %}No employees found.{% endif %}</td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
+{% include 'assets/_pagination.html' %}
 {% endblock %}

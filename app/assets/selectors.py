@@ -314,15 +314,20 @@ def filter_employees_and_locations(user):
     return employees.order_by('first_name', 'last_name'), locations.order_by('name')
 
 
-def cost_manager_employees():
-    return Employee.objects.select_related('Location', 'user').filter(
+def cost_manager_employees(search=None):
+    queryset = Employee.objects.select_related('Location', 'user').filter(
         Q(is_admin=True) | Q(is_superAdmin=True),
         is_active=True,
         is_read_only=False,
-    ).order_by(
-        'first_name',
-        'last_name',
     )
+    for term in (search or '').split():
+        queryset = queryset.filter(
+            Q(first_name__icontains=term)
+            | Q(last_name__icontains=term)
+            | Q(user__username__icontains=term)
+            | Q(Location__name__icontains=term)
+        )
+    return queryset.order_by('first_name', 'last_name', 'pk')
 
 
 def dashboard_counts(user):
@@ -345,11 +350,12 @@ def computer_detail_for_asset(asset):
     return ComputerAssetDetail.objects.select_related('updated_by').filter(asset=asset).first()
 
 
-def asset_versions(asset, limit=50):
-    return AssetVersion.objects.select_related('created_by').filter(asset=asset).order_by(
+def asset_versions(asset, limit=None):
+    queryset = AssetVersion.objects.select_related('created_by').filter(asset=asset).order_by(
         '-version_number',
         '-id',
-    )[:limit]
+    )
+    return queryset[:limit] if limit else queryset
 
 
 def capture_devices_for_user(user):

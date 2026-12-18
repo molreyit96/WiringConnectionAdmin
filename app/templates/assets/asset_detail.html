@@ -35,7 +35,7 @@
 {% block assets_content %}
 <ul class="nav nav-tabs mb-3" role="tablist">
     <li class="nav-item" role="presentation">
-        <button class="nav-link {% if not technical_active %}active{% endif %}" id="general-tab" data-bs-toggle="tab" data-bs-target="#general-pane" type="button" role="tab" aria-controls="general-pane" aria-selected="{% if not technical_active %}true{% else %}false{% endif %}">General</button>
+        <button class="nav-link {% if not technical_active and not history_active %}active{% endif %}" id="general-tab" data-bs-toggle="tab" data-bs-target="#general-pane" type="button" role="tab" aria-controls="general-pane" aria-selected="{% if not technical_active and not history_active %}true{% else %}false{% endif %}">General</button>
     </li>
     {% if is_computer %}
         <li class="nav-item" role="presentation">
@@ -44,13 +44,13 @@
     {% endif %}
     {% if show_history %}
         <li class="nav-item" role="presentation">
-            <button class="nav-link" id="history-tab" data-bs-toggle="tab" data-bs-target="#history-pane" type="button" role="tab" aria-controls="history-pane" aria-selected="false">History</button>
+            <button class="nav-link {% if history_active %}active{% endif %}" id="history-tab" data-bs-toggle="tab" data-bs-target="#history-pane" type="button" role="tab" aria-controls="history-pane" aria-selected="{% if history_active %}true{% else %}false{% endif %}">History</button>
         </li>
     {% endif %}
 </ul>
 
 <div class="tab-content">
-    <div class="tab-pane fade {% if not technical_active %}show active{% endif %}" id="general-pane" role="tabpanel" aria-labelledby="general-tab">
+    <div class="tab-pane fade {% if not technical_active and not history_active %}show active{% endif %}" id="general-pane" role="tabpanel" aria-labelledby="general-tab">
         <div class="row g-4">
             <div class="col-lg-8">
                 <div class="card mb-4">
@@ -132,7 +132,7 @@
                     </div>
                 {% endif %}
 
-                <div class="card mb-4">
+                <div id="assignment-history" class="card mb-4">
                     <div class="card-header card-header-wc">Assignment history</div>
                     <div class="table-responsive">
                         <table class="table table-sm assets-table mb-0">
@@ -161,8 +161,9 @@
                         </table>
                     </div>
                 </div>
+                {% include 'assets/_pagination.html' with pager=assignments_pager pager_label='Assignment history pages' pager_anchor='#assignment-history' %}
 
-                <div class="card">
+                <div id="warehouse-movements" class="card">
                     <div class="card-header card-header-wc">Warehouse movements</div>
                     <div class="table-responsive">
                         <table class="table table-sm assets-table mb-0">
@@ -191,6 +192,7 @@
                         </table>
                     </div>
                 </div>
+                {% include 'assets/_pagination.html' with pager=movements_pager pager_label='Warehouse movement pages' pager_anchor='#warehouse-movements' %}
             </div>
 
             <div class="col-lg-4">
@@ -310,7 +312,7 @@
     {% endif %}
 
     {% if show_history %}
-        <div class="tab-pane fade" id="history-pane" role="tabpanel" aria-labelledby="history-tab">
+        <div class="tab-pane fade {% if history_active %}show active{% endif %}" id="history-pane" role="tabpanel" aria-labelledby="history-tab">
             <div class="card">
                 <div class="card-header card-header-wc d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <span>Version history</span>
@@ -330,7 +332,7 @@
                         <tbody>
                             {% for version in versions %}
                                 <tr>
-                                    <td>v{{ version.version_number }}{% if forloop.first %} <span class="badge bg-primary">Current</span>{% endif %}</td>
+                                    <td>v{{ version.version_number }}{% if version.pk == current_version.pk %} <span class="badge bg-primary">Current</span>{% endif %}</td>
                                     <td class="assets-table-date">{{ version.created_at|date:"Y-m-d H:i" }}</td>
                                     <td>{% if version.created_by %}{{ version.created_by.username }}{% else %}—{% endif %}</td>
                                     <td>{{ version.get_source_display }}</td>
@@ -343,6 +345,7 @@
                     </table>
                 </div>
             </div>
+                {% include 'assets/_pagination.html' with pager=versions_pager pager_label='Version history pages' %}
         </div>
     {% endif %}
 

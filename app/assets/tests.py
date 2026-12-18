@@ -995,6 +995,53 @@ class AssetViewTests(TestCase):
         for name in self.RESTRICTED_MENU_URLS:
             self.assertContains(response, f'href="{reverse(name)}"', msg_prefix=name)
 
+    def create_admin_employees(self, names):
+        employees = []
+        for index, (first, last) in enumerate(names):
+            user = User.objects.create_user(username=f'cost-list-{index}', password='test')
+            employees.append(
+                Employee.objects.create(
+                    employeeID=9600 + index,
+                    first_name=first,
+                    last_name=last,
+                    Location=self.other_location,
+                    user=user,
+                    is_admin=True,
+                )
+            )
+        return employees
+
+    def test_cost_manager_list_is_paginated_and_searchable(self):
+        self.create_admin_employees([('Cost', f'Person {index:02d}') for index in range(30)] + [('Zelda', 'Finder')])
+        self.client.force_login(self.admin_user)
+        first_page = self.client.get(reverse('assets:cost_manager_list'))
+        self.assertEqual(len(first_page.context['employees']), 10)
+        self.assertEqual(first_page.context['employees'].paginator.count, 32)
+        by_name = self.client.get(reverse('assets:cost_manager_list'), {'search': 'zelda fin'})
+        self.assertEqual([employee.first_name for employee in by_name.context['employees']], ['Zelda'])
+        by_location = self.client.get(reverse('assets:cost_manager_list'), {'search': 'View Other'})
+        self.assertEqual(by_location.context['employees'].paginator.count, 31)
+
+    def test_cost_manager_toggle_returns_to_same_search_and_page(self):
+        target = self.create_admin_employees([('Zelda', 'Finder')])[0]
+        self.admin.is_superAdmin = True
+        self.admin.save(update_fields=('is_superAdmin',))
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            reverse('assets:cost_manager_toggle', args=[target.pk]),
+            {'return_search': 'zelda', 'return_page': '2'},
+        )
+        self.assertRedirects(
+            response,
+            f'{reverse("assets:cost_manager_list")}?search=zelda&page=2',
+            fetch_redirect_response=False,
+        )
+        unsafe = self.client.post(
+            reverse('assets:cost_manager_toggle', args=[target.pk]),
+            {'return_page': '//evil.example'},
+        )
+        self.assertRedirects(unsafe, reverse('assets:cost_manager_list'), fetch_redirect_response=False)
+
     def test_admin_without_cost_permission_cannot_grant_it_to_self(self):
         self.client.force_login(self.admin_user)
         list_response = self.client.get(reverse('assets:cost_manager_list'))
@@ -1198,10 +1245,86 @@ class AssetViewTests(TestCase):
         self.client.force_login(self.admin_user)
         first_page = self.client.get(reverse('assets:asset_list'))
         self.assertEqual(first_page.status_code, 200)
-        self.assertEqual(len(first_page.context['assets']), 25)
-        second_page = self.client.get(reverse('assets:asset_list'), {'page': '2'})
-        self.assertEqual(second_page.status_code, 200)
-        self.assertEqual(len(second_page.context['assets']), 5)
+        self.assertEqual(len(first_page.context['assets']), 10)
+        third_page = self.client.get(reverse('assets:asset_list'), {'page': '3'})
+        self.assertEqual(third_page.status_code, 200)
+        self.assertEqual(len(third_page.context['assets']), 10)
+
+    def test_every_asset_table_shows_ten_rows_per_page(self):
+        self.client.force_login(self.admin_user)
+        for name in (
+            'asset_list',
+            'assignment_list',
+            'uniform_list',
+            'vehicle_list',
+            'provider_list',
+            'consumable_material_list',
+            'consumable_lot_list',
+            'consumable_reconciliation',
+            'consumable_report',
+            'cost_manager_list',
+            'report_list',
+            'category_list',
+            'warehouse_list',
+            'capture_device_list',
+            'my_assets',
+        ):
+            response = self.client.get(reverse(f'assets:{name}'))
+            self.assertEqual(response.status_code, 200, name)
+            self.assertEqual(response.context['pager']['page_obj'].paginator.per_page, 10, name)
+
+    def test_asset_detail_paginates_each_history_table_separately(self):
+        asset = self.create_asset()
+        for index in range(12):
+            target = self.secondary_warehouse if index % 2 == 0 else self.warehouse
+            services.move_asset(self.admin_user, asset, target, f'Move {index}')
+            asset.refresh_from_db()
+        self.client.force_login(self.admin_user)
+        url = reverse('assets:asset_detail', args=[asset.pk])
+        first = self.client.get(url)
+        self.assertEqual(len(first.context['movements']), 10)
+        self.assertGreater(first.context['movements'].paginator.count, 10)
+        self.assertContains(first, 'movements_page=2')
+        second = self.client.get(url, {'movements_page': '2'})
+        self.assertEqual(second.context['movements'].number, 2)
+        self.assertEqual(second.context['assignments'].number, 1)
+        self.assertFalse(second.context['history_active'])
+        history = self.client.get(url, {'versions_page': '1'})
+        self.assertTrue(history.context['history_active'])
+
+    def test_asset_detail_pages_through_every_version(self):
+        asset = self.create_asset()
+        start = AssetVersion.objects.filter(asset=asset).count() + 1
+        AssetVersion.objects.bulk_create(
+            [AssetVersion(asset=asset, version_number=number) for number in range(start, start + 60)]
+        )
+        total = AssetVersion.objects.filter(asset=asset).count()
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_detail', args=[asset.pk]), {'versions_page': '7'})
+        self.assertEqual(response.context['versions'].paginator.count, total)
+        self.assertEqual(response.context['current_version'].version_number, start + 59)
+        self.assertTrue(len(response.context['versions']) > 0)
+
+    def test_invalid_page_numbers_fall_back_to_a_valid_page(self):
+        self.client.force_login(self.admin_user)
+        for page in ('abc', '-1', '9999'):
+            response = self.client.get(reverse('assets:category_list'), {'page': page})
+            self.assertEqual(response.status_code, 200, page)
+
+    def test_pagination_elides_distant_pages(self):
+        Asset.objects.bulk_create(
+            [
+                Asset(category=self.category, name=f'Many Asset {index:03d}', current_warehouse=self.warehouse)
+                for index in range(10 * 12)
+            ]
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_list'), {'page': '6'})
+        self.assertContains(response, 'page=1"')
+        self.assertContains(response, 'page=12"')
+        self.assertNotContains(response, 'page=3"')
+        self.assertContains(response, 'page=4"')
+        self.assertContains(response, '<span class="page-link">…</span>', count=2)
 
     def test_asset_create_post(self):
         self.client.force_login(self.admin_user)
@@ -1520,6 +1643,22 @@ class AssetReportTests(TestCase):
         self.assertContains(response, 'Report Laptop')
         empty_response = self.client.get(reverse('assets:report_list'), {'status': 'retired'})
         self.assertNotContains(empty_response, 'Report Laptop')
+
+    def test_report_list_is_paginated_with_full_count(self):
+        Asset.objects.bulk_create(
+            [
+                Asset(category=self.category, name=f'Paged Report {index:02d}', current_warehouse=self.warehouse)
+                for index in range(30)
+            ]
+        )
+        self.client.force_login(self.admin_user)
+        first_page = self.client.get(reverse('assets:report_list'))
+        self.assertEqual(len(first_page.context['rows']), 10)
+        self.assertEqual(first_page.context['report_count'], 30)
+        self.assertContains(first_page, '30 assets in the current report.')
+        second_page = self.client.get(reverse('assets:report_list'), {'page': '2'})
+        self.assertEqual([row['name'] for row in second_page.context['rows']][0], 'Paged Report 10')
+        self.assertEqual(len(second_page.context['rows']), 10)
 
     def test_manager_report_is_scoped_to_visible_assets(self):
         self.create_asset(name='Central Laptop', serial='REPORT-SN-CENTRAL')
@@ -3306,13 +3445,13 @@ class AssetConsumableViewTests(TestCase):
         self.client.force_login(self.admin_user)
         first_page = self.client.get(reverse('assets:consumable_lot_list'))
         self.assertEqual(first_page.status_code, 200)
-        self.assertEqual(len(first_page.context['lots']), 25)
-        second_page = self.client.get(
+        self.assertEqual(len(first_page.context['lots']), 10)
+        last_page = self.client.get(
             reverse('assets:consumable_lot_list'),
-            {'page': '2'},
+            {'page': '4'},
         )
-        self.assertEqual(second_page.status_code, 200)
-        self.assertEqual(len(second_page.context['lots']), 7)
+        self.assertEqual(last_page.status_code, 200)
+        self.assertEqual(len(last_page.context['lots']), 2)
 
     def test_catalog_lists_are_paginated(self):
         Provider.objects.bulk_create(
@@ -3333,16 +3472,16 @@ class AssetConsumableViewTests(TestCase):
         )
         self.client.force_login(self.admin_user)
         provider_first = self.client.get(reverse('assets:provider_list'))
-        self.assertEqual(len(provider_first.context['providers']), 25)
-        provider_second = self.client.get(
+        self.assertEqual(len(provider_first.context['providers']), 10)
+        provider_last = self.client.get(
             reverse('assets:provider_list'),
-            {'page': '2'},
+            {'page': '4'},
         )
-        self.assertEqual(len(provider_second.context['providers']), 6)
+        self.assertEqual(len(provider_last.context['providers']), 1)
         material_first = self.client.get(reverse('assets:consumable_material_list'))
-        self.assertEqual(len(material_first.context['materials']), 25)
-        material_second = self.client.get(
+        self.assertEqual(len(material_first.context['materials']), 10)
+        material_last = self.client.get(
             reverse('assets:consumable_material_list'),
-            {'page': '2'},
+            {'page': '4'},
         )
-        self.assertEqual(len(material_second.context['materials']), 6)
+        self.assertEqual(len(material_last.context['materials']), 1)
