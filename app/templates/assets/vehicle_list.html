@@ -43,8 +43,8 @@
 
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm table-bordered table-striped align-middle mb-0">
-            <thead class="table-primary">
+        <table class="table table-sm assets-table mb-0">
+            <thead>
                 <tr>
                     <th>Plate</th>
                     <th>Vehicle</th>
@@ -62,7 +62,7 @@
                         <td><a href="{% url 'assets:asset_detail' asset.pk %}">{{ asset.name }}</a><div class="text-muted small">{{ asset.vehicle_detail.vin|default:"—" }}</div></td>
                         <td>{{ asset.vehicle_detail.vehicle_type|default:"—" }}</td>
                         <td>{{ asset.vehicle_detail.mileage }} km</td>
-                        <td><span class="badge bg-secondary">{{ asset.get_status_display }}</span></td>
+                        <td><span class="badge assets-status-{{ asset.status }}">{{ asset.get_status_display }}</span></td>
                         <td>
                             {% for alert in asset.document_alerts %}
                                 {% if alert.state == 'expired' %}

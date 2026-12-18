@@ -3,6 +3,7 @@
 
 {% block container %}
 <style>
+    #content { min-width: 0; }
     .assets-page .card-header { padding: 0.5rem 1rem; font-size: 1rem; font-weight: 500; }
     .assets-page .assets-page-header { padding: 0.75rem 1.25rem; }
     .assets-page .assets-page-header h6 { font-size: 1.25rem; font-weight: 500; margin-bottom: 0; }
@@ -29,7 +30,13 @@
     .assets-table tbody tr:nth-of-type(odd) > * { background: #f8fbfc; }
     .assets-table tbody tr:hover > * { background: #e6f2f5; }
     .assets-table td a { font-weight: 500; text-decoration: none; }
-    .assets-table-sub { font-size: 0.8125rem; color: #546e7a; }
+    .assets-page .badge { font-weight: 600; }
+    .assets-page .badge.bg-success, .assets-status-available { background: #e3f5ea !important; color: #0d6e33 !important; }
+    .assets-page .badge.bg-primary, .assets-status-assigned { background: #e4edfd !important; color: #0b47a8 !important; }
+    .assets-page .badge.bg-secondary, .assets-status-discontinued, .assets-status-retired { background: #eceef0 !important; color: #495057 !important; }
+    .assets-page .badge.bg-warning, .assets-status-maintenance { background: #fbf0dc !important; color: #8a5300 !important; }
+    .assets-page .badge.bg-danger { background: #fde4e8 !important; color: #a01830 !important; }
+ font-size: 0.8125rem; color: #546e7a; }
     .assets-age-badge { background: #fbf0dc; color: #8a5300; font-weight: 600; }
     .assets-table td.assets-table-date { color: #546e7a; font-variant-numeric: tabular-nums; white-space: nowrap; }
 </style>

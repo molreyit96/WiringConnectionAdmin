@@ -2,7 +2,7 @@
 
 {% block assets_title %}{{ title }}{% endblock %}
 {% block assets_subtitle %}
-    <p class="text-muted mb-3 assets-page-context">
+    <p class="mb-3 assets-page-lead">
         {% if lot %}{{ lot.material.name }} · {{ lot.lot_code }} · {{ lot.warehouse.name }}{% else %}New receipt into warehouse stock{% endif %}
     </p>
 {% endblock %}

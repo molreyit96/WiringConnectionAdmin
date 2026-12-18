@@ -13,9 +13,9 @@
 <div class="row g-3 mb-4">
     {% for key, label in movement_types %}
         <div class="col-sm-6 col-xl-3">
-            <div class="card h-100"><div class="card-body">
-                <div class="text-muted small">{{ label }}</div>
-                <div class="fs-4 fw-semibold">
+            <div class="card h-100 assets-kpi {% if key == 'receipt' %}assets-kpi-success{% elif key == 'consumption' %}assets-kpi-primary{% elif key == 'return' %}assets-kpi-warning{% else %}assets-kpi-secondary{% endif %}"><div class="card-body">
+                <div class="assets-kpi-head"><span class="assets-kpi-icon"><i class="fa-solid {% if key == 'receipt' %}fa-truck-ramp-box{% elif key == 'consumption' %}fa-circle-minus{% elif key == 'return' %}fa-rotate-left{% else %}fa-sliders{% endif %}" aria-hidden="true"></i></span><span class="assets-kpi-label">{{ label }}</span></div>
+                <div class="assets-kpi-value">
                     {% if key == 'receipt' %}{{ totals.receipt|default:0 }}
                     {% elif key == 'consumption' %}{{ totals.consumption|default:0 }}
                     {% elif key == 'return' %}{{ totals.return|default:0 }}
@@ -47,7 +47,7 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-3">
+            <div class="col-md">
                 <label class="form-label" for="project">Project</label>
                 <select class="form-select" id="project" name="project">
                     <option value="">All</option>
@@ -72,8 +72,8 @@
 </div>
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm table-bordered table-striped align-middle mb-0">
-            <thead class="table-primary">
+        <table class="table table-sm assets-table mb-0">
+            <thead>
                 <tr>
                     <th>Date</th>
                     <th>Type</th>
@@ -90,7 +90,7 @@
             <tbody>
                 {% for movement in movements %}
                     <tr>
-                        <td>{{ movement.movement_date|date:"Y-m-d" }}</td>
+                        <td class="assets-table-date">{{ movement.movement_date|date:"Y-m-d" }}</td>
                         <td>{{ movement.get_movement_type_display }}</td>
                         <td>{{ movement.material.name }}</td>
                         <td>{{ movement.lot.lot_code }}</td>

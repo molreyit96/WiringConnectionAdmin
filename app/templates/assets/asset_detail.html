@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}{{ asset.name }}{% endblock %}
-{% block assets_subtitle %}<p class="text-muted mb-3 assets-page-context">{{ asset.category.name }} · {{ asset.get_status_display }} · {{ asset.current_warehouse.name }}</p>{% endblock %}
+{% block assets_subtitle %}<p class="mb-3 assets-page-lead">{{ asset.category.name }} · {{ asset.get_status_display }} · {{ asset.current_warehouse.name }}</p>{% endblock %}
 {% block assets_actions %}
     {% if can_manage %}
         <a class="btn btn-primary" href="{% url 'assets:asset_update' asset.pk %}">Edit</a>
@@ -61,7 +61,7 @@
                             <dt class="col-sm-3">Serial number</dt><dd class="col-sm-9">{{ asset.serial_number|default:"—" }}</dd>
                             <dt class="col-sm-3">Brand / Model</dt><dd class="col-sm-9">{{ asset.brand|default:"—" }} / {{ asset.model|default:"—" }}</dd>
                             <dt class="col-sm-3">Description</dt><dd class="col-sm-9">{{ asset.description|default:"—"|linebreaksbr }}</dd>
-                            <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><span class="badge bg-secondary">{{ asset.get_status_display }}</span>{% if asset.needs_review %} <span class="badge bg-warning text-dark">Pending review</span> <span class="text-muted small">Created by the capture agent. Complete the inventory number before assigning it.</span>{% endif %}</dd>
+                            <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><span class="badge assets-status-{{ asset.status }}">{{ asset.get_status_display }}</span>{% if asset.needs_review %} <span class="badge bg-warning text-dark">Pending review</span> <span class="text-muted small">Created by the capture agent. Complete the inventory number before assigning it.</span>{% endif %}</dd>
                             <dt class="col-sm-3">Created</dt><dd class="col-sm-9">{{ asset.created_at|date:"Y-m-d H:i" }}{% if asset.created_by %} by {{ asset.created_by.username }}{% endif %}</dd>
                             <dt class="col-sm-3">Updated</dt><dd class="col-sm-9">{{ asset.updated_at|date:"Y-m-d H:i" }}{% if asset.updated_by %} by {{ asset.updated_by.username }}{% endif %}</dd>
                         </dl>
@@ -135,7 +135,7 @@
                 <div class="card mb-4">
                     <div class="card-header card-header-wc">Assignment history</div>
                     <div class="table-responsive">
-                        <table class="table table-sm table-bordered table-striped mb-0">
+                        <table class="table table-sm assets-table mb-0">
                             <thead>
                                 <tr>
                                     <th>Employee</th>
@@ -150,8 +150,8 @@
                                     <tr>
                                         <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</td>
                                         <td>{{ assignment.location.name }}</td>
-                                        <td>{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
-                                        <td>{{ assignment.returned_at|date:"Y-m-d H:i"|default:"—" }}</td>
+                                        <td class="assets-table-date">{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
+                                        <td class="assets-table-date">{{ assignment.returned_at|date:"Y-m-d H:i"|default:"—" }}</td>
                                         <td>{% if assignment.returned_at %}{{ assignment.final_status|default:"closed" }}{% else %}<span class="badge bg-primary">Active</span>{% endif %}</td>
                                     </tr>
                                 {% empty %}
@@ -165,7 +165,7 @@
                 <div class="card">
                     <div class="card-header card-header-wc">Warehouse movements</div>
                     <div class="table-responsive">
-                        <table class="table table-sm table-bordered table-striped mb-0">
+                        <table class="table table-sm assets-table mb-0">
                             <thead>
                                 <tr>
                                     <th>Type</th>
@@ -182,7 +182,7 @@
                                         <td>{{ movement.from_warehouse.name|default:"—" }}</td>
                                         <td>{{ movement.to_warehouse.name|default:"—" }}</td>
                                         <td>{{ movement.reason }}</td>
-                                        <td>{{ movement.created_at|date:"Y-m-d H:i" }}</td>
+                                        <td class="assets-table-date">{{ movement.created_at|date:"Y-m-d H:i" }}</td>
                                     </tr>
                                 {% empty %}
                                     <tr><td colspan="5" class="text-center text-muted py-4">No movements yet.</td></tr>
@@ -317,7 +317,7 @@
                     {% if current_version %}<span class="badge bg-primary">Current v{{ current_version.version_number }}</span>{% endif %}
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-sm table-bordered table-striped mb-0">
+                    <table class="table table-sm assets-table mb-0">
                         <thead>
                             <tr>
                                 <th>Version</th>
@@ -331,7 +331,7 @@
                             {% for version in versions %}
                                 <tr>
                                     <td>v{{ version.version_number }}{% if forloop.first %} <span class="badge bg-primary">Current</span>{% endif %}</td>
-                                    <td>{{ version.created_at|date:"Y-m-d H:i" }}</td>
+                                    <td class="assets-table-date">{{ version.created_at|date:"Y-m-d H:i" }}</td>
                                     <td>{% if version.created_by %}{{ version.created_by.username }}{% else %}—{% endif %}</td>
                                     <td>{{ version.get_source_display }}</td>
                                     <td><code class="small">{{ version.changed_fields }}</code></td>

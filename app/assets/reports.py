@@ -89,6 +89,7 @@ def _row_for_asset(asset, include_cost):
         'name': asset.name,
         'category': asset.category.name,
         'status': asset.get_status_display(),
+        'status_code': asset.status,
         'warehouse': asset.current_warehouse.name if asset.current_warehouse else '',
         'serial_number': asset.serial_number or '',
         'brand': asset.brand or '',

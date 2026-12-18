@@ -14,8 +14,8 @@
 
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm table-bordered table-striped align-middle mb-0">
-            <thead class="table-primary">
+        <table class="table table-sm assets-table mb-0">
+            <thead>
                 <tr>
                     <th>Asset</th>
                     <th>Employee</th>
@@ -33,8 +33,8 @@
                         <td><a href="{% url 'assets:asset_detail' assignment.asset_id %}">{{ assignment.asset.name }}</a></td>
                         <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</td>
                         <td>{{ assignment.location.name }}</td>
-                        <td>{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
-                        <td>{{ assignment.returned_at|date:"Y-m-d H:i"|default:"—" }}</td>
+                        <td class="assets-table-date">{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
+                        <td class="assets-table-date">{{ assignment.returned_at|date:"Y-m-d H:i"|default:"—" }}</td>
                         <td>{% if assignment.returned_at %}Closed{% else %}<span class="badge bg-primary">Active</span>{% endif %}</td>
                         {% if scope == 'pending' %}<td>{{ assignment.termination_date_display }}</td>{% endif %}
                         <td class="text-end text-nowrap">

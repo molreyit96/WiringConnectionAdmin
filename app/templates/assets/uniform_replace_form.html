@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}{{ title }}{% endblock %}
-{% block assets_subtitle %}<p class="text-muted mb-3 assets-page-context">{{ assignment.asset.name }} · {{ assignment.employee.first_name }} {{ assignment.employee.last_name }} · {{ assignment.location.name }}</p>{% endblock %}
+{% block assets_subtitle %}<p class="mb-3 assets-page-lead">{{ assignment.asset.name }} · {{ assignment.employee.first_name }} {{ assignment.employee.last_name }} · {{ assignment.location.name }}</p>{% endblock %}
 
 {% block assets_content %}
 <div class="card">

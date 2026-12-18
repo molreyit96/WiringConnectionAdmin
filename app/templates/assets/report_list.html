@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}Asset Reports{% endblock %}
-{% block assets_subtitle %}<p class="text-muted mb-3 assets-page-context">{{ report_count }} asset{{ report_count|pluralize }} in the current report.</p>{% endblock %}
+{% block assets_subtitle %}<p class="mb-3 assets-page-lead">{{ report_count }} asset{{ report_count|pluralize }} in the current report.</p>{% endblock %}
 {% block assets_actions %}
     <a class="btn btn-primary" href="{% url 'assets:report_export' %}?{{ request.GET.urlencode }}">Export CSV</a>
     <a class="btn btn-primary" href="{% url 'assets:report_export_excel' %}?{{ request.GET.urlencode }}">Export Excel</a>
@@ -72,8 +72,8 @@
 
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm table-bordered table-striped align-middle mb-0">
-            <thead class="table-primary">
+        <table class="table table-sm assets-table mb-0">
+            <thead>
                 <tr>
                     <th>Inventory</th>
                     <th>Name</th>
@@ -96,12 +96,12 @@
                         <td>{{ row.inventory_number|default:"—" }}</td>
                         <td>{{ row.name }}</td>
                         <td>{{ row.category }}</td>
-                        <td><span class="badge bg-secondary">{{ row.status }}</span></td>
+                        <td><span class="badge assets-status-{{ row.status_code }}">{{ row.status }}</span></td>
                         <td>{{ row.warehouse }}</td>
                         <td>{{ row.serial_number|default:"—" }}</td>
                         <td>{{ row.employee|default:"—" }}</td>
                         <td>{{ row.location|default:"—" }}</td>
-                        <td>{{ row.assigned_at|default:"—" }}</td>
+                        <td class="assets-table-date">{{ row.assigned_at|default:"—" }}</td>
                         {% if can_view_cost %}
                             <td>{{ row.acquisition_cost|default:"—" }}</td>
                             <td>{{ row.replacement_cost|default:"—" }}</td>

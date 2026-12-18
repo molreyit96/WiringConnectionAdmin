@@ -1,7 +1,7 @@
 {% extends 'assets/base_assets.html' %}
 
 {% block assets_title %}My Assets{% endblock %}
-{% block assets_subtitle %}<p class="text-muted mb-3 assets-page-context">Assets assigned to you, active and historical.</p>{% endblock %}
+{% block assets_subtitle %}<p class="mb-3 assets-page-lead">Assets assigned to you, active and historical.</p>{% endblock %}
 
 {% block assets_content %}
 {% if has_scannable %}
@@ -66,8 +66,8 @@
 {% endif %}
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm table-bordered table-striped align-middle mb-0">
-            <thead class="table-primary">
+        <table class="table table-sm assets-table mb-0">
+            <thead>
                 <tr>
                     <th>Asset</th>
                     <th>Category</th>
@@ -84,9 +84,9 @@
                     <tr>
                         <td>{{ assignment.asset.name }}</td>
                         <td>{{ assignment.asset.category.name }}</td>
-                        <td>{{ assignment.assigned_at|date:"Y-m-d" }}</td>
+                        <td class="assets-table-date">{{ assignment.assigned_at|date:"Y-m-d" }}</td>
                         <td>{{ assignment.location.name }}</td>
-                        <td>{{ assignment.returned_at|date:"Y-m-d"|default:"—" }}</td>
+                        <td class="assets-table-date">{{ assignment.returned_at|date:"Y-m-d"|default:"—" }}</td>
                         <td>{% if assignment.returned_at %}Closed{% else %}<span class="badge bg-primary">Assigned</span>{% endif %}</td>
                         {% if self_scan_enabled %}
                         <td>
