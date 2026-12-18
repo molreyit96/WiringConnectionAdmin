@@ -72,7 +72,7 @@
 
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm assets-table mb-0">
+        <table class="table table-sm assets-table assets-table-compact mb-0">
             <thead>
                 <tr>
                     <th>Inventory</th>
@@ -93,12 +93,12 @@
             <tbody>
                 {% for row in rows %}
                     <tr>
-                        <td>{{ row.inventory_number|default:"—" }}</td>
-                        <td>{{ row.name }}</td>
+                        <td class="assets-table-code">{{ row.inventory_number|default:"—" }}</td>
+                        <td class="assets-table-name">{{ row.name }}</td>
                         <td>{{ row.category }}</td>
                         <td><span class="badge assets-status-{{ row.status_code }}">{{ row.status }}</span></td>
                         <td>{{ row.warehouse }}</td>
-                        <td>{{ row.serial_number|default:"—" }}</td>
+                        <td class="assets-table-code">{{ row.serial_number|default:"—" }}</td>
                         <td>{{ row.employee|default:"—" }}</td>
                         <td>{{ row.location|default:"—" }}</td>
                         <td class="assets-table-date">{{ row.assigned_at|default:"—" }}</td>

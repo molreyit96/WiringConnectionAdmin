@@ -59,7 +59,7 @@
 
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm assets-table mb-0">
+        <table class="table table-sm assets-table assets-table-compact mb-0">
             <thead>
                 <tr>
                     <th>Inventory</th>
@@ -75,11 +75,11 @@
             <tbody>
                 {% for asset in assets %}
                     <tr>
-                        <td>{{ asset.inventory_number|default:"—" }}</td>
-                        <td><a href="{% url 'assets:asset_detail' asset.pk %}">{{ asset.name }}</a></td>
+                        <td class="assets-table-code">{{ asset.inventory_number|default:"—" }}</td>
+                        <td class="assets-table-name"><a href="{% url 'assets:asset_detail' asset.pk %}">{{ asset.name }}</a></td>
                         <td>{{ asset.category.name }}</td>
                         <td>{{ asset.current_warehouse.name }}</td>
-                        <td>{{ asset.serial_number|default:"—" }}</td>
+                        <td class="assets-table-code">{{ asset.serial_number|default:"—" }}</td>
                         <td><span class="badge assets-status-{{ asset.status }}">{{ asset.get_status_display }}</span>{% if asset.needs_review %} <span class="badge bg-warning text-dark">Pending review</span>{% endif %}</td>
                         {% if can_view_cost %}<td>{{ asset.acquisition_cost|default:"—" }}</td>{% endif %}
                         <td class="text-end text-nowrap">

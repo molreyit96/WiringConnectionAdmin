@@ -49,10 +49,10 @@
             <tbody>
                 {% for asset in uniforms %}
                     <tr>
-                        <td>{{ asset.uniform_detail.uniform_code|default:"—" }}</td>
-                        <td><a href="{% url 'assets:asset_detail' asset.pk %}">{{ asset.name }}</a></td>
+                        <td class="assets-table-code">{{ asset.uniform_detail.uniform_code|default:"—" }}</td>
+                        <td class="assets-table-name"><a href="{% url 'assets:asset_detail' asset.pk %}">{{ asset.name }}</a></td>
                         <td>{{ asset.uniform_detail.garment_type|default:"—" }} / {{ asset.uniform_detail.size|default:"—" }}</td>
-                        <td>{{ asset.uniform_detail.lot_code|default:"—" }}</td>
+                        <td class="assets-table-code">{{ asset.uniform_detail.lot_code|default:"—" }}</td>
                         <td>{{ asset.current_warehouse.name }}</td>
                         <td><span class="badge assets-status-{{ asset.status }}">{{ asset.get_status_display }}</span></td>
                         <td class="text-end text-nowrap">

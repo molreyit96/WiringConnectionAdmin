@@ -58,8 +58,8 @@
             <tbody>
                 {% for asset in vehicles %}
                     <tr>
-                        <td>{{ asset.vehicle_detail.license_plate|default:"—" }}</td>
-                        <td><a href="{% url 'assets:asset_detail' asset.pk %}">{{ asset.name }}</a><div class="text-muted small">{{ asset.vehicle_detail.vin|default:"—" }}</div></td>
+                        <td class="assets-table-code">{{ asset.vehicle_detail.license_plate|default:"—" }}</td>
+                        <td class="assets-table-name"><a href="{% url 'assets:asset_detail' asset.pk %}">{{ asset.name }}</a><div class="text-muted small">{{ asset.vehicle_detail.vin|default:"—" }}</div></td>
                         <td>{{ asset.vehicle_detail.vehicle_type|default:"—" }}</td>
                         <td>{{ asset.vehicle_detail.mileage }} km</td>
                         <td><span class="badge assets-status-{{ asset.status }}">{{ asset.get_status_display }}</span></td>

@@ -9,7 +9,7 @@
 {% block assets_content %}
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm assets-table mb-0">
+        <table class="table table-sm assets-table assets-table-compact mb-0">
             <thead>
                 <tr>
                     <th>Code</th>
@@ -25,7 +25,7 @@
             <tbody>
                 {% for provider in providers %}
                     <tr>
-                        <td>{{ provider.code }}</td>
+                        <td class="assets-table-code">{{ provider.code }}</td>
                         <td>{{ provider.name }}</td>
                         <td>{{ provider.tax_id|default:"—" }}</td>
                         <td>{{ provider.vendor|default:"—" }}</td>

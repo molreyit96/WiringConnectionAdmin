@@ -9,7 +9,7 @@
 {% block assets_content %}
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm assets-table mb-0">
+        <table class="table table-sm assets-table assets-table-compact mb-0">
             <thead>
                 <tr>
                     <th>Code</th>
@@ -25,7 +25,7 @@
             <tbody>
                 {% for category in categories %}
                     <tr>
-                        <td>{{ category.code }}</td>
+                        <td class="assets-table-code">{{ category.code }}</td>
                         <td>{{ category.name }}</td>
                         <td>{{ category.get_kind_display }}</td>
                         <td>{{ category.requires_serial|yesno:"Required,Optional" }}</td>

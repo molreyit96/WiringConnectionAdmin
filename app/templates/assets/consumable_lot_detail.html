@@ -58,7 +58,7 @@
                                 <td>{{ movement.quantity }} {{ lot.material.unit_of_measure }}</td>
                                 <td>{{ movement.project.workOrderId|default:"—" }}</td>
                                 <td>{{ movement.employee|default:"—" }}</td>
-                                <td>{{ movement.notes|default:"—" }}</td>
+                                <td class="assets-table-notes"><div class="assets-table-clamp" title="{{ movement.notes }}">{{ movement.notes|default:"—" }}</div></td>
                             </tr>
                         {% empty %}
                             <tr><td colspan="6" class="text-center text-muted py-4">No movements yet.</td></tr>

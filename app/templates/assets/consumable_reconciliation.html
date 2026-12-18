@@ -72,7 +72,7 @@
 </div>
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-sm assets-table mb-0">
+        <table class="table table-sm assets-table assets-table-compact mb-0">
             <thead>
                 <tr>
                     <th>Material</th>
@@ -94,8 +94,8 @@
             <tbody>
                 {% for lot in lots %}
                     <tr>
-                        <td><a href="{% url 'assets:consumable_lot_detail' lot.pk %}">{{ lot.material.name }}</a><div class="text-muted small">{{ lot.material.code }}</div></td>
-                        <td>{{ lot.lot_code }}</td>
+                        <td class="assets-table-name"><a href="{% url 'assets:consumable_lot_detail' lot.pk %}">{{ lot.material.name }}</a><div class="text-muted small">{{ lot.material.code }}</div></td>
+                        <td class="assets-table-code">{{ lot.lot_code }}</td>
                         <td>{{ lot.warehouse.name }}</td>
                         <td>{{ lot.provider.name }}</td>
                         <td>{{ lot.project.workOrderId|default:"—" }}</td>

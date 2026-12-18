@@ -181,7 +181,7 @@
                                         <td>{{ movement.get_movement_type_display }}</td>
                                         <td>{{ movement.from_warehouse.name|default:"—" }}</td>
                                         <td>{{ movement.to_warehouse.name|default:"—" }}</td>
-                                        <td>{{ movement.reason }}</td>
+                                        <td class="assets-table-notes"><div class="assets-table-clamp" title="{{ movement.reason }}">{{ movement.reason }}</div></td>
                                         <td class="assets-table-date">{{ movement.created_at|date:"Y-m-d H:i" }}</td>
                                     </tr>
                                 {% empty %}
