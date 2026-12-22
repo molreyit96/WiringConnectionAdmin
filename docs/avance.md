@@ -5,16 +5,16 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 ## Estado actual
 
 - Rama `feature/asset-inventory`, al día con el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
-- En curso: análisis de P-17, que es el alta y traslado de equipos por escaneo para levantar el inventario inicial y el código de inventario posterior. Ya existe la propuesta de flujo; faltan las 26 respuestas del cliente.
-- Siguiente: cerrar P-17 (y P-07, formato del número de inventario) con esas respuestas. Después, las definiciones del inventario de software.
+- En curso: P-17, que es el alta y traslado de equipos por escaneo y el código de inventario posterior. Las 26 respuestas del cliente están en `docs/assets-inventory/F0/07-p17-respuestas-cliente.md`, todas cerradas.
+- El inventario de software se trabaja en otra sesión.
+- Siguiente: documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
 
 ## Pendientes
 
-- **Usuario:** entregar las 26 respuestas de P-17 y las definiciones del inventario de software.
-- **Claude, con las respuestas:** documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
+- **Usuario:** definiciones del inventario de software (en otra sesión).
+- **Claude, P-17:** documentar la decisión en `01` y `06` de F0, ajustar P-15, D-05, la regla de asignación y la matriz de permisos, cerrar P-07 y armar el plan por bloques.
 - **Prueba manual:** flujo "Cancel scan" del autoescaneo en Windows.
 - **UAT en staging:** UAT-45 a UAT-57 (autoescaneo).
-- **Commit aparte:** `docs/contexto/assets.md` tiene un cambio sin commit, la descripción de los estilos comunes del módulo.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
 - **Cliente, no bloqueantes:** P-05, P-08 a P-12 y P-14 en `docs/assets-inventory/F0/06-pendientes-y-aprobacion.md`.
@@ -22,6 +22,15 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-22 · Respuestas del cliente a P-17
+
+- Se anotaron las 26 respuestas en `docs/assets-inventory/F0/07-p17-respuestas-cliente.md`. Nada implementado.
+- **Lo principal:** la función queda permanente, sin modo campaña. No habrá HTTPS. Solo equipos Windows por ahora, y tablets Android en una fase siguiente. Se avisa a A por correo y A puede disputar el traslado, que resuelve un admin. Máximo 3 equipos por persona. Se agrega una advertencia de que el equipo es propiedad de la empresa. Si el usuario no tiene ubicación, el equipo se asigna marcado como pendiente de ubicación. El código de inventario se genera solo si está habilitado en configuración, con un formato configurable; si no, se digita a mano. Lo asignan managers y admins.
+- **Seeds:** hay una sola categoría `COMPUTER`; el tipo de equipo necesitaría un campo nuevo en `ComputerAssetDetail`.
+- **Puntos cerrados en la misma sesión:** se rechaza el escaneo desde una máquina virtual; el script no se firma por ahora; se capturan monitores y periféricos como información del equipo, sin crearlos como activos; se usa la categoría `COMPUTER` con el tipo de equipo como característica (campo nuevo en `ComputerAssetDetail`).
+- **Archivos:** `docs/assets-inventory/F0/07-p17-respuestas-cliente.md` y `docs/avance.md`.
+- **Siguiente:** documentar P-17 en F0 y armar el plan por bloques.
 
 ## 2026-12-22 · Onboarding, análisis de P-17 y guías de usuario
 
