@@ -1,0 +1,54 @@
+# Wiring Connection Admin: especificación
+
+Índice de cómo funciona el sistema hoy. El detalle vive en `docs/contexto/` (un archivo por módulo, con citas al código) y, para inventario de activos, en `docs/assets-inventory/`. Aquí no se repite: solo se apunta. El código prevalece si hay diferencias. Los pendientes viven en `docs/avance.md`.
+
+## Propósito
+
+Sistema interno de Wiring Connection para gestionar órdenes de trabajo, producción diaria de cuadrillas (web y móvil), payroll y facturación, más un módulo de inventario de activos (computadores, tablets, vehículos, uniformes, mobiliario y consumibles).
+
+## Usuarios y roles
+
+- Los roles son flags booleanos en `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is_supervisor`, `is_read_only`, `is_asset_cost_manager` y `is_mobile`. No se usan grupos de Django.
+- El acceso se limita por ubicación (`Employee.Location` y `employeeLocation`); el manager actúa solo en su ubicación exacta.
+- Modelo completo de roles: [contexto/workorder-catalogos.md](contexto/workorder-catalogos.md), sección "Modelo de roles del sistema".
+- Matriz de permisos de activos: [assets-inventory/F0/03-permisos-reglas-flujos.md](assets-inventory/F0/03-permisos-reglas-flujos.md).
+
+## Módulos y reglas de negocio
+
+| Módulo | Archivo |
+|---|---|
+| Órdenes de trabajo | [contexto/workorder-ordenes.md](contexto/workorder-ordenes.md) |
+| Producción diaria web | [contexto/workorder-produccion-diaria.md](contexto/workorder-produccion-diaria.md) |
+| Payroll | [contexto/workorder-payroll.md](contexto/workorder-payroll.md) |
+| Facturación | [contexto/workorder-facturacion.md](contexto/workorder-facturacion.md) |
+| Catálogos y roles | [contexto/workorder-catalogos.md](contexto/workorder-catalogos.md) |
+| Móvil (`DailyMob`, timesheets) | [contexto/mobile.md](contexto/mobile.md) |
+| Login, home y configuración | [contexto/authentication.md](contexto/authentication.md) |
+| Inventario de activos | [contexto/assets.md](contexto/assets.md) y [assets-inventory/F0/](assets-inventory/F0/README.md) |
+| Utilidades (tarifas, correo) | [contexto/utils.md](contexto/utils.md) |
+
+Cómo se conectan los módulos y los riesgos prioritarios: [contexto/README.md](contexto/README.md).
+
+## Entidades principales
+
+- Núcleo: `workOrder`, `Daily`, `DailyEmployee`, `DailyItem`, `period`, `payroll`, `item`, `itemPrice`, `Locations`, `Employee`, `woEstimate`, `woInvoice`.
+- Móvil: `DailyMob` y su auditoría de estado `DailyMobStatusAudit`.
+- Activos: `Asset`, `AssetAssignment`, `Warehouse`, `WarehouseMovement`, `ComputerAssetDetail`, `CaptureDevice`, `CaptureTicket`, `AssetAuditLog`. Diccionario de datos: [assets-inventory/F0/02-modelo-datos.md](assets-inventory/F0/02-modelo-datos.md).
+
+## Integraciones
+
+- Correo por la API HTTP de Brevo: [contexto/utils.md](contexto/utils.md).
+- Captura de equipos: agente Windows externo (`POST /assets/api/capture/`) y autoescaneo desde My Assets (`POST /assets/api/self-scan/`): [contexto/assets.md](contexto/assets.md).
+- PDF con xhtml2pdf y reportlab; Excel con xlwt.
+
+## Decisiones
+
+- Inventario de activos: decisiones técnicas D-xx en [assets-inventory/F0/01-alcance-y-decisiones.md](assets-inventory/F0/01-alcance-y-decisiones.md) y decisiones del cliente P-xx en [assets-inventory/F0/06-pendientes-y-aprobacion.md](assets-inventory/F0/06-pendientes-y-aprobacion.md).
+- Decisiones transversales (fecha, decisión y razón):
+  - 2026-12-22: `CLAUDE.md` y `.claude/` se quedan fuera de git; otra persona trabaja en el repo con sus propias reglas.
+  - 2026-12-22: los commits van en inglés con Conventional Commits y el push siempre se confirma antes.
+
+## Por confirmar
+
+- Cada archivo de `docs/contexto/` termina con su sección "Sin confirmar". Los temas que se repiten entre módulos están en [contexto/README.md](contexto/README.md), sección "Puntos sin confirmar".
+- Pendientes del cliente para activos (P-05, P-07 a P-12, P-14): [assets-inventory/F0/06-pendientes-y-aprobacion.md](assets-inventory/F0/06-pendientes-y-aprobacion.md).
