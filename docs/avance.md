@@ -17,7 +17,6 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 - **Claude, guías de software (P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software". Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
 - **Prueba manual en Windows:** en la misma sesión, "Cancel scan", UAT-45 a UAT-57 y el software con UAT-63 a UAT-68. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
 - **Claude, P-17:** implementar el bloque P17-7 de F0 `04` §4.
-- **Por decidir:** si el PDF técnico (`Export PDF`) debe incluir el tipo de equipo y los periféricos.
 - **Prueba en Windows de P-17:** el botón de P17-4 ya está; Paulo correrá el escaneo de punta a punta desde ahí (no a mano), incluida la confirmación del traslado y la disputa con dos usuarios. La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop. De P17-5 falta ver en el navegador el filtro "Scan alerts", "Mark reviewed" y la pantalla de resolución, y comprobar que los correos llegan por Brevo (las pruebas lo simulan). De P17-6 falta ver en el navegador la pantalla "Inventory Codes", el botón o campo del código en la ficha y el selector de ubicación pendiente.
 - **Claude, contexto:** en `docs/contexto/assets.md`, las referencias a `services.py` y `views.py` de las secciones de captura y autoescaneo están corridas unas 40 líneas. Los enlaces a `models.py` ya se corrigieron en el paso 6 de P-18.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
@@ -38,7 +37,8 @@ La más reciente va arriba.
   - Pruebas: `assets/tests_brand_model.py` (15 pruebas, escritas antes del cambio y fallando). `assets` completo: 471 pruebas OK.
 - **Archivos:** `app/assets/self_scan_script.py`, `capture_script.py`, `register_scan_script.py`, `services.py`, `tests_brand_model.py`, `tests_software.py`, `tests_register_scan.py`; `app/templates/assets/asset_detail.html`; F0 `02`, `docs/contexto/assets.md`, `docs/especificacion.md` y este archivo.
 - **Decisiones (Paulo):** la marca y el modelo capturados solo llenan los campos vacíos; nunca pisan lo que corrigió un admin.
-- **Pendiente:** el PDF técnico (`Export PDF`) todavía no incluye el tipo de equipo ni los periféricos. Un script `.cmd` descargado antes de este cambio sigue funcionando, pero sin enviar la marca ni el modelo.
+- **PDF técnico:** después del commit `ecf3102`, "Export PDF" también muestra "Device type" en "Technical data" y una sección "Peripherals" (tabla o "No peripherals detected."), en `app/assets/reports.py`, con 2 pruebas más en `tests_brand_model.py` que leen el texto del PDF.
+- **Pendiente:** un script `.cmd` descargado antes de este cambio sigue funcionando, pero sin enviar la marca ni el modelo.
 - **Siguiente:** bloque P17-7, documentación y UAT.
 
 ## 2026-12-23 · P-17, bloque P17-6 (código de inventario y ubicación pendiente)

@@ -617,6 +617,7 @@ def write_asset_technical_pdf(response, user, asset):
                     ('Last update', _format_datetime(detail.updated_at)),
                     ('Updated by', detail.updated_by.username if detail.updated_by else '-'),
                     ('Hostname', detail.hostname),
+                    ('Device type', detail.get_device_type_display() if detail.device_type else ''),
                     ('OS', detail.os_name),
                     ('OS version', detail.os_version),
                     ('Architecture', detail.architecture),
@@ -632,6 +633,45 @@ def write_asset_technical_pdf(response, user, asset):
                 ]
             )
         )
+        story.append(Paragraph('Peripherals', section_style))
+        perifericos = [item for item in (detail.peripherals or []) if isinstance(item, dict)]
+        if perifericos:
+            filas = [
+                [
+                    Paragraph('Type', header_style),
+                    Paragraph('Name', header_style),
+                    Paragraph('Manufacturer', header_style),
+                    Paragraph('Serial', header_style),
+                ]
+            ]
+            for item in perifericos:
+                filas.append(
+                    [
+                        Paragraph(escape(str(item.get(campo) or '-')), cell_style)
+                        for campo in ('kind', 'name', 'manufacturer', 'serial_number')
+                    ]
+                )
+            tabla_perifericos = Table(
+                filas,
+                colWidths=(1.0 * inch, 2.6 * inch, 1.7 * inch, 1.6 * inch),
+                repeatRows=1,
+            )
+            tabla_perifericos.setStyle(
+                TableStyle(
+                    [
+                        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#d9e7f5')),
+                        ('GRID', (0, 0), (-1, -1), 0.25, colors.HexColor('#9aa7b5')),
+                        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                        ('LEFTPADDING', (0, 0), (-1, -1), 3),
+                        ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+                        ('TOPPADDING', (0, 0), (-1, -1), 2),
+                        ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+                    ]
+                )
+            )
+            story.append(tabla_perifericos)
+        else:
+            story.append(Paragraph('No peripherals detected.', cell_style))
     else:
         story.append(Paragraph('No technical data captured yet.', cell_style))
 

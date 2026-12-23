@@ -1,3 +1,7 @@
+import base64
+import re
+import zlib
+
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
@@ -146,6 +150,34 @@ class TechnicalSheetDeviceTypeViewTests(SoftwareCaptureFixtures, TestCase):
         self.client.force_login(self.admin_user)
         response = self.client.get(self.url)
         self.assertContains(response, 'No peripherals detected')
+
+    def pdf_text(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_technical_pdf', args=[self.asset.pk]))
+        self.assertEqual(response.status_code, 200)
+        partes = []
+        for bloque in re.findall(rb'stream\r?\n(.*?)endstream', response.content, re.S):
+            bloque = bloque.strip()
+            if bloque.endswith(b'~>'):
+                bloque = base64.a85decode(bloque[:-2])
+            try:
+                partes.append(zlib.decompress(bloque))
+            except zlib.error:
+                partes.append(bloque)
+        return b''.join(partes).decode('latin-1')
+
+    def test_pdf_shows_device_type_and_peripherals(self):
+        texto = self.pdf_text()
+        self.assertIn('Device type', texto)
+        self.assertIn('Laptop', texto)
+        self.assertIn('Peripherals', texto)
+        self.assertIn('DELL P2217H', texto)
+        self.assertIn('MON-77', texto)
+        self.assertIn('Logitech', texto)
+
+    def test_pdf_without_peripherals_shows_empty_message(self):
+        ComputerAssetDetail.objects.filter(asset=self.asset).update(peripherals=[], device_type=None)
+        self.assertIn('No peripherals detected', self.pdf_text())
 
 
 class BrandModelScriptTests(SimpleTestCase):
