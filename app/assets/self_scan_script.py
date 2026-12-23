@@ -1,6 +1,6 @@
 import re
 
-AGENT_VERSION = 'self-scan-1.1'
+AGENT_VERSION = 'self-scan-1.2'
 TOKEN_PATTERN = re.compile(r'^[A-Za-z0-9_-]+$')
 
 BATCH_LINES = (
@@ -50,6 +50,19 @@ READ_COMPUTER_LINES = (
     '  }',
     '}',
     '',
+    'function Read-Model {',
+    '  param($cs)',
+    '  $model = "$($cs.Model)".Trim()',
+    "  if (\"$($cs.Manufacturer)\" -match 'Lenovo') {",
+    '    try {',
+    '      $version = "$((Get-CimInstance Win32_ComputerSystemProduct).Version)".Trim()',
+    '      if ($version) { $model = $version }',
+    '    } catch {',
+    '    }',
+    '  }',
+    '  return $model',
+    '}',
+    '',
     'function Read-Computer {',
     '  $cs = Get-CimInstance Win32_ComputerSystem',
     '  $os = Get-CimInstance Win32_OperatingSystem',
@@ -59,6 +72,8 @@ READ_COMPUTER_LINES = (
     '  @{',
     '    asset_id = $assetId',
     '    serial_number = "$($bios.SerialNumber)".Trim()',
+    '    brand = "$($cs.Manufacturer)".Trim()',
+    '    model = Read-Model $cs',
     '    hostname = $env:COMPUTERNAME',
     '    os_name = "$($os.Caption)".Trim()',
     '    os_version = "$($os.Version)"',
@@ -89,6 +104,7 @@ SEND_SCAN_LINES = (
     '  }',
     '  Write-Host "Serial number: $($data.serial_number)"',
     '  Write-Host "Computer name: $($data.hostname)"',
+    '  if ($data.brand -or $data.model) { Write-Host "Brand / model: $($data.brand) $($data.model)" }',
     '  if ($null -ne $data.software) { Write-Host "Installed programs: $($data.software.Count)" }',
     '  $json = ConvertTo-Json -InputObject $data -Depth 4',
     "  Write-Host 'Sending...'",

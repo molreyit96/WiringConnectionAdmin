@@ -359,6 +359,32 @@
                             <dt class="col-sm-3">Detected serial</dt><dd class="col-sm-9">{{ computer_detail.detected_serial_number|default:"—" }}</dd>
                         </dl>
                     {% endif %}
+                    {% if computer_detail %}
+                        <hr>
+                        <dl class="row mb-3">
+                            <dt class="col-sm-3">Device type</dt><dd class="col-sm-9">{{ computer_detail.get_device_type_display|default:"—" }}</dd>
+                        </dl>
+                        <h6 class="mb-2">Peripherals</h6>
+                        {% if computer_detail.peripherals %}
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped mb-0">
+                                    <thead><tr><th>Type</th><th>Name</th><th>Manufacturer</th><th>Serial</th></tr></thead>
+                                    <tbody>
+                                        {% for periferico in computer_detail.peripherals %}
+                                            <tr>
+                                                <td class="text-capitalize">{{ periferico.kind|default:"—" }}</td>
+                                                <td>{{ periferico.name|default:"—" }}</td>
+                                                <td>{{ periferico.manufacturer|default:"—" }}</td>
+                                                <td>{{ periferico.serial_number|default:"—" }}</td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}
+                            <p class="text-muted small mb-0">No peripherals detected.</p>
+                        {% endif %}
+                    {% endif %}
                 </div>
             </div>
         </div>

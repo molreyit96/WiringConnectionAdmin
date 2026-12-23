@@ -9,6 +9,7 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 - Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows y regenerar las guías `.docx`.
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
 - La migración `0011` no se ha aplicado a la base local; se aplica con el próximo `docker compose up`.
+- La captura envía marca y modelo (solo llenan campos vacíos) y la ficha muestra tipo de equipo y periféricos (entrada del 2026-12-23).
 - Siguiente: bloque P17-7, documentación (`docs/contexto/assets.md`, F0 `02`, `04` y `05`), checklist UAT y guías `.md` de P-17.
 
 ## Pendientes
@@ -16,6 +17,7 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 - **Claude, guías de software (P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software". Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
 - **Prueba manual en Windows:** en la misma sesión, "Cancel scan", UAT-45 a UAT-57 y el software con UAT-63 a UAT-68. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
 - **Claude, P-17:** implementar el bloque P17-7 de F0 `04` §4.
+- **Por decidir:** si el PDF técnico (`Export PDF`) debe incluir el tipo de equipo y los periféricos.
 - **Prueba en Windows de P-17:** el botón de P17-4 ya está; Paulo correrá el escaneo de punta a punta desde ahí (no a mano), incluida la confirmación del traslado y la disputa con dos usuarios. La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop. De P17-5 falta ver en el navegador el filtro "Scan alerts", "Mark reviewed" y la pantalla de resolución, y comprobar que los correos llegan por Brevo (las pruebas lo simulan). De P17-6 falta ver en el navegador la pantalla "Inventory Codes", el botón o campo del código en la ficha y el selector de ubicación pendiente.
 - **Claude, contexto:** en `docs/contexto/assets.md`, las referencias a `services.py` y `views.py` de las secciones de captura y autoescaneo están corridas unas 40 líneas. Los enlaces a `models.py` ya se corrigieron en el paso 6 de P-18.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
@@ -25,6 +27,19 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · P-17, marca, modelo, tipo de equipo y periféricos en la ficha
+
+- **Paso:** ajuste dentro de P-17, antes de P17-7.
+- **Qué se hizo:**
+  - Captura: `Read-Computer` (compartido por los 3 scripts) envía `brand` (`Win32_ComputerSystem.Manufacturer`) y `model` (`Model`, o `Win32_ComputerSystemProduct.Version` en Lenovo). La consola muestra "Brand / model". Versiones `it-capture-1.2`, `self-scan-1.2` y `register-scan-1.1`.
+  - Servidor: `brand` y `model` aceptados en los tres endpoints; se descartan los valores genéricos (`GENERIC_BRAND_MODEL`); `_fill_brand_model` solo llena los campos vacíos del activo y lo deja en la auditoría, en `AssetVersion.changed_fields['asset']` y en `updated_fields`. El alta por escaneo crea el equipo con marca y modelo.
+  - Ficha técnica: fila "Device type" y tabla "Peripherals" (tipo, nombre, fabricante y serial) o "No peripherals detected"; visible para admins y para el usuario asignado.
+  - Pruebas: `assets/tests_brand_model.py` (15 pruebas, escritas antes del cambio y fallando). `assets` completo: 471 pruebas OK.
+- **Archivos:** `app/assets/self_scan_script.py`, `capture_script.py`, `register_scan_script.py`, `services.py`, `tests_brand_model.py`, `tests_software.py`, `tests_register_scan.py`; `app/templates/assets/asset_detail.html`; F0 `02`, `docs/contexto/assets.md`, `docs/especificacion.md` y este archivo.
+- **Decisiones (Paulo):** la marca y el modelo capturados solo llenan los campos vacíos; nunca pisan lo que corrigió un admin.
+- **Pendiente:** el PDF técnico (`Export PDF`) todavía no incluye el tipo de equipo ni los periféricos. Un script `.cmd` descargado antes de este cambio sigue funcionando, pero sin enviar la marca ni el modelo.
+- **Siguiente:** bloque P17-7, documentación y UAT.
 
 ## 2026-12-23 · P-17, bloque P17-6 (código de inventario y ubicación pendiente)
 

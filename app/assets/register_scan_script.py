@@ -1,6 +1,6 @@
 from assets.self_scan_script import BATCH_LINES, READ_COMPUTER_LINES, TOKEN_PATTERN, join_script, ps_quote
 
-AGENT_VERSION = 'register-scan-1.0'
+AGENT_VERSION = 'register-scan-1.1'
 OWNERSHIP_WARNING = 'By scanning, you confirm that this computer is company property.'
 
 READ_REGISTER_LINES = (
@@ -106,6 +106,7 @@ SEND_REGISTER_LINES = (
     '  }',
     '  Write-Host "Serial number: $($data.serial_number)"',
     '  Write-Host "Computer name: $($data.hostname)"',
+    '  if ($data.brand -or $data.model) { Write-Host "Brand / model: $($data.brand) $($data.model)" }',
     '  if ($data.device_type) { Write-Host "Device type: $($data.device_type)" }',
     '  Write-Host "Monitors and peripherals: $($data.peripherals.Count)"',
     '  if ($null -ne $data.software) { Write-Host "Installed programs: $($data.software.Count)" }',

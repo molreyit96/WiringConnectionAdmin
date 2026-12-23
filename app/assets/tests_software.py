@@ -527,5 +527,5 @@ class SoftwareScriptTests(SimpleTestCase):
                 self.assertNotIn('Win32_Product', cuerpo)
 
     def test_agent_versions_are_bumped(self):
-        self.assertEqual(self_scan_script.AGENT_VERSION, 'self-scan-1.1')
-        self.assertEqual(capture_script.CAPTURE_AGENT_VERSION, 'it-capture-1.1')
+        self.assertEqual(self_scan_script.AGENT_VERSION, 'self-scan-1.2')
+        self.assertEqual(capture_script.CAPTURE_AGENT_VERSION, 'it-capture-1.2')

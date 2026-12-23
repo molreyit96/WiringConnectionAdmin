@@ -1,6 +1,6 @@
 from assets.self_scan_script import BATCH_LINES, READ_COMPUTER_LINES, join_script, ps_quote
 
-CAPTURE_AGENT_VERSION = 'it-capture-1.1'
+CAPTURE_AGENT_VERSION = 'it-capture-1.2'
 
 CAPTURE_LINES = (
     'function Read-Token {',
@@ -38,6 +38,7 @@ CAPTURE_LINES = (
     '  }',
     '  Write-Host "Serial number: $($data.serial_number)"',
     '  Write-Host "Computer name: $($data.hostname)"',
+    '  if ($data.brand -or $data.model) { Write-Host "Brand / model: $($data.brand) $($data.model)" }',
     '  if ($null -ne $data.software) { Write-Host "Installed programs: $($data.software.Count)" }',
     '  $json = ConvertTo-Json -InputObject $data -Depth 4',
     "  Write-Host 'Sending...'",

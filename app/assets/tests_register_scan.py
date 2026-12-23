@@ -730,7 +730,7 @@ class RegisterScanViewTests(RegisterScanFixtures, TestCase):
         body = response.content.decode('ascii')
         self.assertNotIn('\n', body.replace('\r\n', ''))
         self.assertIn('http://testserver/assets/api/register-scan/', body)
-        self.assertIn("$agentVersion = 'register-scan-1.0'", body)
+        self.assertIn("$agentVersion = 'register-scan-1.1'", body)
         self.assertIn(register_scan_script.OWNERSHIP_WARNING, body)
         self.assertIn('$assetId = $null', body)
         self.assertIn("$data.Remove('asset_id')", body)

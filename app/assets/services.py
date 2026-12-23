@@ -1101,6 +1101,8 @@ def set_cost_manager(user, employee, enabled, request=None):
 CAPTURE_ALLOWED_FIELDS = {
     'asset_id',
     'serial_number',
+    'brand',
+    'model',
     'hostname',
     'os_name',
     'os_version',
@@ -1146,6 +1148,46 @@ def _capture_text(value, field_name, max_length):
     if len(text) > max_length:
         raise AssetValidationError(f'{field_name} must be at most {max_length} characters.')
     return text
+
+
+GENERIC_BRAND_MODEL = {
+    'TOBEFILLEDBYO.E.M.',
+    'TOBEFILLEDBYOEM',
+    'DEFAULTSTRING',
+    'SYSTEMMANUFACTURER',
+    'SYSTEMPRODUCTNAME',
+    'SYSTEMMODEL',
+    'OEM',
+    'O.E.M.',
+    'NONE',
+    'N/A',
+    'NA',
+    'NOTAPPLICABLE',
+    'NOTSPECIFIED',
+    'INVALID',
+    'UNKNOWN',
+}
+
+
+def _capture_brand_model(value, field_name):
+    text = _capture_text(value, field_name, 120)
+    if text and ''.join(text.split()).upper() in GENERIC_BRAND_MODEL:
+        return None
+    return text
+
+
+def _fill_brand_model(asset, values, user):
+    llenados = {}
+    for field in ('brand', 'model'):
+        valor = values.get(field)
+        actual = getattr(asset, field)
+        if valor and not (actual or '').strip():
+            llenados[field] = (actual, valor)
+            setattr(asset, field, valor)
+    if llenados:
+        asset.updated_by = user
+        asset.save(update_fields=(*llenados, 'updated_by', 'updated_at'))
+    return llenados
 
 
 def _capture_int(value, field_name):
@@ -1282,6 +1324,8 @@ def _capture_payload_values(payload, allowed=CAPTURE_ALLOWED_FIELDS):
     return {
         'asset_id': asset_id,
         'serial_number': _capture_text(payload.get('serial_number'), 'serial_number', 120),
+        'brand': _capture_brand_model(payload.get('brand'), 'brand'),
+        'model': _capture_brand_model(payload.get('model'), 'model'),
         'hostname': _capture_text(payload.get('hostname'), 'hostname', 150),
         'os_name': _capture_text(payload.get('os_name'), 'os_name', 100),
         'os_version': _capture_text(payload.get('os_version'), 'os_version', 100),
@@ -1622,6 +1666,7 @@ def capture_asset(device, payload, request=None):
             asset.serial_number = serial_to_register
             asset.updated_by = device.user
             asset.save(update_fields=('serial_number', 'updated_by', 'updated_at'))
+        marca_modelo = _fill_brand_model(asset, values, device.user)
         for field in COMPUTER_TECHNICAL_FIELDS:
             if values[field] not in (None, '', [], {}):
                 setattr(detail, field, values[field])
@@ -1645,6 +1690,8 @@ def capture_asset(device, payload, request=None):
         audit_after = dict(after_detail)
         if registered_serial:
             audit_before['serial_number'], audit_after['serial_number'] = registered_serial
+        for field, (antes, despues) in marca_modelo.items():
+            audit_before[field], audit_after[field] = antes, despues
         changed_fields = {
             'agent_capture': True,
             'created': created,
@@ -1654,6 +1701,8 @@ def capture_asset(device, payload, request=None):
         }
         if registered_serial:
             changed_fields['serial_number'] = registered_serial[1]
+        if marca_modelo:
+            changed_fields['asset'] = {field: despues for field, (_, despues) in marca_modelo.items()}
         if software:
             changed_fields['software'] = software
             audit_before['software_count'] = software_anterior
@@ -1687,6 +1736,7 @@ def capture_asset(device, payload, request=None):
                 for field in COMPUTER_TECHNICAL_FIELDS
                 if before_detail.get(field) != after_detail.get(field)
             ]
+        updated_fields.extend(marca_modelo)
         if software and (software['added_count'] or software['removed_count']):
             updated_fields.append('software')
         missing_fields = [
@@ -1991,6 +2041,7 @@ def _apply_scan_detail(asset, values, payload, user, ticket, now, request=None, 
     before = _computer_detail_snapshot(detail)
     if detail is None:
         detail = ComputerAssetDetail(asset=asset)
+    marca_modelo = _fill_brand_model(asset, values, user)
     for field in fields:
         if values[field] not in (None, '', [], {}):
             setattr(detail, field, values[field])
@@ -2020,6 +2071,11 @@ def _apply_scan_detail(asset, values, payload, user, ticket, now, request=None, 
     }
     audit_before = dict(before)
     audit_after = dict(after)
+    if marca_modelo:
+        changed_fields['asset'] = {field: despues for field, (_, despues) in marca_modelo.items()}
+        for field, (antes, despues) in marca_modelo.items():
+            audit_before[field], audit_after[field] = antes, despues
+        updated_fields.extend(marca_modelo)
     if software:
         changed_fields['software'] = software
         audit_before['software_count'] = software_anterior
@@ -2365,6 +2421,8 @@ def _create_scanned_asset(values, user, request=None):
     asset = Asset.objects.create(
         category=category,
         name=values['hostname'] or serial,
+        brand=values['brand'],
+        model=values['model'],
         serial_number=serial,
         inventory_number='',
         status='available',
