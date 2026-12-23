@@ -365,6 +365,13 @@ def software_for_asset(user, asset, search=None):
     return queryset
 
 
+def visible_changed_fields(changed_fields, can_view_software):
+    cambios = dict(changed_fields or {})
+    if not can_view_software:
+        cambios.pop('software', None)
+    return cambios
+
+
 def asset_versions(asset, limit=None):
     queryset = AssetVersion.objects.select_related('created_by').filter(asset=asset).order_by(
         '-version_number',

@@ -35,11 +35,16 @@
 {% block assets_content %}
 <ul class="nav nav-tabs mb-3" role="tablist">
     <li class="nav-item" role="presentation">
-        <button class="nav-link {% if not technical_active and not history_active %}active{% endif %}" id="general-tab" data-bs-toggle="tab" data-bs-target="#general-pane" type="button" role="tab" aria-controls="general-pane" aria-selected="{% if not technical_active and not history_active %}true{% else %}false{% endif %}">General</button>
+        <button class="nav-link {% if not technical_active and not history_active and not software_active %}active{% endif %}" id="general-tab" data-bs-toggle="tab" data-bs-target="#general-pane" type="button" role="tab" aria-controls="general-pane" aria-selected="{% if not technical_active and not history_active and not software_active %}true{% else %}false{% endif %}">General</button>
     </li>
     {% if is_computer %}
         <li class="nav-item" role="presentation">
             <button class="nav-link {% if technical_active %}active{% endif %}" id="technical-tab" data-bs-toggle="tab" data-bs-target="#technical-pane" type="button" role="tab" aria-controls="technical-pane" aria-selected="{% if technical_active %}true{% else %}false{% endif %}">Technical</button>
+        </li>
+    {% endif %}
+    {% if can_view_software %}
+        <li class="nav-item" role="presentation">
+            <button class="nav-link {% if software_active %}active{% endif %}" id="software-tab" data-bs-toggle="tab" data-bs-target="#software-pane" type="button" role="tab" aria-controls="software-pane" aria-selected="{% if software_active %}true{% else %}false{% endif %}">Software</button>
         </li>
     {% endif %}
     {% if show_history %}
@@ -50,7 +55,7 @@
 </ul>
 
 <div class="tab-content">
-    <div class="tab-pane fade {% if not technical_active and not history_active %}show active{% endif %}" id="general-pane" role="tabpanel" aria-labelledby="general-tab">
+    <div class="tab-pane fade {% if not technical_active and not history_active and not software_active %}show active{% endif %}" id="general-pane" role="tabpanel" aria-labelledby="general-tab">
         <div class="row g-4">
             <div class="col-lg-8">
                 <div class="card mb-4">
@@ -311,6 +316,66 @@
         </div>
     {% endif %}
 
+    {% if can_view_software %}
+        <div class="tab-pane fade {% if software_active %}show active{% endif %}" id="software-pane" role="tabpanel" aria-labelledby="software-tab">
+            <div class="card">
+                <div class="card-header card-header-wc d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span>Installed software</span>
+                    <span class="badge bg-primary">{{ software_total }} program{{ software_total|pluralize }}</span>
+                </div>
+                <div class="card-body">
+                    {% if software_last_capture %}
+                        <p class="small text-muted mb-3">Last capture: {{ software_last_capture.captured_at|date:"Y-m-d H:i" }} · {{ software_last_capture.get_capture_source_display }}</p>
+                    {% endif %}
+                    <form method="get" class="row g-2 align-items-end" role="search">
+                        <input type="hidden" name="tab" value="software">
+                        <div class="col-md">
+                            <label class="form-label" for="software_q">Search</label>
+                            <input class="form-control" id="software_q" name="software_q" type="search" value="{{ software_search }}" placeholder="Name, version or publisher" autocomplete="off">
+                        </div>
+                        <div class="col-md-auto">
+                            <button class="btn btn-primary w-100" type="submit">Filter</button>
+                        </div>
+                        {% if software_search %}
+                            <div class="col-md-auto">
+                                <a class="btn btn-warning w-100" href="?tab=software">Clear</a>
+                            </div>
+                        {% endif %}
+                    </form>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm assets-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Version</th>
+                                <th>Publisher</th>
+                                <th>Installed</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for programa in software %}
+                                <tr>
+                                    <td>{{ programa.name }}</td>
+                                    <td>{{ programa.version|default:"—" }}</td>
+                                    <td>{{ programa.publisher|default:"—" }}</td>
+                                    <td class="assets-table-date">{{ programa.install_date|date:"Y-m-d"|default:"—" }}</td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted py-4">
+                                        {% if software_search %}No programs match "{{ software_search }}".{% else %}No software has been captured yet.{% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% include 'assets/_pagination.html' with pager=software_pager pager_label='Installed software pages' %}
+        </div>
+    {% endif %}
+
     {% if show_history %}
         <div class="tab-pane fade {% if history_active %}show active{% endif %}" id="history-pane" role="tabpanel" aria-labelledby="history-tab">
             <div class="card">
@@ -336,7 +401,7 @@
                                     <td class="assets-table-date">{{ version.created_at|date:"Y-m-d H:i" }}</td>
                                     <td>{% if version.created_by %}{{ version.created_by.username }}{% else %}—{% endif %}</td>
                                     <td>{{ version.get_source_display }}</td>
-                                    <td><code class="small">{{ version.changed_fields }}</code></td>
+                                    <td><code class="small">{{ version.visible_changes }}</code></td>
                                 </tr>
                             {% empty %}
                                 <tr><td colspan="5" class="text-center text-muted py-4">No versions recorded yet.</td></tr>

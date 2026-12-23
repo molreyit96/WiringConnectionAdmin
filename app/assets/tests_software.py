@@ -2,6 +2,7 @@ from datetime import date
 
 from django.contrib.auth.models import AnonymousUser, User
 from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from assets import capture_script, permissions, selectors, self_scan_script, services
@@ -399,6 +400,109 @@ class SoftwareVisibilityTests(SoftwareCaptureFixtures, TestCase):
             captured_at=timezone.now(),
         )
         self.assertNotIn('Zoom Other', self._nombres_visibles(self.admin_user))
+
+
+class SoftwareTabViewTests(SoftwareCaptureFixtures, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.capture([
+            {'name': f'Program {numero:02d}', 'version': f'{numero}.0', 'publisher': 'Contoso'}
+            for numero in range(1, 13)
+        ])
+        self.url = reverse('assets:asset_detail', args=[self.asset.pk])
+
+    def _abrir(self, user, **params):
+        self.client.force_login(user)
+        return self.client.get(self.url, params)
+
+    def _nombres_en_pagina(self, response):
+        return [programa.name for programa in response.context['software']]
+
+    def test_admin_sees_software_tab_with_first_ten_programs(self):
+        response = self._abrir(self.admin_user)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['can_view_software'])
+        self.assertContains(response, 'id="software-tab"')
+        self.assertEqual(response.context['software_total'], 12)
+        self.assertEqual(
+            self._nombres_en_pagina(response),
+            [f'Program {numero:02d}' for numero in range(1, 11)],
+        )
+        self.assertContains(response, 'Program 10')
+
+    def test_second_page_shows_remaining_programs_and_opens_tab(self):
+        response = self._abrir(self.admin_user, software_page=2)
+        self.assertEqual(self._nombres_en_pagina(response), ['Program 11', 'Program 12'])
+        self.assertTrue(response.context['software_active'])
+        self.assertFalse(response.context['technical_active'])
+        self.assertFalse(response.context['history_active'])
+
+    def test_search_filters_programs_and_opens_tab(self):
+        response = self._abrir(self.admin_user, software_q='12.0', tab='software')
+        self.assertEqual(self._nombres_en_pagina(response), ['Program 12'])
+        self.assertEqual(response.context['software_search'], '12.0')
+        self.assertEqual(response.context['software_total'], 12)
+        self.assertTrue(response.context['software_active'])
+
+    def test_search_without_matches_shows_empty_message(self):
+        response = self._abrir(self.admin_user, software_q='nothing', tab='software')
+        self.assertEqual(self._nombres_en_pagina(response), [])
+        self.assertContains(response, 'No programs match')
+
+    def test_tab_is_not_active_by_default(self):
+        response = self._abrir(self.admin_user)
+        self.assertFalse(response.context['software_active'])
+
+    def test_assigned_employee_sees_software_tab(self):
+        response = self._abrir(self.user)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="software-tab"')
+        self.assertEqual(len(self._nombres_en_pagina(response)), 10)
+
+    def test_manager_of_same_location_does_not_see_software(self):
+        manager = User.objects.create_user(username='soft-tab-manager', password='test')
+        Employee.objects.create(
+            employeeID=9310,
+            first_name='Soft',
+            last_name='Manager',
+            Location=self.location,
+            user=manager,
+            is_manager=True,
+        )
+        response = self._abrir(manager, tab='software')
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context['can_view_software'])
+        self.assertFalse(response.context['software_active'])
+        self.assertNotContains(response, 'id="software-tab"')
+        self.assertNotContains(response, 'Program 01')
+
+    def test_visible_changed_fields_hides_software_without_permission(self):
+        cambios = {'hostname': 'WC-SOFT-01', 'software': {'added': ['Program 01']}}
+        self.assertEqual(
+            selectors.visible_changed_fields(cambios, can_view_software=False),
+            {'hostname': 'WC-SOFT-01'},
+        )
+        self.assertEqual(selectors.visible_changed_fields(cambios, can_view_software=True), cambios)
+        self.assertEqual(selectors.visible_changed_fields(None, can_view_software=False), {})
+
+    def test_admin_history_keeps_software_summary(self):
+        response = self._abrir(self.admin_user, versions_page=1)
+        cambios = [version.visible_changes for version in response.context['versions']]
+        self.assertTrue(any('software' in cambio for cambio in cambios))
+
+    def test_non_computer_asset_has_no_software_tab(self):
+        categoria = AssetCategory.objects.create(code='soft-tab-furniture', name='Furniture', kind='furniture')
+        mueble = Asset.objects.create(
+            category=categoria,
+            name='Desk',
+            serial_number='SN-SOFT-DESK',
+            current_warehouse=self.asset.current_warehouse,
+        )
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_detail', args=[mueble.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context['can_view_software'])
+        self.assertNotContains(response, 'id="software-tab"')
 
 
 class SoftwareScriptTests(SimpleTestCase):

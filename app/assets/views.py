@@ -350,6 +350,36 @@ def asset_detail(request, asset_id):
     assignments = _paginate(request, selectors.assignments_for_asset(asset), param='assignments_page')
     movements = _paginate(request, selectors.asset_movements(asset), param='movements_page')
     versions_page = _paginate(request, versions, param='versions_page')
+    technical_active = bool(technical_form and technical_form.is_bound) or (
+        is_computer and request.GET.get('tab') == 'technical'
+    )
+    history_active = show_history and 'versions_page' in request.GET
+    can_view_software = is_computer and permissions.can_view_software(request.user, asset)
+    for version in versions_page:
+        version.visible_changes = selectors.visible_changed_fields(version.changed_fields, can_view_software)
+    software_search = request.GET.get('software_q', '').strip()
+    software_page = None
+    software_total = 0
+    ultima_captura = None
+    if can_view_software:
+        software_todo = selectors.software_for_asset(request.user, asset)
+        software_total = software_todo.count()
+        ultima_captura = software_todo.order_by('-captured_at').first()
+        software_page = _paginate(
+            request,
+            selectors.software_for_asset(request.user, asset, search=software_search),
+            param='software_page',
+        )
+    software_active = bool(
+        can_view_software
+        and not technical_active
+        and not history_active
+        and (
+            'software_page' in request.GET
+            or 'software_q' in request.GET
+            or request.GET.get('tab') == 'software'
+        )
+    )
     context = _base_context(request)
     context.update(
         {
@@ -373,11 +403,17 @@ def asset_detail(request, asset_id):
             'vehicle_detail': vehicle_detail,
             'vehicle_alerts': selectors.vehicle_document_alerts(vehicle_detail),
             'technical_form': technical_form,
-            'technical_active': bool(technical_form and technical_form.is_bound)
-            or (is_computer and request.GET.get('tab') == 'technical'),
+            'technical_active': technical_active,
             'versions': versions_page,
             'versions_pager': _pager(request, versions_page, 'versions_page'),
-            'history_active': show_history and 'versions_page' in request.GET,
+            'history_active': history_active,
+            'can_view_software': can_view_software,
+            'software': software_page if software_page is not None else [],
+            'software_pager': _pager(request, software_page, 'software_page') if software_page is not None else None,
+            'software_search': software_search,
+            'software_total': software_total,
+            'software_last_capture': ultima_captura,
+            'software_active': software_active,
             'current_version': versions.first(),
             'capture_devices': selectors.capture_devices_for_user(request.user) if can_manage else [],
         }

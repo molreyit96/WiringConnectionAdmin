@@ -48,6 +48,7 @@ Cómo se conectan los módulos y los riesgos prioritarios: [contexto/README.md](
   - 2026-12-22: `CLAUDE.md` y `.claude/` se quedan fuera de git; otra persona trabaja en el repo con sus propias reglas.
   - 2026-12-22: los commits van en inglés con Conventional Commits y el push siempre se confirma antes.
   - 2026-12-22: inventario de software (P-18). Se guarda en el modelo propio `ComputerSoftware`, para poder buscar y reportar por programa. Lo leen los dos scripts, y lo ven solo los admins y el empleado con el equipo asignado hoy, porque es información interna del equipo. Managers y supervisores no lo ven aunque el equipo sea de su ubicación; la regla está en `permissions.can_view_software`. Detalle en `docs/avance.md`.
+  - 2026-12-22: el resumen de software que guarda `AssetVersion.changed_fields` (hasta 50 nombres) se oculta en History y en el PDF técnico a quien no puede ver el software, con `selectors.visible_changed_fields`. Razón: sin ese filtro, un manager veía nombres de programas en el historial. Lo guardado en la base no cambia.
 
 ## Por confirmar
 

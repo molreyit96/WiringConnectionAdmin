@@ -646,8 +646,12 @@ def write_asset_technical_pdf(response, user, asset):
                 Paragraph('Changed fields', header_style),
             ]
         ]
+        puede_ver_software = permissions.can_view_software(user, asset)
         for version in versions:
-            changed = json.dumps(version.changed_fields or {}, ensure_ascii=False)
+            changed = json.dumps(
+                selectors.visible_changed_fields(version.changed_fields, puede_ver_software),
+                ensure_ascii=False,
+            )
             version_data.append(
                 [
                     Paragraph(str(version.version_number), cell_style),

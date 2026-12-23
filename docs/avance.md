@@ -6,16 +6,16 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 
 - Rama `feature/asset-inventory`, al día con el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
 - En curso: P-17, que es el alta y traslado de equipos por escaneo y el código de inventario posterior. Las 26 respuestas del cliente están en `docs/assets-inventory/F0/07-p17-respuestas-cliente.md`, todas cerradas.
-- Inventario de software (P-18): pasos 1 a 4 de 7 hechos (modelo, servidor, scripts y permiso de lectura). Sigue el paso 5 (pestaña "Software").
+- Inventario de software (P-18): pasos 1 a 5 de 7 hechos (modelo, servidor, scripts, permiso de lectura y pestaña "Software"). Sigue el paso 6 (documentación).
+- Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
 - Siguiente: pasos 5 a 7 del software; después, documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
 
 ## Pendientes
 
 - **Claude, software (P-18):**
-  - paso 5: pestaña "Software" en `asset_detail.html` con buscador y 10 filas por página, usando `selectors.software_for_asset` y paginando en la vista;
-  - paso 6: documentación en `docs/contexto/assets.md`, F0 `02`, `03` y `06` (P-18) y las guías de `docs/guias/assets/`;
+  - paso 6: documentación en `docs/contexto/assets.md`, F0 `02`, `03` y `06` (P-18) y las guías de `docs/guias/assets/`; incluir la pestaña "Software" y el filtro del resumen en History y en el PDF;
   - paso 7: casos UAT nuevos.
-- **Prueba manual en Windows:** en la misma sesión, el software con los dos scripts, "Cancel scan" y UAT-45 a UAT-57.
+- **Prueba manual en Windows:** en la misma sesión, el software con los dos scripts, la pestaña "Software", "Cancel scan" y UAT-45 a UAT-57. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
 - **Claude, P-17:** documentar la decisión en `01` y `06` de F0, ajustar P-15, D-05, la regla de asignación y la matriz de permisos, cerrar P-07 y armar el plan por bloques.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
@@ -24,6 +24,20 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-22 · Inventario de software, paso 5 (P-18)
+
+- **Qué se hizo:** la pantalla del equipo muestra el software instalado.
+  - Pestaña "Software" en el detalle de computadoras y tablets, entre Technical y History. Solo aparece si `permissions.can_view_software` lo permite.
+  - Muestra el total de programas, la fecha y el origen de la última captura, un buscador (`software_q`, por nombre, versión o fabricante) y una tabla Name, Version, Publisher e Installed de 10 filas por página (`software_page`). Hay mensajes para "sin captura" y "sin coincidencias".
+  - La pestaña se abre con `software_page`, `software_q` o `tab=software`, y cede ante Technical y History.
+  - `selectors.visible_changed_fields` quita la clave `software` de `changed_fields` cuando el usuario no puede ver el software. Se usa en la pestaña History y en el PDF técnico.
+- **Archivos:** `app/assets/views.py`, `selectors.py`, `reports.py`, `app/templates/assets/asset_detail.html` y `tests_software.py` (10 pruebas nuevas, `SoftwareTabViewTests`). Proyecto completo: 384 pruebas OK.
+- **Decisiones:**
+  - **Filtración en History:** la prueba del manager mostró que History y el PDF técnico enseñaban a cualquiera que viera el historial los nombres de programas guardados en `AssetVersion.changed_fields`. Se ocultan al mostrar; lo guardado no cambia.
+  - **Parámetros heredados:** `_pager` conserva los demás parámetros de la URL. Si se busca en Software y luego se pagina otra tabla, la página vuelve a abrir en Software, igual que ya pasa con `tab=technical`. Se deja así.
+- **Base local:** se borró el equipo DEMO-PC (activo 20) con sus 14 entradas de auditoría, 4 tickets, 2 movimientos, 1 asignación, 4 versiones y su ficha técnica. La auditoría se enlaza por `entity_type` y `entity_id`, no por una llave al equipo.
+- **Siguiente:** paso 6, documentación.
 
 ## 2026-12-22 · Inventario de software, paso 4 (P-18)
 
