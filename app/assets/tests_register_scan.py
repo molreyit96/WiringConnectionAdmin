@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from assets import register_scan_script, services
+from assets import register_scan_script, selectors, services
 from assets.models import (
     Asset,
     AssetAssignment,
@@ -847,3 +847,269 @@ class RegisterScanViewTests(RegisterScanFixtures, TestCase):
     def test_endpoints_return_404_when_disabled(self):
         self.assertEqual(self.download().status_code, 404)
         self.assertEqual(self.post_capture('anything', self.payload()).status_code, 404)
+
+
+class TransferDisputeFixtures(RegisterScanFixtures):
+    def transfer(self, serial='SN-OLD-1'):
+        ajeno = self.asset(serial)
+        self.assign(ajeno, self.owner)
+        self.scan(serial_number=serial)
+        ticket = CaptureTicket.objects.get(purpose='register', asset=ajeno)
+        return services.confirm_scan_transfer(self.user, ticket)
+
+
+class TransferDisputeServiceTests(TransferDisputeFixtures, TestCase):
+    def test_previous_holder_can_dispute(self):
+        traslado = self.transfer()
+        disputado = services.dispute_transfer(self.owner_user, traslado, '  It is still   on my desk ')
+        self.assertEqual(disputado.status, 'disputed')
+        self.assertEqual(disputado.disputed_by, self.owner_user)
+        self.assertIsNotNone(disputado.disputed_at)
+        self.assertEqual(disputado.dispute_reason, 'It is still on my desk')
+        self.assertEqual(self.active_assignment(traslado.asset), traslado.to_assignment)
+        log = AssetAuditLog.objects.get(entity_type='transfer', entity_id=str(traslado.pk), action='dispute_transfer')
+        self.assertEqual(log.before['status'], 'completed')
+        self.assertEqual(log.after['status'], 'disputed')
+
+    def test_dispute_requires_reason(self):
+        traslado = self.transfer()
+        with self.assertRaises(services.AssetValidationError):
+            services.dispute_transfer(self.owner_user, traslado, '   ')
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'completed')
+
+    def test_dispute_reason_is_limited(self):
+        traslado = self.transfer()
+        with self.assertRaises(services.AssetValidationError):
+            services.dispute_transfer(self.owner_user, traslado, 'x' * 501)
+
+    def test_new_holder_cannot_dispute(self):
+        traslado = self.transfer()
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.dispute_transfer(self.user, traslado, 'Not mine')
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'completed')
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='transfer', entity_id=str(traslado.pk), action='denied').exists()
+        )
+
+    def test_dispute_after_seven_days_is_refused(self):
+        traslado = self.transfer()
+        AssetTransfer.objects.filter(pk=traslado.pk).update(transferred_at=timezone.now() - timedelta(days=7, seconds=1))
+        traslado.refresh_from_db()
+        with self.assertRaises(services.AssetValidationError) as ctx:
+            services.dispute_transfer(self.owner_user, traslado, 'Too late')
+        self.assertIn('7-day', str(ctx.exception))
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'completed')
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='transfer', entity_id=str(traslado.pk), action='denied').exists()
+        )
+
+    def test_dispute_twice_is_refused(self):
+        traslado = self.transfer()
+        services.dispute_transfer(self.owner_user, traslado, 'First')
+        with self.assertRaises(services.AssetValidationError):
+            services.dispute_transfer(self.owner_user, traslado, 'Second')
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.dispute_reason, 'First')
+
+
+class RegisterScanStatusTests(TransferDisputeFixtures, TestCase):
+    def ticket(self):
+        return CaptureTicket.objects.filter(purpose='register').latest('id')
+
+    def test_pending_register_ticket(self):
+        ticket, _ = self.issue()
+        estado = selectors.scan_ticket_status(ticket)
+        self.assertEqual(estado['purpose'], 'register')
+        self.assertEqual(estado['status'], 'pending')
+        self.assertFalse(estado['finished'])
+
+    def test_awaiting_confirmation_shows_holder_and_keeps_waiting(self):
+        self.assign(self.asset(), self.owner)
+        self.scan(serial_number='SN-OLD-1')
+        estado = selectors.scan_ticket_status(self.ticket())
+        self.assertEqual(estado['status'], 'awaiting_confirmation')
+        self.assertEqual(estado['current_holder'], 'Ana Owner')
+        self.assertIn('Ana Owner', estado['message'])
+        self.assertFalse(estado['finished'])
+        self.assertGreater(estado['seconds_left'], 0)
+
+    def test_awaiting_confirmation_expires(self):
+        self.assign(self.asset(), self.owner)
+        self.scan(serial_number='SN-OLD-1')
+        ticket = self.ticket()
+        CaptureTicket.objects.filter(pk=ticket.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        ticket.refresh_from_db()
+        estado = selectors.scan_ticket_status(ticket)
+        self.assertEqual(estado['status'], 'expired')
+        self.assertTrue(estado['finished'])
+        self.assertIn('expired', estado['message'])
+        self.assertIsNone(estado['current_holder'])
+
+    def test_captured_register_ticket_reports_outcome(self):
+        self.scan()
+        ticket = self.ticket()
+        self.assertEqual(ticket.result_code, 'registered')
+        estado = selectors.scan_ticket_status(ticket)
+        self.assertEqual(estado['status'], 'captured')
+        self.assertIsNone(estado['error_code'])
+        self.assertEqual(estado['outcome'], 'registered')
+        self.assertIn('registered', estado['message'])
+        self.assertEqual(estado['asset_name'], Asset.objects.get().name)
+
+    def test_confirmed_transfer_reports_transferred(self):
+        traslado = self.transfer()
+        estado = selectors.scan_ticket_status(traslado.ticket)
+        self.assertEqual(estado['outcome'], 'transferred')
+        self.assertIn('transferred to you', estado['message'])
+
+    def test_open_register_ticket(self):
+        self.assertIsNone(selectors.open_register_ticket(self.user))
+        ticket, _ = self.issue()
+        self.assertEqual(selectors.open_register_ticket(self.user), ticket)
+        services.cancel_scan_ticket(self.user, ticket)
+        self.assertIsNone(selectors.open_register_ticket(self.user))
+
+    def test_transfers_from_employee_within_window(self):
+        reciente = self.transfer()
+        viejo = self.transfer('SN-OLD-2')
+        AssetTransfer.objects.filter(pk=viejo.pk).update(transferred_at=timezone.now() - timedelta(days=8))
+        filas = selectors.transfers_from_employee(self.owner)
+        self.assertEqual([fila['transfer'] for fila in filas], [reciente])
+        self.assertTrue(filas[0]['can_dispute'])
+        self.assertEqual(filas[0]['to_name'], 'Bea Scanner')
+        self.assertEqual(selectors.transfers_from_employee(self.employee), [])
+
+    def test_self_scan_rows_ignore_register_tickets(self):
+        traslado = self.transfer()
+        self.assertEqual(selectors.latest_scan_tickets(self.user, [traslado.asset_id]), {})
+
+
+class RegisterScanScreenTests(TransferDisputeFixtures, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+
+    def awaiting(self):
+        self.assign(self.asset(), self.owner)
+        self.scan(serial_number='SN-OLD-1')
+        return CaptureTicket.objects.get(purpose='register')
+
+    def confirm(self, ticket, **extra):
+        return self.client.post(reverse('assets:my_asset_scan_confirm', args=[ticket.pk]), **extra)
+
+    def test_my_assets_shows_scan_a_computer(self):
+        response = self.client.get(reverse('assets:my_assets'))
+        self.assertContains(response, 'Scan a computer')
+        self.assertContains(response, reverse('assets:my_asset_register_scan'))
+        self.assertContains(response, 'name="ownership_confirmed"')
+
+    @override_settings(ASSETS_SELF_SCAN_ENABLED=False)
+    def test_my_assets_hides_scan_a_computer_when_disabled(self):
+        self.assertNotContains(self.client.get(reverse('assets:my_assets')), 'Scan a computer')
+
+    def test_my_assets_hides_scan_a_computer_without_employee(self):
+        self.client.force_login(User.objects.create_user(username='scan-none', password='test'))
+        self.assertNotContains(self.client.get(reverse('assets:my_assets')), 'Scan a computer')
+
+    def test_my_assets_renders_waiting_confirmation(self):
+        ticket = self.awaiting()
+        response = self.client.get(reverse('assets:my_assets'))
+        self.assertContains(response, 'Ana Owner')
+        self.assertContains(response, reverse('assets:my_asset_scan_confirm', args=[ticket.pk]))
+        self.assertContains(response, 'Confirm transfer')
+
+    def test_download_exposes_confirm_url(self):
+        response = self.client.post(reverse('assets:my_asset_register_scan'), {'ownership_confirmed': '1'})
+        ticket = CaptureTicket.objects.get()
+        self.assertEqual(response['X-Scan-Confirm-Url'], reverse('assets:my_asset_scan_confirm', args=[ticket.pk]))
+
+    def test_confirm_view_transfers_computer(self):
+        ticket = self.awaiting()
+        response = self.confirm(ticket, HTTP_ACCEPT='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'captured')
+        self.assertEqual(data['outcome'], 'transferred')
+        self.assertEqual(self.active_assignment(ticket.asset).employee, self.employee)
+
+    def test_confirm_view_without_json_redirects(self):
+        ticket = self.awaiting()
+        response = self.confirm(ticket, follow=True)
+        self.assertRedirects(response, reverse('assets:my_assets'))
+        self.assertContains(response, 'transferred to you')
+
+    def test_confirm_view_requires_post(self):
+        ticket = self.awaiting()
+        self.assertEqual(self.client.get(reverse('assets:my_asset_scan_confirm', args=[ticket.pk])).status_code, 405)
+
+    def test_confirm_view_of_other_user_is_404(self):
+        ticket = self.awaiting()
+        self.client.force_login(self.owner_user)
+        self.assertEqual(self.confirm(ticket).status_code, 404)
+        self.assertFalse(AssetTransfer.objects.exists())
+
+    def test_confirm_view_expired_returns_error(self):
+        ticket = self.awaiting()
+        CaptureTicket.objects.filter(pk=ticket.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        response = self.confirm(ticket, HTTP_ACCEPT='application/json')
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['error_code'], 'ticket_expired')
+
+    def test_previous_holder_sees_dispute_action(self):
+        traslado = self.transfer()
+        self.client.force_login(self.owner_user)
+        response = self.client.get(reverse('assets:my_assets'))
+        self.assertContains(response, 'Dispute transfer')
+        self.assertContains(response, 'Bea Scanner')
+        self.assertContains(response, reverse('assets:my_asset_transfer_dispute', args=[traslado.pk]))
+
+    def test_dispute_action_disappears_after_seven_days(self):
+        traslado = self.transfer()
+        AssetTransfer.objects.filter(pk=traslado.pk).update(transferred_at=timezone.now() - timedelta(days=8))
+        self.client.force_login(self.owner_user)
+        self.assertNotContains(self.client.get(reverse('assets:my_assets')), 'Dispute transfer')
+
+    def test_dispute_view_marks_transfer(self):
+        traslado = self.transfer()
+        self.client.force_login(self.owner_user)
+        response = self.client.post(
+            reverse('assets:my_asset_transfer_dispute', args=[traslado.pk]),
+            {'reason': 'I still use it'},
+            follow=True,
+        )
+        self.assertRedirects(response, reverse('assets:my_assets'))
+        self.assertContains(response, 'An administrator will review it')
+        self.assertContains(response, 'waiting for an administrator')
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'disputed')
+
+    def test_dispute_view_without_reason_shows_error(self):
+        traslado = self.transfer()
+        self.client.force_login(self.owner_user)
+        response = self.client.post(
+            reverse('assets:my_asset_transfer_dispute', args=[traslado.pk]),
+            {'reason': ''},
+            follow=True,
+        )
+        self.assertContains(response, 'Explain why')
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'completed')
+
+    def test_dispute_view_by_new_holder_is_refused(self):
+        traslado = self.transfer()
+        response = self.client.post(
+            reverse('assets:my_asset_transfer_dispute', args=[traslado.pk]),
+            {'reason': 'Mine'},
+        )
+        self.assertEqual(response.status_code, 404)
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'completed')
+
+    def test_dispute_view_requires_post(self):
+        traslado = self.transfer()
+        self.client.force_login(self.owner_user)
+        url = reverse('assets:my_asset_transfer_dispute', args=[traslado.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)

@@ -17,6 +17,7 @@ from assets.models import (
     COMPUTER_DEVICE_TYPE_CHOICES,
     COMPUTER_TECHNICAL_FIELDS,
     SELF_SCAN_KINDS,
+    TRANSFER_DISPUTE_DAYS,
     Asset,
     AssetAssignment,
     AssetAuditLog,
@@ -2497,7 +2498,7 @@ def register_scan_capture(token, payload, request=None):
             outcome, asset, info = _register_scan_decision(ticket, values, employee, payload, now, request)
             if outcome != 'awaiting_confirmation':
                 ticket.result = 'captured'
-                ticket.result_code = None
+                ticket.result_code = outcome
                 ticket.result_detail = _scan_result_detail(info['updated_fields'])
                 ticket.save(update_fields=('result', 'result_code', 'result_detail', 'asset', 'assignment'))
     except _RegisterRejection as rejection:
@@ -2520,8 +2521,9 @@ def register_scan_capture(token, payload, request=None):
 def _discard_expired_transfer(ticket):
     ticket.result = 'expired'
     ticket.result_code = 'ticket_expired'
+    ticket.result_detail = 'The transfer confirmation expired. Scan the computer again.'
     ticket.pending_payload = {}
-    ticket.save(update_fields=('result', 'result_code', 'pending_payload'))
+    ticket.save(update_fields=('result', 'result_code', 'result_detail', 'pending_payload'))
 
 
 def _apply_transfer(ticket, user, now, request=None):
@@ -2608,7 +2610,7 @@ def _apply_transfer(ticket, user, now, request=None):
         asset, values, payload, user, ticket, now, request, REGISTER_SCAN_DETAIL_FIELDS,
     )
     ticket.result = 'captured'
-    ticket.result_code = None
+    ticket.result_code = 'transferred'
     ticket.result_detail = _scan_result_detail(updated_fields)
     ticket.assignment = nueva
     ticket.pending_payload = {}
@@ -2645,6 +2647,70 @@ def confirm_scan_transfer(user, ticket, request=None):
             409,
             request,
         )
+
+
+def _transfer_snapshot(transfer):
+    return {
+        'status': transfer.status,
+        'disputed_at': transfer.disputed_at,
+        'disputed_by_id': transfer.disputed_by_id,
+        'dispute_reason': transfer.dispute_reason,
+    }
+
+
+def dispute_transfer(user, transfer, reason, request=None):
+    motivo = ' '.join(str(reason or '').split())
+    if not motivo:
+        raise AssetValidationError('Explain why you dispute this transfer.')
+    if len(motivo) > 500:
+        raise AssetValidationError('The reason must be 500 characters or fewer.')
+    employee = permissions.get_employee(user)
+    if not employee or not user.is_active or transfer.from_assignment.employee_id != employee.pk:
+        _deny(
+            user,
+            'transfer',
+            transfer.pk,
+            'dispute_transfer',
+            'Only the previous holder can dispute this transfer.',
+            request=request,
+        )
+    now = timezone.now()
+    with transaction.atomic():
+        locked = AssetTransfer.objects.select_for_update().get(pk=transfer.pk)
+        abierto = locked.can_be_disputed(now)
+        if abierto:
+            before = _transfer_snapshot(locked)
+            locked.status = 'disputed'
+            locked.disputed_at = now
+            locked.disputed_by = user
+            locked.dispute_reason = motivo
+            locked.save(update_fields=('status', 'disputed_at', 'disputed_by', 'dispute_reason'))
+            write_audit(
+                entity_type='transfer',
+                entity_id=locked.pk,
+                action='dispute_transfer',
+                user=user,
+                before=before,
+                after=dict(_transfer_snapshot(locked), asset_id=locked.asset_id),
+                reason=motivo[:250],
+                request=request,
+            )
+    if not abierto:
+        if locked.status != 'completed':
+            mensaje = 'This transfer was already disputed or resolved.'
+        else:
+            mensaje = f'The {TRANSFER_DISPUTE_DAYS}-day window to dispute this transfer has ended.'
+        write_audit(
+            entity_type='transfer',
+            entity_id=locked.pk,
+            action='denied',
+            user=user,
+            after={'code': 'dispute_closed', 'status': locked.status},
+            reason=mensaje,
+            request=request,
+        )
+        raise AssetValidationError(mensaje)
+    return locked
 
 
 def update_computer_detail(user, asset, data, request=None):

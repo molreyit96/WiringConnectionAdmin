@@ -29,6 +29,7 @@ from assets.models import (
     Asset,
     AssetAssignment,
     AssetCategory,
+    AssetTransfer,
     AssetVersion,
     CaptureDevice,
     CaptureTicket,
@@ -679,6 +680,8 @@ def my_assets(request):
             }
         )
     rows = _paginate(request, rows)
+    can_register_scan = self_scan_enabled and bool(employee) and request.user.is_active
+    register_ticket = selectors.open_register_ticket(request.user) if can_register_scan else None
     context = _base_context(request)
     context.update(_pagination_context(request, rows))
     context.update(
@@ -686,6 +689,9 @@ def my_assets(request):
             'rows': rows,
             'self_scan_enabled': self_scan_enabled,
             'has_scannable': bool(scannable),
+            'can_register_scan': can_register_scan,
+            'register_scan': selectors.scan_ticket_status(register_ticket) if register_ticket else None,
+            'transfers_out': selectors.transfers_from_employee(employee),
             'can_view_cost': False,
         }
     )
@@ -720,6 +726,8 @@ def _scan_script_response(script, filename, ticket):
     response['X-Scan-Ticket-Id'] = str(ticket.pk)
     response['X-Scan-Status-Url'] = reverse('assets:my_asset_scan_status', args=[ticket.pk])
     response['X-Scan-Cancel-Url'] = reverse('assets:my_asset_scan_cancel', args=[ticket.pk])
+    if ticket.purpose == 'register':
+        response['X-Scan-Confirm-Url'] = reverse('assets:my_asset_scan_confirm', args=[ticket.pk])
     response['Cache-Control'] = 'no-store'
     return response
 
@@ -783,6 +791,41 @@ def my_asset_scan_cancel(request, ticket_id):
         return JsonResponse(selectors.scan_ticket_status(ticket))
     messages.success(request, 'Scan cancelled.')
     return redirect('assets:my_assets')
+
+
+@login_required(login_url='/home/')
+@require_POST
+def my_asset_scan_confirm(request, ticket_id):
+    ticket = get_object_or_404(CaptureTicket, pk=ticket_id, user=request.user, purpose='register')
+    try:
+        services.confirm_scan_transfer(request.user, ticket, request=request)
+    except services.SelfScanError as exc:
+        return _scan_ticket_error(request, exc)
+    ticket.refresh_from_db()
+    estado = selectors.scan_ticket_status(ticket)
+    if 'application/json' in request.headers.get('Accept', ''):
+        return JsonResponse(estado)
+    messages.success(request, estado['message'])
+    return redirect('assets:my_assets')
+
+
+@login_required(login_url='/home/')
+@require_POST
+def my_asset_transfer_dispute(request, transfer_id):
+    transfer = get_object_or_404(
+        AssetTransfer.objects.select_related('from_assignment'),
+        pk=transfer_id,
+    )
+    try:
+        services.dispute_transfer(request.user, transfer, request.POST.get('reason'), request=request)
+    except services.AssetPermissionDenied:
+        raise Http404('Transfer not found.')
+    except services.AssetValidationError as exc:
+        messages.error(request, str(exc))
+        return redirect('assets:my_assets')
+    messages.success(request, 'Transfer disputed. An administrator will review it.')
+    return redirect('assets:my_assets')
+
 
 @csrf_exempt
 @require_POST

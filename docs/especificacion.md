@@ -38,7 +38,7 @@ Cómo se conectan los módulos y los riesgos prioritarios: [contexto/README.md](
 ## Integraciones
 
 - Correo por la API HTTP de Brevo: [contexto/utils.md](contexto/utils.md).
-- Captura de equipos: agente Windows externo (`POST /assets/api/capture/`) y autoescaneo desde My Assets (`POST /assets/api/self-scan/`) y alta o traslado por escaneo (`POST /assets/api/register-scan/`, script `register-scan-1.0`, P-17): [contexto/assets.md](contexto/assets.md). Desde `self-scan-1.1` e `it-capture-1.1`, ambos scripts envían también el software instalado (campo `software`).
+- Captura de equipos: agente Windows externo (`POST /assets/api/capture/`) y autoescaneo desde My Assets (`POST /assets/api/self-scan/`) y alta o traslado por escaneo (`POST /assets/api/register-scan/`, script `register-scan-1.0`, P-17; botón "Scan a computer", confirmación del traslado y "Dispute transfer" en My Assets): [contexto/assets.md](contexto/assets.md). Desde `self-scan-1.1` e `it-capture-1.1`, ambos scripts envían también el software instalado (campo `software`).
 - PDF con xhtml2pdf y reportlab; Excel con xlwt.
 
 ## Decisiones

@@ -11,11 +11,13 @@ from workOrder.models import Employee, Locations, employeeLocation, workOrder
 from assets import permissions
 from assets.models import (
     COMPUTER_TECHNICAL_FIELDS,
+    TRANSFER_DISPUTE_DAYS,
     CaptureTicket,
     Asset,
     AssetAssignment,
     AssetAuditLog,
     AssetCategory,
+    AssetTransfer,
     AssetVersion,
     CaptureDevice,
     ComputerAssetDetail,
@@ -649,6 +651,16 @@ SCAN_STATUS_MESSAGES = {
 }
 
 
+REGISTER_SCAN_MESSAGES = {
+    'registered': 'This computer was registered and assigned to you. An administrator will add its inventory number.',
+    'assigned': 'This computer was assigned to you.',
+    'updated': 'This computer is already assigned to you. Its technical sheet was updated.',
+    'transferred': f'This computer was transferred to you. The previous holder can dispute it for {TRANSFER_DISPUTE_DAYS} days.',
+}
+
+TRANSFER_EXPIRED_MESSAGE = 'The transfer confirmation expired. Scan the computer again.'
+
+
 SCAN_HINTS = {
     'serial_mismatch': 'Run the scan on your assigned computer or ask an administrator to check the registered serial number.',
     'serial_generic': 'Ask an administrator to check this computer.',
@@ -657,7 +669,11 @@ SCAN_HINTS = {
 
 def latest_scan_tickets(user, asset_ids):
     tickets = {}
-    queryset = CaptureTicket.objects.filter(user=user, asset_id__in=list(asset_ids)).order_by(
+    queryset = CaptureTicket.objects.filter(
+        user=user,
+        purpose='self_scan',
+        asset_id__in=list(asset_ids),
+    ).order_by(
         'asset_id', '-created_at', '-id'
     )
     for ticket in queryset:
@@ -665,11 +681,19 @@ def latest_scan_tickets(user, asset_ids):
     return tickets
 
 
+def _employee_name(employee):
+    return f'{employee.first_name} {employee.last_name}'.strip()
+
+
 def scan_ticket_status(ticket, now=None):
     now = now or timezone.now()
     status = ticket.result
     if status == 'pending' and ticket.used_at is None and ticket.expires_at <= now:
         status = 'expired'
+    if status == 'awaiting_confirmation' and ticket.expires_at <= now:
+        status = 'expired'
+    waiting = status in ('pending', 'awaiting_confirmation')
+    register = ticket.purpose == 'register'
     updated_fields = []
     if status == 'captured':
         log = ticket.audit_logs.filter(action='self_capture').order_by('-id').first()
@@ -683,23 +707,68 @@ def scan_ticket_status(ticket, now=None):
     if status == 'rejected' and ticket.result_code in SCAN_HINTS:
         log = ticket.audit_logs.filter(action='denied').order_by('-id').first()
         serials = (log.after or {}).get('serials') if log else None
-    if status in ('rejected', 'expired') and ticket.result_detail:
+    holder = None
+    if status == 'awaiting_confirmation' and ticket.assignment_id:
+        holder = _employee_name(ticket.assignment.employee)
+    if holder:
+        message = f'This computer is assigned to {holder}. Confirm to transfer it to you.'
+    elif status == 'expired' and ticket.result == 'awaiting_confirmation':
+        message = TRANSFER_EXPIRED_MESSAGE
+    elif status in ('rejected', 'expired') and ticket.result_detail:
         message = ticket.result_detail
+    elif status == 'captured' and register and ticket.result_code in REGISTER_SCAN_MESSAGES:
+        message = REGISTER_SCAN_MESSAGES[ticket.result_code]
     else:
         message = SCAN_STATUS_MESSAGES.get(status, '')
     return {
         'ticket_id': ticket.pk,
+        'purpose': ticket.purpose,
         'asset_id': ticket.asset_id,
+        'asset_name': ticket.asset.name if register and ticket.asset_id else None,
         'status': status,
+        'outcome': ticket.result_code if register and status == 'captured' else None,
         'error_code': ticket.result_code if status != 'captured' else None,
         'message': message,
+        'current_holder': holder,
         'serials': serials,
         'hint': SCAN_HINTS.get(ticket.result_code) if serials else None,
         'updated_fields': updated_fields,
         'expires_at': ticket.expires_at.isoformat(),
-        'seconds_left': max(0, int((ticket.expires_at - now).total_seconds())) if status == 'pending' else 0,
-        'finished': status != 'pending',
+        'seconds_left': max(0, int((ticket.expires_at - now).total_seconds())) if waiting else 0,
+        'finished': not waiting,
     }
+
+
+def open_register_ticket(user, now=None):
+    now = now or timezone.now()
+    return CaptureTicket.objects.select_related('assignment__employee').filter(
+        user=user,
+        purpose='register',
+        result__in=('pending', 'awaiting_confirmation'),
+        expires_at__gt=now,
+    ).order_by('-created_at', '-id').first()
+
+
+def transfers_from_employee(employee, now=None):
+    if not employee:
+        return []
+    now = now or timezone.now()
+    queryset = AssetTransfer.objects.select_related(
+        'asset',
+        'to_assignment__employee',
+    ).filter(
+        from_assignment__employee=employee,
+        transferred_at__gt=now - timedelta(days=TRANSFER_DISPUTE_DAYS),
+    ).order_by('-transferred_at', '-id')
+    return [
+        {
+            'transfer': transfer,
+            'to_name': _employee_name(transfer.to_assignment.employee),
+            'can_dispute': transfer.can_be_disputed(now),
+            'deadline': transfer.dispute_deadline(),
+        }
+        for transfer in queryset
+    ]
 
 
 def search_work_orders(query, location=None, limit=20):

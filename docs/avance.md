@@ -5,17 +5,17 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 ## Estado actual
 
 - Rama `feature/asset-inventory`; los commits de P-18 todavía no están en el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
-- En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`), P17-2 (servicio de escaneo y migración `0010`) y P17-3 (endpoint, vista de descarga y script `register-scan-1.0`) están hechos; todavía no hay botón ni pantalla.
+- En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`), P17-2 (servicio de escaneo y migración `0010`), P17-3 (endpoint, vista de descarga y script `register-scan-1.0`) y P17-4 (My Assets: "Scan a computer", confirmación del traslado y "Dispute transfer") están hechos. Faltan los avisos por correo y la resolución de disputas (P17-5).
 - Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows y regenerar las guías `.docx`.
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
-- Siguiente: bloque P17-4, el botón "Scan a computer" en My Assets, la espera con confirmación del traslado y "Dispute transfer".
+- Siguiente: bloque P17-5, correos (Brevo) a A y a `can_manage_assets`, filtro "Scan alerts" en el listado y pantalla para resolver la disputa.
 
 ## Pendientes
 
 - **Claude, guías de software (P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software". Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
 - **Prueba manual en Windows:** en la misma sesión, "Cancel scan", UAT-45 a UAT-57 y el software con UAT-63 a UAT-68. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
-- **Claude, P-17:** implementar los bloques P17-4 a P17-7 de F0 `04` §4, uno por vez y con visto bueno entre bloques. F0 `02` (modelo de datos) se actualiza al implementar.
-- **Prueba en Windows de P-17:** Paulo correrá el escaneo de punta a punta desde el botón de P17-4 (no a mano). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop.
+- **Claude, P-17:** implementar los bloques P17-5 a P17-7 de F0 `04` §4, uno por vez y con visto bueno entre bloques. F0 `02` (modelo de datos) se actualiza al implementar.
+- **Prueba en Windows de P-17:** el botón de P17-4 ya está; Paulo correrá el escaneo de punta a punta desde ahí (no a mano), incluida la confirmación del traslado y la disputa con dos usuarios. La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop.
 - **Claude, contexto:** en `docs/contexto/assets.md`, las referencias a `services.py` y `views.py` de las secciones de captura y autoescaneo están corridas unas 40 líneas. Los enlaces a `models.py` ya se corrigieron en el paso 6 de P-18.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
@@ -24,6 +24,24 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · P-17, bloque P17-4 (My Assets)
+
+- **Qué se hizo:**
+  - `services.dispute_transfer`: solo quien tenía el equipo, dentro de 7 días y con el traslado `completed`; motivo obligatorio de hasta 500 caracteres; audita `dispute_transfer`, y los rechazos como `denied`. No cambia la asignación.
+  - Los tickets `register` terminados guardan el resultado en `result_code` (`registered`, `assigned`, `updated`, `transferred`). Un traslado vencido al confirmar ya no conserva el mensaje "Assigned to…".
+  - Selectores: `scan_ticket_status` entiende el ticket `register` (`awaiting_confirmation` con el nombre de A y cuenta atrás, mensaje por resultado, `outcome`, `asset_name`); `open_register_ticket` y `transfers_from_employee`. `latest_scan_tickets` ahora solo mira tickets `self_scan`.
+  - Vistas: `POST my-assets/scan-status/<id>/confirm/` y `POST my-assets/transfers/<id>/dispute/`; cabecera `X-Scan-Confirm-Url` en la descarga.
+  - My Assets: tarjeta "Computer not in your list?" con "Scan a computer" y modal de propiedad; espera con "Cancel scan"; panel "Confirm transfer"/"Decline"; modal de resultado que recarga la lista; bloque "Transferred from you" con "Dispute transfer" y modal del motivo.
+  - Pruebas: clases nuevas `TransferDisputeServiceTests`, `RegisterScanStatusTests` y `RegisterScanScreenTests` (30 pruebas).
+- **Archivos:** `app/assets/services.py`, `selectors.py`, `views.py`, `urls.py`, `tests_register_scan.py`, `app/templates/assets/my_assets.html`, F0 `02` (§7.4.1) y `04`, `docs/especificacion.md` y este archivo. Proyecto completo: 480 pruebas OK.
+- **Decisiones por defecto (Claude, aceptadas por Paulo):**
+  - Tras un escaneo exitoso se recarga My Assets; no se abre la ficha, porque el equipo puede estar en "Pending review".
+  - "Decline" usa la cancelación existente (`transfer_declined`).
+  - El botón solo aparece con `ASSETS_SELF_SCAN_ENABLED` y `Employee` activo. La disputa no depende de ese flag.
+  - A otra persona que intente disputar se le responde 404.
+- **Forma de trabajo:** Paulo pidió implementar el bloque completo por fases, sin aprobar archivo por archivo.
+- **Siguiente:** bloque P17-5, avisos y disputas.
 
 ## 2026-12-23 · P-17, bloque P17-3 (endpoint y script de escaneo)
 
