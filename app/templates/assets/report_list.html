@@ -63,8 +63,8 @@
                 <input class="form-control" id="search" name="search" value="{{ filters.search }}" placeholder="Name, serial, inventory, brand or model">
             </div>
             <div class="col-12 d-flex gap-2 justify-content-end">
-                <a class="btn btn-warning" href="{% url 'assets:report_list' %}">Clear</a>
                 <button class="btn btn-primary" type="submit">Filter</button>
+                <a class="btn btn-warning" href="{% url 'assets:report_list' %}">Clear</a>
             </div>
         </form>
     </div>

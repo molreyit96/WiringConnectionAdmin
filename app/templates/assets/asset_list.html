@@ -94,7 +94,7 @@
                         </td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="8" class="text-center text-muted py-4">No assets found.</td></tr>
+                    <tr><td colspan="{% if can_view_cost %}8{% else %}7{% endif %}" class="text-center text-muted py-4">No assets found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

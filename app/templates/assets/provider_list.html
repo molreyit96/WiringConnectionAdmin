@@ -3,7 +3,7 @@
 {% block assets_title %}Providers{% endblock %}
 {% block assets_actions %}
     <a class="btn btn-primary" href="{% url 'assets:provider_create' %}">New Provider</a>
-    <a class="btn btn-primary" href="{% url 'assets:consumable_lot_list' %}">Consumables</a>
+    <a class="btn btn-danger" href="{% url 'assets:consumable_lot_list' %}">Close</a>
 {% endblock %}
 
 {% block assets_content %}
@@ -40,7 +40,7 @@
                             <a class="btn btn-sm btn-primary" href="{% url 'assets:provider_update' provider.pk %}" title="Edit" aria-label="Edit {{ provider.name }}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></a>
                             <form method="post" action="{% url 'assets:provider_toggle' provider.pk %}" class="d-inline">
                                 {% csrf_token %}
-                                <button class="btn btn-sm btn-{% if provider.is_active %}warning{% else %}success{% endif %}" type="submit" title="{% if provider.is_active %}Disable{% else %}Enable{% endif %}" aria-label="{% if provider.is_active %}Disable{% else %}Enable{% endif %} {{ provider.name }}">{% if provider.is_active %}<i class="fa-solid fa-ban" aria-hidden="true"></i>{% else %}<i class="fa-solid fa-circle-check" aria-hidden="true"></i>{% endif %}</button>
+                                <button class="btn btn-sm btn-{% if provider.is_active %}warning{% else %}success{% endif %}" type="submit" title="{% if provider.is_active %}Deactivate{% else %}Activate{% endif %}" aria-label="{% if provider.is_active %}Deactivate{% else %}Activate{% endif %} {{ provider.name }}">{% if provider.is_active %}<i class="fa-solid fa-ban" aria-hidden="true"></i>{% else %}<i class="fa-solid fa-circle-check" aria-hidden="true"></i>{% endif %}</button>
                             </form>
                         </td>
                     </tr>

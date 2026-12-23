@@ -1,6 +1,6 @@
 {% extends 'assets/base_assets.html' %}
 
-{% block assets_title %}Resolve transfer dispute{% endblock %}
+{% block assets_title %}Resolve Transfer Dispute{% endblock %}
 {% block assets_subtitle %}<p class="mb-3 assets-page-lead">{{ transfer.asset.name }} · {{ transfer.asset.serial_number|default:"No serial" }} · {{ transfer.asset.inventory_number|default:"No inventory number" }}</p>{% endblock %}
 {% block assets_actions %}
     <a class="btn btn-danger" href="{% url 'assets:asset_detail' transfer.asset_id %}">Close</a>

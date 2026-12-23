@@ -14,6 +14,7 @@
         <a class="btn btn-primary" href="{% url 'assets:provider_list' %}">Providers</a>
         <a class="btn btn-primary" href="{% url 'assets:consumable_material_list' %}">Materials</a>
     {% endif %}
+    <a class="btn btn-danger" href="{% url 'assets:dashboard' %}">Close</a>
 {% endblock %}
 
 {% block assets_content %}

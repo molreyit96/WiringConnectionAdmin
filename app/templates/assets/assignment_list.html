@@ -32,10 +32,10 @@
                     <tr>
                         <td class="assets-table-name"><a href="{% url 'assets:asset_detail' assignment.asset_id %}">{{ assignment.asset.name }}</a></td>
                         <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</td>
-                        <td>{{ assignment.location.name }}</td>
+                        <td>{{ assignment.location.name|default:"Pending location" }}</td>
                         <td class="assets-table-date">{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
                         <td class="assets-table-date">{{ assignment.returned_at|date:"Y-m-d H:i"|default:"—" }}</td>
-                        <td>{% if assignment.returned_at %}Closed{% else %}<span class="badge bg-primary">Active</span>{% endif %}</td>
+                        <td>{% if assignment.returned_at %}<span class="badge bg-secondary">Closed</span>{% else %}<span class="badge bg-primary">Active</span>{% endif %}</td>
                         {% if scope == 'pending' %}<td>{{ assignment.termination_date_display }}</td>{% endif %}
                         <td class="text-end text-nowrap">
                             {% if can_assign and not assignment.returned_at %}

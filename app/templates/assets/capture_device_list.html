@@ -45,13 +45,7 @@
                     {% if form.non_field_errors %}
                         <div class="alert alert-danger">{{ form.non_field_errors }}</div>
                     {% endif %}
-                    {% for field in form %}
-                        <div class="mb-3">
-                            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                            {{ field }}
-                            {% if field.errors %}<div class="text-danger small">{{ field.errors }}</div>{% endif %}
-                        </div>
-                    {% endfor %}
+                    {% include 'assets/_form_fields.html' %}
                     <button class="btn btn-primary" type="submit">Issue token</button>
                 </form>
             </div>
@@ -96,13 +90,13 @@
                                 </td>
                                 <td class="assets-table-date">{{ device.expires_at|date:"Y-m-d H:i"|default:"Never" }}</td>
                                 <td class="assets-table-date">{{ device.last_seen_at|date:"Y-m-d H:i"|default:"Never" }}</td>
-                                <td>
+                                <td class="assets-table-date">
                                     {{ device.created_at|date:"Y-m-d H:i" }}
                                     {% if device.created_by %}<div class="text-muted small">by {{ device.created_by.username }}</div>{% endif %}
                                 </td>
                                 <td class="text-end">
                                     {% if device.is_active and not device.expired %}
-                                        <form method="post" action="{% url 'assets:capture_device_revoke' device.pk %}" onsubmit="return confirm('Revoke this token? The agent using it will stop working and cannot be undone.');">
+                                        <form method="post" action="{% url 'assets:capture_device_revoke' device.pk %}" onsubmit="return confirm('Revoke this token? The agent using it will stop working. This cannot be undone.');">
                                             {% csrf_token %}
                                             <button class="btn btn-sm btn-danger" type="submit" title="Revoke" aria-label="Revoke {{ device.device_name }}"><i class="fa-solid fa-ban" aria-hidden="true"></i></button>
                                         </form>

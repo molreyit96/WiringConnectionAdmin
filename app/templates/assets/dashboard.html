@@ -96,7 +96,7 @@
                             <tr>
                                 <td><a href="{% url 'assets:asset_detail' assignment.asset_id %}">{{ assignment.asset.name }}</a></td>
                                 <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}</td>
-                                <td>{{ assignment.location.name }}</td>
+                                <td>{{ assignment.location.name|default:"Pending location" }}</td>
                                 <td class="assets-table-date">{{ assignment.assigned_at|date:"Y-m-d H:i" }}</td>
                             </tr>
                         {% empty %}
@@ -126,7 +126,7 @@
                         {% for assignment in pending_returns %}
                             <tr>
                                 <td><a href="{% url 'assets:asset_detail' assignment.asset_id %}">{{ assignment.asset.name }}</a></td>
-                                <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}<div class="assets-table-sub">{{ assignment.location.name }}</div></td>
+                                <td>{{ assignment.employee.first_name }} {{ assignment.employee.last_name }}<div class="assets-table-sub">{{ assignment.location.name|default:"Pending location" }}</div></td>
                                 <td class="assets-table-date">
                                     {{ assignment.termination_date_display }}
                                     {% if assignment.days_since_termination is not None %}<div><span class="badge assets-age-badge">{{ assignment.days_since_termination }} day{{ assignment.days_since_termination|pluralize }}</span></div>{% endif %}

@@ -4,19 +4,19 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 
 ## Estado actual
 
-- Rama `feature/asset-inventory`; 16 commits (P-17 y P-18) todavía no están en el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
+- Rama `feature/asset-inventory`; 19 commits (P-17, P-18 y la revisión visual) todavía no están en el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
 - En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`), P17-2 (servicio de escaneo y migración `0010`), P17-3 (endpoint, vista de descarga y script `register-scan-1.0`) y P17-4 (My Assets: "Scan a computer", confirmación del traslado y "Dispute transfer"), P17-5 (correos, filtro "Scan alerts" y resolución de disputas, migración `0011`), P17-6 (configuración y asignación del código de inventario y ubicación pendiente, sin migración) y P17-7 (documentación y UAT) están hechos. P-17 queda completa en código y documentación; falta la prueba en Windows y en el navegador.
 - Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows y regenerar las guías `.docx`.
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
 - La migración `0011` no se ha aplicado a la base local; se aplica con el próximo `docker compose up`.
 - La captura envía marca y modelo (solo llenan campos vacíos) y la ficha y su PDF muestran tipo de equipo y periféricos (entrada del 2026-12-23).
-- Los 5 modales de My Assets tienen el formato estándar del sistema (entrada del 2026-12-23).
+- Los 5 modales de My Assets tienen el formato estándar del sistema y se revisó la consistencia visual de los 33 templates de `assets` (entradas del 2026-12-23).
 - Siguiente: prueba manual en Windows de P-15, P-17 y P-18 con el checklist (UAT-45 a UAT-85), y después regenerar las guías `.docx`.
 
 ## Pendientes
 
 - **Claude, guías `.docx` (P-17 y P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software" y de las pantallas de P-17 (tarjeta "Scan a computer", confirmación, "Transferred from you", resolución de disputas, "Inventory Codes"). Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
-- **Prueba manual en Windows y en el navegador (P-15, P-17 y P-18):** una sola sesión con UAT-45 a UAT-85 de `docs/assets-inventory/F5/uat-checklist.csv`, incluidos "Cancel scan", el software (UAT-63 a UAT-68) y el escaneo de P-17 de punta a punta desde el botón de My Assets (no a mano), con la confirmación del traslado y la disputa con dos usuarios. Usar archivos `.cmd` descargados de nuevo (`self-scan-1.2`, `register-scan-1.1`, `it-capture-1.2`). La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop. De P17-5 falta ver en el navegador el filtro "Scan alerts", "Mark reviewed" y la pantalla de resolución, y comprobar que los correos llegan por Brevo (las pruebas lo simulan). De P17-6 falta ver en el navegador la pantalla "Inventory Codes", el botón o campo del código en la ficha y el selector de ubicación pendiente.
+- **Prueba manual en Windows y en el navegador (P-15, P-17 y P-18):** una sola sesión con UAT-45 a UAT-85 de `docs/assets-inventory/F5/uat-checklist.csv`, incluidos "Cancel scan", el software (UAT-63 a UAT-68) y el escaneo de P-17 de punta a punta desde el botón de My Assets (no a mano), con la confirmación del traslado y la disputa con dos usuarios. Usar archivos `.cmd` descargados de nuevo (`self-scan-1.2`, `register-scan-1.1`, `it-capture-1.2`). La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop. De P17-5 falta ver en el navegador el filtro "Scan alerts", "Mark reviewed" y la pantalla de resolución, y comprobar que los correos llegan por Brevo (las pruebas lo simulan). De P17-6 falta ver en el navegador la pantalla "Inventory Codes", el botón o campo del código en la ficha y el selector de ubicación pendiente. De la revisión visual del 2026-12-23 falta ver los botones "Close" de consumibles, los badges "Closed" y "Pending location" y el pie de los modales de My Assets.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
 - **Cliente, no bloqueantes:** P-05, P-08 a P-12 y P-14 en `docs/assets-inventory/F0/06-pendientes-y-aprobacion.md`.
@@ -24,6 +24,23 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · Revisión de consistencia visual del módulo `assets`
+
+- **Qué se hizo:** se leyeron los 33 templates de `app/templates/assets/` y se compararon con el patrón del módulo (`base_assets.html`, botón rojo "Close" al final de la barra de acciones y botón principal antes que el rojo) y con el sistema antiguo (modales con `modal-header`, `modal-body` y `modal-footer`).
+  - Consumibles: "Consumables" y "Stock" (azules) pasan a "Close" en rojo hacia el listado de lotes, en Providers, Materials, Reconciliation y Movement report; el listado de lotes ganó "Close" hacia el dashboard.
+  - Providers y Materials dicen "Deactivate/Activate", como Categories y Warehouses (antes "Disable/Enable").
+  - Reports: "Filter" va antes de "Clear", como en Cost Permissions y Software.
+  - Títulos en mayúscula inicial como los demás: "Inventory Code Settings" y "Resolve Transfer Dispute".
+  - Estado "Closed" como badge gris en Assignments y My Assets; la ubicación vacía (P-17) muestra "Pending location" en Assignments, My Assets y el dashboard.
+  - Capture Devices: el formulario usa `_form_fields.html` (ayuda y errores iguales a los otros), la columna "Created" tiene el formato de fecha de la tabla y se corrigió el texto de confirmación de "Revoke".
+  - Assets: el `colspan` de la lista vacía depende de si se ve el costo.
+  - My Assets (sobre el commit `737208e`): en el pie de los modales el botón principal va antes que "Cancel" o "Stay here", como en los formularios del módulo y en los modales del sistema antiguo (`delete_daily.html`).
+  - Pruebas: `assets` completo, 473 OK.
+- **Archivos:** 13 templates de `app/templates/assets/`; `docs/especificacion.md`; este archivo.
+- **Decisiones (Paulo):** los campos obligatorios se dejan sin marcar (ningún formulario del módulo los marca: los 13 templates que usan `_form_fields.html` y la ficha técnica).
+- **Sin cambiar:** las listas con filtros de Assets, Vehicles, Uniforms y Consumables no tienen "Clear", y los errores no usan `is-invalid` ni `aria-describedby`. No se abrió ninguna pantalla en el navegador.
+- **Siguiente:** ver las pantallas cambiadas en el navegador junto con la prueba manual pendiente.
 
 ## 2026-12-23 · My Assets: modales con el formato estándar
 

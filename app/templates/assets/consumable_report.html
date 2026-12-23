@@ -6,7 +6,7 @@
     <a class="btn btn-primary" href="{% url 'assets:consumable_report_export_excel' %}?{{ request.GET.urlencode }}">Export Excel</a>
     <a class="btn btn-primary" href="{% url 'assets:consumable_report_export_pdf' %}?{{ request.GET.urlencode }}">Export PDF</a>
     <a class="btn btn-primary" href="{% url 'assets:consumable_reconciliation' %}">Reconciliation</a>
-    <a class="btn btn-primary" href="{% url 'assets:consumable_lot_list' %}">Stock</a>
+    <a class="btn btn-danger" href="{% url 'assets:consumable_lot_list' %}">Close</a>
 {% endblock %}
 
 {% block assets_content %}

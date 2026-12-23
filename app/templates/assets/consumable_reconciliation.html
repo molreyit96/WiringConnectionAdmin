@@ -2,8 +2,8 @@
 
 {% block assets_title %}Consumable Reconciliation{% endblock %}
 {% block assets_actions %}
-    <a class="btn btn-primary" href="{% url 'assets:consumable_lot_list' %}">Stock</a>
     <a class="btn btn-primary" href="{% url 'assets:consumable_report' %}">Movement report</a>
+    <a class="btn btn-danger" href="{% url 'assets:consumable_lot_list' %}">Close</a>
 {% endblock %}
 
 {% block assets_content %}
