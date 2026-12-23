@@ -12,17 +12,30 @@ Bitácora para continuar entre sesiones. Entradas archivadas: [archivo 01](avanc
 - Con una disputa abierta, el equipo ya no cambia de manos por escaneo, y las disputas de equipos que cambiaron de manos se cierran con "Close dispute". Un traslado cuyo equipo ya cambió de manos no se puede disputar (entradas del 2026-12-23).
 - La captura envía marca y modelo (solo llenan campos vacíos) y la ficha y su PDF muestran tipo de equipo y periféricos (entrada del 2026-12-23).
 - Los 5 modales de My Assets tienen el formato estándar del sistema y se revisó la consistencia visual de los 33 templates de `assets` (entradas del 2026-12-23).
-- Siguiente: prueba manual en Windows de P-15, P-17 y P-18 con el checklist (UAT-45 a UAT-86). Las 8 guías `.docx` ya están regeneradas con capturas nuevas.
+- Las 8 guías `.docx` de `docs/guias/assets/` y sus PDF están en `C:\General Projects\Wiring Connection\Asset-Inventory\User Guide`. Los PDF se generan con `docs/guias/generar-pdf.sh` (entrada del 2026-12-23).
+- Siguiente: prueba manual en Windows de P-15, P-17 y P-18 con el checklist (UAT-45 a UAT-86).
 
 ## Pendientes
 
-- **Paulo, guías `.docx`:** abrir las 8 en Word y revisarlas (no se vieron renderizadas porque no hay LibreOffice; Word pide actualizar el índice al abrir). El script que las genera no está en el repo (`docx` de npm en el scratchpad); si se quiere repetir, hay que decidir si se guarda.
+- **Paulo, guías:** revisar los 8 PDF (solo se vio a fondo la del supervisor). El script que genera los `.docx` no está en el repo (`docx` de npm en el scratchpad); si se quieren regenerar, hay que decidir si se guarda.
 - **Prueba manual en Windows y en el navegador (P-15, P-17 y P-18):** una sola sesión con UAT-45 a UAT-86 de `docs/assets-inventory/F5/uat-checklist.csv`, incluidos "Cancel scan", el software (UAT-63 a UAT-68) y el escaneo de P-17 de punta a punta desde el botón de My Assets (no a mano), con la confirmación del traslado y la disputa con dos usuarios. Usar archivos `.cmd` descargados de nuevo (`self-scan-1.2`, `register-scan-1.1`, `it-capture-1.2`). La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop. De P17-5 falta ver en el navegador el filtro "Scan alerts", "Mark reviewed" y la pantalla de resolución, y comprobar que los correos llegan por Brevo (las pruebas lo simulan). De P17-6 falta ver en el navegador la pantalla "Inventory Codes", el botón o campo del código en la ficha y el selector de ubicación pendiente. De la revisión visual del 2026-12-23 falta ver los botones "Close" de consumibles, los badges "Closed" y "Pending location" y el pie de los modales de My Assets.
 - **Cliente, no bloqueantes:** P-05, P-08 a P-12 y P-14 en `docs/assets-inventory/F0/06-pendientes-y-aprobacion.md`.
 
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · Guías en PDF
+
+- **Paso:** dejar las guías en la carpeta de Windows del proyecto y sacarlas también en PDF.
+- **Qué se hizo:**
+  - Los 8 `.docx` se copiaron a `C:\General Projects\Wiring Connection\Asset-Inventory\User Guide`. Reemplazaron las 4 versiones en inglés del 2026-12-18 y se borró el `guide-employee.pdf` viejo.
+  - No hay Word de escritorio ni LibreOffice en el equipo, y sin sudo no se puede instalar. Se extrajo el paquete oficial de LibreOffice 26.8 en `~/.local-lo/official/`. Las librerías que le faltan salen de los paquetes de Ubuntu extraídos en `~/.local-lo/root/`. El LibreOffice de Ubuntu extraído no arranca fuera de `/usr/lib`.
+  - `docs/guias/convertir_pdf.py` abre cada `.docx`, actualiza el índice (con números de página y sin el título "Contenido"/"Contents") y exporta a PDF. `docs/guias/generar-pdf.sh` prepara las rutas y lo corre. Se generaron los 8 PDF: administrador 45 páginas, gerente 33, empleado 21 y supervisor 15, cada guía en español y en inglés.
+  - Pruebas: proyecto completo, 571 OK (el paso no tocó código).
+- **Archivos:** `docs/guias/convertir_pdf.py`, `docs/guias/generar-pdf.sh`; este archivo. Los PDF no se suben al repo; están en la carpeta de Windows.
+- **Decisión:** los scripts van en `docs/guias/` y no en `scripts/`, porque `scripts/` se copia a la imagen de Docker.
+- **Siguiente:** prueba manual (UAT-45 a UAT-86).
 
 ## 2026-12-23 · Build de la imagen más rápido
 
