@@ -3,7 +3,7 @@
 **Alcance:** validar los 16 RF y 6 RNF del documento `DOC-ACT-REQ-001` v1.0.  
 **Responsable:** desarrollador único + cliente/QA durante UAT.  
 **Rama:** `feature/asset-inventory`.  
-**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06 y P-13.
+**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15, P-16 y P-18.
 
 ## 1. Estrategia
 
@@ -47,6 +47,7 @@
   - Activo descontinuado.
   - Activo dado de baja.
   - Vehículo con placa/VIN y documentos por vencer.
+  - Computador asignado con software capturado; tablet sin captura de software.
 - Uniformes:
   - Cuatro unidades serializadas: dos tallas, dos lotes, códigos únicos.
   - Unidad disponible, una asignada y una sustituida.
@@ -60,6 +61,7 @@
   - Dispositivo con token activo.
   - Dispositivo con token revocado.
   - Payload completo, incompleto y con `serial_number` coincidente.
+  - Payload con `software[]`: lista normal, lista vacía, sin el campo, con nombres duplicados o textos largos y con más de 1500 programas.
 
 ## 3. Matriz de pruebas por RF
 
@@ -69,6 +71,7 @@
 | **RF-02** | Alta manual de monitor/periférico sin CPU/RAM; faltante obligatorio; duplicado | Ficha se crea sin datos técnicos; errores claros; activo queda en bodega central |
 | **RF-03** | Inventario manual; duplicado; intento de edición por manager/usuario; baja y reutilización; uniforme con `uniform_code` | Obligatorio cuando la categoría lo exige; único; solo admin/superAdmin edita; no se reutiliza; uniforme no exige inventario por defecto |
 | **RF-04** | Ficha incompleta; origen manual/agent; export PDF; costo oculto | Ficha se crea y completa; origen visible; PDF legible; costo no aparece sin flag |
+| **RF-04 · P-18** | Captura con software por agente y por autoescaneo; captura sin `software`; lista vacía; más de 1500 programas; textos largos y duplicados; pestaña con búsqueda y paginación; equipo sin captura; manager o supervisor de la localización; empleado tras la devolución; History y PDF técnico | Cada captura reemplaza la lista con su origen; sin el campo se conserva la anterior; lista vacía la borra; más de 1500 programas rechaza la captura completa; textos recortados y duplicados descartados; pestaña solo para admins y el asignado actual; managers y supervisores sin pestaña ni nombres de programas en History o PDF |
 | **RF-05** | Token activo/revocado; agente disponible/ausente; payload incompleto; serial coincide; `asset_id`; auditoría | Crea/actualiza ficha; fallback manual; usuario corrige; token revocado rechazado; auditoría con dispositivo/fecha |
 | **RF-05 · P-15** | Ticket vigente/vencido/usado; equipo no asignado; asignación cerrada antes de la captura; serial distinto o genérico; activo sin serial; `asset_id` distinto al del ticket; campos vacíos; límite de tickets; segundo escaneo con un ticket pendiente; cancelación y archivo cancelado; función deshabilitada | Solo actualiza la ficha del equipo propio; nunca crea activos; los rechazos dejan auditoría `denied`; campos con valor no se borran; origen `self_scan` visible; serial distinto muestra el mensaje de P-16 con ambos seriales; activo sin serial registrado se rechaza con `serial_missing`; My Assets muestra el resultado sin recargar, con modal de éxito (redirige al detalle en 10 s) o de error; un solo ticket pendiente por equipo |
 | **RF-06** | Upgrade; nueva versión; cambio de bodega/empleado; inventario intacto | Nueva versión con snapshot/diff; historial visible; inventario y asignaciones no cambian |
@@ -110,6 +113,10 @@
 | SEC-21 | Asignación devuelta entre la emisión del ticket y la captura | Rechazo; sin cambios |
 | SEC-22 | Más de 10 tickets por hora del mismo usuario | Rechazo con mensaje; sin ticket nuevo |
 | SEC-23 | Consultar el estado de un ticket de otro usuario | 404; sin datos |
+| SEC-24 | Manager o supervisor abre un computador de su localización asignado a otro empleado | Sin pestaña "Software", también con `?tab=software`; sin nombres de programas en History ni en el PDF técnico |
+| SEC-25 | Empleado abre el equipo después de registrada la devolución | Pestaña "Software" no visible; sin datos |
+| SEC-26 | Autoescaneo rechazado (serial distinto o archivo ya usado) que trae `software[]` | Lista de software anterior intacta |
+| SEC-27 | Captura con más de 1500 programas | Rechazo de toda la captura; ficha y lista de software sin cambios |
 
 ## 5. Pruebas de integridad y concurrencia
 
@@ -162,13 +169,13 @@
 ### Guion
 
 1. Registrar categoría y activo manual.
-2. Completar ficha técnica y simular captura automática con token activo.
+2. Completar ficha técnica y simular captura automática con token activo; revisar la pestaña Software.
 3. Repetir captura con token revocado y verificar rechazo.
 4. Actualizar ficha y revisar historial.
 5. Mover activo a bodega, asignar y desasignar.
 6. Reasignar a otro empleado.
 7. Descontinuar y dar de baja.
-8. Consultar "Mis activos" como usuario final.
+8. Consultar "Mis activos" como usuario final y ver el software de su equipo asignado.
 9. Verificar costo con y sin `is_asset_cost_manager`.
 10. Revisar auditoría y reportes/exportaciones.
 11. Crear prendas serializadas, asignar, devolver y reponer.

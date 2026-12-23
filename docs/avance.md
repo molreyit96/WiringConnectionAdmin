@@ -6,16 +6,14 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 
 - Rama `feature/asset-inventory`; los commits de P-18 todavía no están en el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
 - En curso: P-17, que es el alta y traslado de equipos por escaneo y el código de inventario posterior. Las 26 respuestas del cliente están en `docs/assets-inventory/F0/07-p17-respuestas-cliente.md`, todas cerradas.
-- Inventario de software (P-18): pasos 1 a 6 de 7 hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software" y documentación). Sigue el paso 7 (casos UAT).
+- Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows y regenerar las guías `.docx`.
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
-- Siguiente: paso 7 del software; después, documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
+- Siguiente: documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
 
 ## Pendientes
 
-- **Claude, software (P-18):**
-  - paso 7: casos UAT nuevos;
-  - guías: regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software". Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
-- **Prueba manual en Windows:** en la misma sesión, el software con los dos scripts, la pestaña "Software", "Cancel scan" y UAT-45 a UAT-57. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
+- **Claude, guías de software (P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software". Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
+- **Prueba manual en Windows:** en la misma sesión, "Cancel scan", UAT-45 a UAT-57 y el software con UAT-63 a UAT-68. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
 - **Claude, P-17:** documentar la decisión en `01` y `06` de F0, ajustar P-15, D-05, la regla de asignación y la matriz de permisos, cerrar P-07 y armar el plan por bloques.
 - **Claude, contexto:** en `docs/contexto/assets.md`, las referencias a `services.py` y `views.py` de las secciones de captura y autoescaneo están corridas unas 40 líneas. Los enlaces a `models.py` ya se corrigieron en el paso 6 de P-18.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
@@ -25,6 +23,22 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-22 · Inventario de software, paso 7 (P-18)
+
+- **Qué se hizo:** casos de prueba del software instalado. No se tocó código.
+  - F0 `05`:
+    - la línea de estado suma P-15, P-16 y P-18;
+    - datos de prueba de software (§2);
+    - fila RF-04 · P-18 en la matriz por RF (§3);
+    - casos de seguridad SEC-24 a SEC-27 (§4): manager o supervisor sin acceso, empleado después de la devolución, autoescaneo rechazado que no toca la lista y más de 1500 programas;
+    - pasos 2 y 8 del guion UAT (§8).
+  - F5 `uat-checklist.csv`: UAT-63 a UAT-68, para autoescaneo, captura de TI, buscador y paginación, manager o supervisor sin acceso, devolución y admin de solo lectura.
+- **Archivos:** `docs/assets-inventory/F0/05-plan-pruebas-uat.md` y `docs/assets-inventory/F5/uat-checklist.csv`. Proyecto completo: 384 pruebas OK.
+- **Decisiones:**
+  - Los casos UAT van también en el checklist de F5, como los de P-15, para que entren en la prueba manual en Windows.
+  - El caso de History y PDF sin nombres de programas quedó dentro de UAT-66. En su lugar, UAT-68 prueba que el admin de solo lectura ve el software de todos.
+- **Siguiente:** documentar P-17 en F0 `01` y `06`, cerrar P-07 y armar el plan por bloques.
 
 ## 2026-12-22 · Inventario de software, paso 6 (P-18)
 
