@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib.auth.models import User
 from django.db import models
 from django.db.models import Q
@@ -80,6 +82,8 @@ AUDIT_ENTITY_TYPE_CHOICES = (
     ('cost', 'Cost'),
     ('capture_device', 'Capture device'),
     ('capture_ticket', 'Capture ticket'),
+    ('transfer', 'Transfer'),
+    ('inventory_code_settings', 'Inventory code settings'),
 )
 
 AUDIT_ACTION_CHOICES = (
@@ -122,7 +126,31 @@ CAPTURE_TICKET_RESULT_CHOICES = (
     ('expired', 'Expired'),
     ('superseded', 'Superseded'),
     ('cancelled', 'Cancelled'),
+    ('awaiting_confirmation', 'Awaiting confirmation'),
 )
+
+CAPTURE_TICKET_PURPOSE_CHOICES = (
+    ('self_scan', 'Self scan'),
+    ('register', 'Register'),
+)
+
+COMPUTER_DEVICE_TYPE_CHOICES = (
+    ('laptop', 'Laptop'),
+    ('desktop', 'Desktop'),
+    ('all_in_one', 'All in one'),
+    ('tablet', 'Tablet'),
+    ('mini_pc', 'Mini PC'),
+    ('other', 'Other'),
+)
+
+ASSET_TRANSFER_STATUS_CHOICES = (
+    ('completed', 'Completed'),
+    ('disputed', 'Disputed'),
+    ('confirmed', 'Confirmed'),
+    ('reverted', 'Reverted'),
+)
+
+TRANSFER_DISPUTE_DAYS = 7
 
 
 class AssetCategory(models.Model):
@@ -307,6 +335,13 @@ class ComputerAssetDetail(models.Model):
     disks = models.JSONField(default=list, blank=True)
     gpu = models.CharField(max_length=200, blank=True, null=True)
     mac_addresses = models.JSONField(default=list, blank=True)
+    device_type = models.CharField(
+        max_length=20,
+        choices=COMPUTER_DEVICE_TYPE_CHOICES,
+        blank=True,
+        null=True,
+    )
+    peripherals = models.JSONField(default=list, blank=True)
     detected_serial_number = models.CharField(max_length=120, blank=True, null=True)
     agent_version = models.CharField(max_length=50, blank=True, null=True)
     capture_source = models.CharField(
@@ -462,6 +497,8 @@ class AssetAssignment(models.Model):
     location = models.ForeignKey(
         Locations,
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name='asset_assignments',
     )
     assigned_at = models.DateTimeField()
@@ -767,17 +804,31 @@ class CaptureTicket(models.Model):
         on_delete=models.PROTECT,
         related_name='asset_capture_tickets',
     )
-    asset = models.ForeignKey(Asset, on_delete=models.PROTECT, related_name='capture_tickets')
+    purpose = models.CharField(
+        max_length=20,
+        choices=CAPTURE_TICKET_PURPOSE_CHOICES,
+        default='self_scan',
+    )
+    asset = models.ForeignKey(
+        Asset,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='capture_tickets',
+    )
     assignment = models.ForeignKey(
         AssetAssignment,
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name='capture_tickets',
     )
+    pending_payload = models.JSONField(default=dict, blank=True)
     token_hash = models.CharField(max_length=128, unique=True)
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(blank=True, null=True)
     result = models.CharField(
-        max_length=20,
+        max_length=30,
         choices=CAPTURE_TICKET_RESULT_CHOICES,
         default='pending',
     )
@@ -790,12 +841,115 @@ class CaptureTicket(models.Model):
         indexes = [
             models.Index(fields=('user', 'created_at')),
         ]
+        constraints = [
+            models.CheckConstraint(
+                check=~Q(purpose='self_scan') | Q(asset__isnull=False, assignment__isnull=False),
+                name='self_scan_ticket_has_asset_and_assignment',
+            ),
+        ]
 
     def is_usable(self, now):
         return self.result == 'pending' and self.used_at is None and self.expires_at > now
 
+    def is_awaiting_confirmation(self, now):
+        return self.result == 'awaiting_confirmation' and self.expires_at > now
+
     def __str__(self):
-        return f'Ticket {self.pk} {self.asset} ({self.result})'
+        objetivo = self.asset or self.get_purpose_display()
+        return f'Ticket {self.pk} {objetivo} ({self.result})'
+
+
+class AssetTransfer(models.Model):
+    asset = models.ForeignKey(Asset, on_delete=models.PROTECT, related_name='transfers')
+    from_assignment = models.ForeignKey(
+        AssetAssignment,
+        on_delete=models.PROTECT,
+        related_name='transfers_out',
+    )
+    to_assignment = models.ForeignKey(
+        AssetAssignment,
+        on_delete=models.PROTECT,
+        related_name='transfers_in',
+    )
+    ticket = models.ForeignKey(
+        CaptureTicket,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='transfers',
+    )
+    transferred_at = models.DateTimeField()
+    status = models.CharField(
+        max_length=20,
+        choices=ASSET_TRANSFER_STATUS_CHOICES,
+        default='completed',
+    )
+    disputed_at = models.DateTimeField(blank=True, null=True)
+    disputed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    dispute_reason = models.CharField(max_length=500, blank=True, null=True)
+    resolved_at = models.DateTimeField(blank=True, null=True)
+    resolved_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    resolution_note = models.CharField(max_length=500, blank=True, null=True)
+
+    class Meta:
+        ordering = ('-transferred_at', '-id')
+        indexes = [
+            models.Index(fields=('status',)),
+            models.Index(fields=('transferred_at',)),
+        ]
+
+    def dispute_deadline(self):
+        return self.transferred_at + timedelta(days=TRANSFER_DISPUTE_DAYS)
+
+    def can_be_disputed(self, now):
+        return self.status == 'completed' and now < self.dispute_deadline()
+
+    def __str__(self):
+        return f'{self.asset} transfer ({self.status})'
+
+
+class InventoryCodeSettings(models.Model):
+    enabled = models.BooleanField(default=False)
+    prefix = models.CharField(max_length=20, blank=True, default='')
+    number_length = models.PositiveSmallIntegerField(default=5)
+    next_number = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(check=Q(number_length__gte=1), name='inventory_code_length_gte_1'),
+            models.CheckConstraint(check=Q(next_number__gte=1), name='inventory_code_next_gte_1'),
+        ]
+
+    @classmethod
+    def load(cls):
+        configuracion, _ = cls.objects.get_or_create(pk=1)
+        return configuracion
+
+    def format_code(self, number):
+        return f'{self.prefix}{number:0{self.number_length}d}'
+
+    def __str__(self):
+        return 'Inventory code settings'
 
 
 class AssetAuditLog(models.Model):

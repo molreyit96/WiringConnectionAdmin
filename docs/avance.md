@@ -5,16 +5,16 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 ## Estado actual
 
 - Rama `feature/asset-inventory`; los commits de P-18 todavía no están en el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
-- En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. Nada implementado.
+- En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`) está hecho y aplicado en la base local.
 - Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows y regenerar las guías `.docx`.
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
-- Siguiente: bloque P17-1, el modelo y la migración `0009`.
+- Siguiente: bloque P17-2, el servicio de escaneo.
 
 ## Pendientes
 
 - **Claude, guías de software (P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software". Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
 - **Prueba manual en Windows:** en la misma sesión, "Cancel scan", UAT-45 a UAT-57 y el software con UAT-63 a UAT-68. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
-- **Claude, P-17:** implementar los bloques P17-1 a P17-7 de F0 `04` §4, uno por vez y con visto bueno entre bloques. F0 `02` (modelo de datos) se actualiza al implementar.
+- **Claude, P-17:** implementar los bloques P17-2 a P17-7 de F0 `04` §4, uno por vez y con visto bueno entre bloques. F0 `02` (modelo de datos) se actualiza al implementar.
 - **Claude, contexto:** en `docs/contexto/assets.md`, las referencias a `services.py` y `views.py` de las secciones de captura y autoescaneo están corridas unas 40 líneas. Los enlaces a `models.py` ya se corrigieron en el paso 6 de P-18.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
@@ -23,6 +23,21 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · P-17, bloque P17-1 (modelo y migración 0009)
+
+- **Qué se hizo:**
+  - `ComputerAssetDetail`: `device_type` (chasis) y `peripherals` (JSON).
+  - `AssetAssignment.location` pasó a ser opcional; vacía significa "pendiente de ubicación".
+  - `CaptureTicket`: `purpose` (`self_scan`/`register`), `asset` y `assignment` opcionales con una `CheckConstraint` que los exige en `self_scan`, `pending_payload`, resultado `awaiting_confirmation` y `is_awaiting_confirmation()`. `result` pasó de 20 a 30 caracteres.
+  - Modelos nuevos `AssetTransfer` (con `dispute_deadline()` y `can_be_disputed()`) e `InventoryCodeSettings` (`load()` de un solo registro y `format_code()`).
+  - Tipos de auditoría `transfer` e `inventory_code_settings`. Las acciones nuevas se agregan en P17-2.
+  - Migración `0009_p17_register_scan_models`, aplicada en local.
+  - `services.py`: los dos `select_for_update()` sobre asignaciones (devolución y reasignación) pasan a `of=('self',)`, porque PostgreSQL no bloquea el lado opcional de un LEFT JOIN y fallaban 10 pruebas.
+- **Archivos:** `app/assets/models.py`, `app/assets/services.py`, `app/assets/migrations/0009_p17_register_scan_models.py`, `app/assets/tests_register_scan.py` (10 pruebas), F0 `02` y este archivo. Proyecto completo: 394 pruebas OK.
+- **Decisiones de Paulo:** mientras el traslado espera confirmación, el ticket guarda la captura en `pending_payload` y el equipo encontrado en `asset`, con resultado `awaiting_confirmation`; al confirmar se aplica y, si vence, se descarta.
+- **Decisiones por defecto (Claude, aceptadas):** las pruebas de P-17 van en `tests_register_scan.py`, siguiendo el patrón de `tests_self_scan.py` y `tests_software.py`.
+- **Siguiente:** bloque P17-2, el servicio de escaneo.
 
 ## 2026-12-22 · Documentación de P-17 y plan por bloques
 

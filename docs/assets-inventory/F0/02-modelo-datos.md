@@ -2,7 +2,7 @@
 
 **App:** `assets`  
 **Base de datos:** PostgreSQL  
-**Estado:** Actualizada con decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15 y P-18  
+**Estado:** Actualizada con decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15, P-17 y P-18  
 **Relacionado:** `01-alcance-y-decisiones.md`
 
 ## 1. Convenciones
@@ -22,7 +22,7 @@
 ```text
 Employee 1---N AssetAssignment N---1 Asset
 Employee N---1 Locations (localización principal)
-Locations 1---N AssetAssignment (localización exacta de la asignación)
+Locations 1---N AssetAssignment (localización exacta de la asignación; opcional por P-17)
 Employee N---N Locations (employeeLocation; opciones adicionales)
 
 AssetCategory 1---N Asset
@@ -31,6 +31,7 @@ Warehouse 1---N Warehouse (parent/children; subbodegas)
 Warehouse 1---N WarehouseMovement
 Asset 1---1 ComputerAssetDetail
 Asset 1---N ComputerSoftware (P-18)
+Asset 1---N AssetTransfer (P-17; de una asignación a otra)
 Asset 1---1 VehicleDetail
 Asset 1---1 UniformDetail
 Asset 1---N AssetPhoto
@@ -186,6 +187,8 @@ Ficha técnica de equipo de cómputo o tablet. Es la tabla destino del endpoint 
 | `disks` | JSONField | Lista de discos reportados por el agente |
 | `gpu` | CharField(200) | Opcional |
 | `mac_addresses` | JSONField | Lista de direcciones MAC reportadas |
+| `device_type` | CharField(20), choices | Opcional; chasis que reporta Windows: `laptop`, `desktop`, `all_in_one`, `tablet`, `mini_pc`, `other` (P-17) |
+| `peripherals` | JSONField | Lista de monitores y periféricos conectados; no se crean como activos (P-17) |
 | `detected_serial_number` | CharField(120) | Opcional; valor capturado para comparar con `Asset.serial_number` |
 | `agent_version` | CharField(50) | Opcional |
 | `capture_source` | CharField(20), choices | `manual`, `agent`, `import`, `self_scan` (P-15) |
@@ -296,7 +299,7 @@ Asignación formal de un activo o uniforme a un empleado.
 |---|---|---|
 | `asset` | FK `Asset` | `PROTECT`, obligatorio |
 | `employee` | FK `Employee` | `PROTECT`, obligatorio |
-| `location` | FK `Locations` | `PROTECT`, obligatorio; localización exacta de la asignación |
+| `location` | FK `Locations` | `PROTECT`, opcional; localización exacta de la asignación. Vacía significa "pendiente de ubicación" y solo la crea el escaneo de P-17 cuando el empleado no tiene `Employee.Location` |
 | `assigned_at` | DateTimeField | Obligatorio |
 | `assigned_by` | FK `User` | `SET_NULL` |
 | `observations` | TextField | Opcional |
@@ -313,6 +316,7 @@ Asignación formal de un activo o uniforme a un empleado.
 - La localización por defecto es `Employee.Location`; se puede elegir una adicional de `employeeLocation`.
 - La localización se guarda en la asignación para reportes y alcance del manager.
 - No se aplica herencia por localizaciones hijas.
+- Como `location` es opcional, `select_for_update()` sobre asignaciones con `select_related('location')` debe usar `of=('self',)`: PostgreSQL no bloquea el lado opcional de un LEFT JOIN.
 
 ### 5.2 `WarehouseMovement`
 
@@ -465,26 +469,28 @@ Token revocable por usuario y dispositivo para el agente externo.
 - Respuesta: `asset_id`, `created`, `updated_fields`, `missing_fields`, `errors`.
 - Toda captura se audita con usuario, dispositivo, IP, fecha y `agent_version`.
 
-### 7.3 `CaptureTicket` (P-15)
+### 7.3 `CaptureTicket` (P-15, P-17)
 
-Ticket de un solo uso para que el usuario escanee un equipo que tiene asignado.
+Ticket de un solo uso para que el usuario escanee un equipo que tiene asignado (`self_scan`) o dé de alta o se traslade un computador (`register`, P-17).
 
 | Campo | Tipo | Reglas |
 |---|---|---|
 | `id` | BigAutoField | PK |
 | `user` | FK `User` | `PROTECT`, obligatorio; quien pidió el ticket |
-| `asset` | FK `Asset` | `PROTECT`, obligatorio; solo `computer`/`tablet` |
-| `assignment` | FK `AssetAssignment` | `PROTECT`, obligatorio; asignación activa del empleado del usuario al emitir |
+| `purpose` | CharField(20), choices | `self_scan` (por defecto) o `register` (P-17) |
+| `asset` | FK `Asset` | `PROTECT`; obligatorio en `self_scan`, solo `computer`/`tablet`. En `register` queda vacío al emitir y guarda el equipo encontrado si espera confirmación |
+| `assignment` | FK `AssetAssignment` | `PROTECT`; obligatorio en `self_scan`: asignación activa del empleado del usuario al emitir. Vacío en `register` |
+| `pending_payload` | JSONField | Captura guardada mientras el traslado espera confirmación (P-17); se aplica al confirmar y se descarta si vence el ticket |
 | `token_hash` | CharField(128) | Único, obligatorio; nunca se guarda el ticket plano |
 | `expires_at` | DateTimeField | Obligatorio; emisión + 30 minutos |
 | `used_at` | DateTimeField | Opcional; se marca en cualquier intento de captura |
-| `result` | CharField(20), choices | `pending`, `captured`, `rejected`, `expired`, `cancelled`; `superseded` queda solo para tickets históricos |
+| `result` | CharField(30), choices | `pending`, `captured`, `rejected`, `expired`, `cancelled`, `awaiting_confirmation` (P-17); `superseded` queda solo para tickets históricos |
 | `result_code` | CharField(40) | Opcional; motivo del rechazo, p. ej. `serial_mismatch`, `serial_generic`, `serial_missing`, `assignment_inactive` |
 | `result_detail` | CharField(300) | Opcional; mensaje mostrado al usuario (P-16) o lista de campos actualizados |
 | `created_at` | DateTimeField | Auditoría |
 | `created_ip` | GenericIPAddressField | Opcional |
 
-**Reglas:** un ticket con `used_at`, vencido o con `result` distinto de `pending` no puede capturar. Solo un ticket pendiente vigente por usuario y activo: emitir otro se rechaza con `scan_in_progress` hasta que el usuario lo cancele (`cancelled`) o venza (`expired`). Máximo 10 tickets por usuario por hora. **Índices:** `token_hash`, `(user, created_at)`.
+**Reglas:** un ticket con `used_at`, vencido o con `result` distinto de `pending` no puede capturar. Solo un ticket pendiente vigente por usuario y activo: emitir otro se rechaza con `scan_in_progress` hasta que el usuario lo cancele (`cancelled`) o venza (`expired`). Máximo 10 tickets por usuario por hora. Un ticket `awaiting_confirmation` solo se confirma antes de `expires_at` (P-17). **Restricción:** `CheckConstraint` que exige `asset` y `assignment` cuando `purpose = self_scan`. **Índices:** `token_hash`, `(user, created_at)`.
 
 ### 7.4 Contrato de autoescaneo (P-15)
 
@@ -502,6 +508,37 @@ Ticket de un solo uso para que el usuario escanee un equipo que tiene asignado.
 - Cancelación: `POST /assets/my-assets/scan-status/<ticket_id>/cancel/`, con sesión y CSRF, solo para un ticket pendiente propio (409 `not_pending` si ya terminó).
 - Auditoría: `issue_scan_ticket` al emitir, `self_capture` al capturar y `denied` en cada rechazo, persistida aunque la captura haga rollback.
 
+### 7.5 `AssetTransfer` (P-17)
+
+Traslado por escaneo de un equipo asignado a otro usuario (A) hacia quien escanea. Se crea solo al confirmar.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `asset` | FK `Asset` | `PROTECT`, obligatorio |
+| `from_assignment` | FK `AssetAssignment` | `PROTECT`, obligatorio; asignación de A, cerrada en la misma transacción |
+| `to_assignment` | FK `AssetAssignment` | `PROTECT`, obligatorio; asignación nueva de quien escanea |
+| `ticket` | FK `CaptureTicket` | `SET_NULL`, opcional; ticket `register` que originó el traslado |
+| `transferred_at` | DateTimeField | Obligatorio |
+| `status` | CharField(20), choices | `completed` (por defecto), `disputed`, `confirmed`, `reverted` |
+| `disputed_at`, `disputed_by`, `dispute_reason` | DateTimeField, FK `User`, CharField(500) | Opcionales; los llena la disputa de A |
+| `resolved_at`, `resolved_by`, `resolution_note` | DateTimeField, FK `User`, CharField(500) | Opcionales; los llena el admin al confirmar o revertir |
+
+**Reglas:** A puede disputar mientras `status = completed` y no hayan pasado 7 días desde `transferred_at` (`TRANSFER_DISPUTE_DAYS`; el plazo se calcula y no se guarda). **Índices:** `status`, `transferred_at`.
+
+### 7.6 `InventoryCodeSettings` (P-17)
+
+Configuración del código de inventario, editable solo por un superadmin (D-20). Es un único registro (`pk = 1`), que `InventoryCodeSettings.load()` crea si no existe.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `enabled` | BooleanField | Por defecto `False`; habilitado, el sistema genera el código, y apagado se digita a mano |
+| `prefix` | CharField(20) | Opcional, p. ej. `WC-` |
+| `number_length` | PositiveSmallIntegerField | Por defecto 5; `CheckConstraint` >= 1 |
+| `next_number` | PositiveIntegerField | Por defecto 1; `CheckConstraint` >= 1 |
+| `updated_at`, `updated_by` | DateTimeField, FK `User` | Auditoría |
+
+**Formato:** `format_code(n)` devuelve el prefijo y el número con ceros a la izquierda hasta `number_length`, p. ej. `WC-00001`. Un número más largo no se recorta.
+
 ## 8. Auditoría
 
 ### 8.1 `AssetAuditLog`
@@ -510,7 +547,7 @@ Bitácora explícita de operaciones relevantes.
 
 | Campo | Tipo | Reglas |
 |---|---|---|
-| `entity_type` | CharField(30), choices | `asset`, `assignment`, `warehouse`, `uniform`, `provider`, `consumable`, `cost`, `capture_device`, `capture_ticket` (P-15) |
+| `entity_type` | CharField(30), choices | `asset`, `assignment`, `warehouse`, `uniform`, `provider`, `consumable`, `cost`, `capture_device`, `capture_ticket` (P-15), `transfer` e `inventory_code_settings` (P-17) |
 | `entity_id` | CharField(64) | ID afectado |
 | `action` | CharField(40) | `create`, `update`, `assign`, `unassign`, `return`, `replacement`, `discontinue`, `retire`, `cost_change`, `agent_capture`, `revoke_token`, `denied`, `issue_scan_ticket`, `self_capture` y `cancel_scan_ticket` (P-15) |
 | `before` | JSONField | Valores anteriores |
@@ -543,7 +580,8 @@ Bitácora explícita de operaciones relevantes.
 3. `assets.0003_seed_catalogs`: datos semilla de categorías (una por `kind`) y bodegas iniciales (`CENTRAL` y `DISCONTINUED`). La `0002` real añade `ConsumableMovement.direction`.
 
 4. `assets.XXXX_capture_ticket` (P-15): modelo `CaptureTicket`, choice `self_scan` en `ComputerAssetDetail.capture_source` y `AssetVersion.source`, choices de auditoría y FK `AssetAuditLog.capture_ticket`. Solo esquema, sin data migration.
-5. `assets.0008_computersoftware` (P-18): modelo `ComputerSoftware`. Solo esquema, sin data migration. Las migraciones de P-17 empiezan en la `0009`.
+5. `assets.0008_computersoftware` (P-18): modelo `ComputerSoftware`. Solo esquema, sin data migration. 
+6. `assets.0009_p17_register_scan_models` (P-17): `device_type` y `peripherals` en la ficha, `AssetAssignment.location` opcional, `purpose`, `pending_payload` y FK opcionales en `CaptureTicket` (`result` pasa a 30 caracteres), modelos `AssetTransfer` e `InventoryCodeSettings` y choices de auditoría. Solo esquema, sin data migration.
 
 No se crean migraciones para `Locations.parent` ni para `Employee.termination_date`.
 

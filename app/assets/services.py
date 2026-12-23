@@ -882,7 +882,7 @@ def return_assignment(
 
     try:
         with transaction.atomic():
-            assignment = AssetAssignment.objects.select_for_update().select_related(
+            assignment = AssetAssignment.objects.select_for_update(of=('self',)).select_related(
                 'asset',
                 'employee',
                 'location',
@@ -991,7 +991,7 @@ def reassign_asset(
     try:
         with transaction.atomic():
             asset = Asset.objects.select_for_update().select_related('category').get(pk=asset.pk)
-            current = asset.assignments.select_for_update().select_related(
+            current = asset.assignments.select_for_update(of=('self',)).select_related(
                 'employee',
                 'location',
             ).filter(returned_at__isnull=True).first()
