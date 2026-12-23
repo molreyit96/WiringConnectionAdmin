@@ -44,6 +44,7 @@ El registro original sigue visible en el historial.
 15. [Revisar la conciliación de consumibles](#15-revisar-la-conciliación-de-consumibles)
 16. [Generar y exportar reportes](#16-generar-y-exportar-reportes)
 17. [Consultar mis propios activos](#17-consultar-mis-propios-activos)
+18. [Asignar el número de inventario a un equipo escaneado](#18-asignar-el-número-de-inventario-a-un-equipo-escaneado)
 
 ---
 
@@ -435,9 +436,27 @@ El listado **Consumables** también tiene sus propios botones de exportación, p
 
 1. Abra **Asset Inventory** › **People** y haga clic en **My Assets**.
 
-**Resultado esperado:** ve sus activos actuales y anteriores. Si no tiene ninguno, aparece *You have no assigned assets.* Si tiene un computador o tablet asignado, desde aquí puede escanearlo con **Scan this computer**. Ese proceso se explica en la guía del empleado. En la ficha de ese equipo, la pestaña **SOFTWARE** muestra los programas instalados.
+**Resultado esperado:** ve sus activos actuales y anteriores. Si no tiene ninguno, aparece *You have no assigned assets.* Si tiene un computador o tablet asignado, desde aquí puede escanearlo con **Scan this computer**. Si usa un computador de la empresa que no aparece en la lista, regístrelo con **SCAN A COMPUTER**. Los dos procesos se explican en la guía del empleado. En la ficha de ese equipo, la pestaña **SOFTWARE** muestra los programas instalados.
 
 ![Mis activos](img/manager/manager-27-my-assets.png)
+
+---
+
+## 18. Asignar el número de inventario a un equipo escaneado
+
+**Cuándo se usa:** cuando un empleado de su localización registró un computador con **SCAN A COMPUTER** y el equipo quedó con la etiqueta **Pending review**, sin número de inventario.
+
+1. Abra **Assets** y elija **Review** › **Pending review**.
+2. Abra el equipo. En la ficha dice *Assigned by scan without an inventory number. Assign one to clear the review.*
+3. En **Inventory number**:
+   - Si el código se genera solo, haga clic en **GENERATE INVENTORY NUMBER**.
+   - Si no, escriba el número de la etiqueta y haga clic en **ASSIGN**.
+
+**Resultado esperado:** aparece *Inventory number … assigned.* y desaparece **Pending review**.
+
+**Reglas:**
+- Solo puede hacerlo con equipos asignados en su localización. Los equipos sin localización ("Pending location") los resuelve un administrador.
+- El número debe ser único. Si el equipo ya tiene número, la opción no aparece; para cambiarlo, pida ayuda a un administrador.
 
 ---
 

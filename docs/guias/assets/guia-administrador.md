@@ -6,7 +6,7 @@ La pantalla del sistema está en inglés. En esta guía los nombres de botones, 
 
 ## Antes de empezar
 
-- Entre al sistema con su usuario y contraseña. El menú está en la barra lateral, en **Asset Inventory**. Usted ve además el submenú **Setup** (**Warehouses**, **Categories**, **Capture Devices**) y, dentro de **People**, las opciones **Cost Permissions** y **Providers**.
+- Entre al sistema con su usuario y contraseña. El menú está en la barra lateral, en **Asset Inventory**. Usted ve además el submenú **Setup** (**Warehouses**, **Categories**, **Capture Devices** y, si es súper administrador, **Inventory Codes**) y, dentro de **People**, las opciones **Cost Permissions** y **Providers**.
 - Usted trabaja con **todas las localizaciones** y todas las bodegas.
 - **Costos:** solo los ve y edita si tiene el permiso de costos (tarea 19). Sin ese permiso, los formularios muestran *Cost fields are restricted to users with asset cost permission.* y los reportes salen sin columnas de costo.
 
@@ -63,6 +63,14 @@ La pantalla del sistema está en inglés. En esta guía los nombres de botones, 
 19. [Otorgar o quitar el permiso de costos](#19-otorgar-o-quitar-el-permiso-de-costos)
 20. [Ver y editar costos](#20-ver-y-editar-costos)
 21. [Generar y exportar reportes](#21-generar-y-exportar-reportes)
+
+**Escaneo de equipos**
+
+22. [Revisar los equipos escaneados por los empleados](#22-revisar-los-equipos-escaneados-por-los-empleados)
+23. [Revisar un aviso de escaneo o resolver una disputa](#23-revisar-un-aviso-de-escaneo-o-resolver-una-disputa)
+24. [Completar una ubicación pendiente](#24-completar-una-ubicación-pendiente)
+25. [Asignar el número de inventario a un equipo escaneado](#25-asignar-el-número-de-inventario-a-un-equipo-escaneado)
+26. [Configurar el código de inventario](#26-configurar-el-código-de-inventario)
 
 ---
 
@@ -504,7 +512,7 @@ Diferencias para el administrador:
 
 1. En **Capture Devices**, haga clic en el aviso *N draft(s) pending review*.
    También puede abrir **Assets** y elegir **Review** › **Pending review**.
-2. Abra el borrador. Su estado dice *Pending review. Created by the capture agent. Complete the inventory number before assigning it.*
+2. Abra el borrador. Junto al estado dice **Pending review** y *Created without an inventory number. Complete it before assigning the asset.*
 3. Haga clic en **EDIT**. Revise el nombre, la categoría y la bodega, y registre el **Inventory number:**.
 4. Haga clic en **SAVE**.
 
@@ -578,6 +586,94 @@ Los consumibles tienen sus propias exportaciones en **Consumables** y **MOVEMENT
 
 ---
 
+## 22. Revisar los equipos escaneados por los empleados
+
+**Cuándo se usa:** cuando un empleado registra o se traslada un computador con **SCAN A COMPUTER** desde **My Assets** (ver la guía del empleado, tarea 5).
+
+El panel muestra hasta tres avisos, cada uno con su enlace:
+
+| Aviso | Enlace | Qué hacer |
+|---|---|---|
+| *N captured assets need review: assets created by the capture agent or by scan still need an inventory number.* | **Review drafts** | Asignar el número de inventario (tarea 25) |
+| *N assets with scan alerts…* | **Review scan alerts** | Revisar el estado del equipo o resolver la disputa (tarea 23) |
+| *N assets assigned by scan without a location…* | **Set locations** | Completar la ubicación (tarea 24) |
+
+También puede abrir **Assets** y elegir en **Review** la opción **Pending review**, **Scan alerts** o **Pending location**. Los dos últimos filtros solo los ven los administradores.
+
+Además, el sistema le envía un correo cuando un escaneo asigna un equipo retirado, descontinuado o en mantenimiento, y cuando alguien disputa un traslado.
+
+---
+
+## 23. Revisar un aviso de escaneo o resolver una disputa
+
+**Equipo dado de baja o en mantenimiento asignado por escaneo**
+
+1. Abra la ficha desde **Review** › **Scan alerts**. Arriba aparece *Scan alert: this computer was … when it was assigned by scan.*
+2. Revise el equipo. Si debe seguir dado de baja, recíbalo con la devolución (tarea 9 o 10).
+3. Haga clic en **MARK REVIEWED**.
+
+**Resultado esperado:** aparece *Scan alert marked as reviewed.* y el equipo sale del filtro.
+
+**Disputa de un traslado**
+
+1. Abra la ficha desde **Review** › **Scan alerts**. Arriba aparece *… disputed the transfer to …* Haga clic en **RESOLVE DISPUTE**.
+2. Revise **From**, **To**, **Transferred**, **Disputed** y **Reason**.
+3. Si quiere, escriba una nota en **Note (optional)**. La reciben las dos personas.
+4. Haga clic en una de las opciones:
+   - **CONFIRM TRANSFER**: el equipo se queda con quien lo escaneó.
+   - **REVERT TRANSFER**: el equipo vuelve a la persona anterior, en su localización anterior.
+
+**Resultado esperado:** aparece *Transfer confirmed. The computer stays with …* o *Transfer reverted. The computer is assigned again to …* Las dos personas reciben un correo con el resultado y la disputa sale del filtro.
+
+**Errores comunes:** no se puede revertir si el equipo cambió de manos después del traslado o si la persona anterior ya no está activa. En ese caso, haga la entrega a mano (tarea 9).
+
+---
+
+## 24. Completar una ubicación pendiente
+
+**Cuándo se usa:** cuando el empleado que escaneó el equipo no tiene localización en su perfil. Mientras tanto, ningún gerente ni supervisor ve el equipo.
+
+1. Abra la ficha desde **Review** › **Pending location**.
+2. En **Active assignment** aparece **Pending location**. Elija la localización y haga clic en **SET**.
+
+**Resultado esperado:** aparece *Location set to …* y el equipo pasa a verse en esa localización.
+
+---
+
+## 25. Asignar el número de inventario a un equipo escaneado
+
+**Cuándo se usa:** cuando un equipo tiene la etiqueta **Pending review**. En la ficha dice *Assigned by scan without an inventory number. Assign one to clear the review.*
+
+1. Abra la ficha desde **Review** › **Pending review**.
+2. En **Inventory number**:
+   - Si el código se genera solo, haga clic en **GENERATE INVENTORY NUMBER**.
+   - Si no, escriba el número y haga clic en **ASSIGN**.
+
+**Resultado esperado:** aparece *Inventory number … assigned.* y desaparece **Pending review**. El cambio queda en **HISTORY**.
+
+**Reglas:**
+- El número debe ser único. El código generado salta los números que ya usa otro activo.
+- Un equipo que ya tiene número no muestra esta opción; para cambiarlo, use **EDIT** (tarea 4).
+- Los gerentes de localización también pueden hacerlo, pero solo con equipos asignados en su localización.
+
+---
+
+## 26. Configurar el código de inventario
+
+**Quién puede:** solo un súper administrador. Los demás administradores no ven la opción.
+
+1. En **Setup**, haga clic en **Inventory Codes**.
+2. Complete los campos:
+   - **Generate inventory numbers automatically**: márquelo para que el sistema genere el código; sin marcar, se digita a mano.
+   - **Prefix**: opcional, por ejemplo `WC-`.
+   - **Number length**: cantidad de dígitos del consecutivo, de 1 a 12, con ceros a la izquierda.
+   - **Next number**: número del próximo código.
+3. Haga clic en **SAVE**.
+
+**Resultado esperado:** aparece *Inventory code settings saved.* En **Current settings**, **Next code** muestra el próximo código, por ejemplo `WC-00001`, y **Pending review** cuántos equipos esperan número.
+
+---
+
 ## Glosario
 
 | Término | Significado |
@@ -585,7 +681,9 @@ Los consumibles tienen sus propias exportaciones en **Consumables** y **MOVEMENT
 | Bodega central | Única bodega desde la que los gerentes de localización pueden entregar activos |
 | Bodega de bajas (**Discontinued**) | Bodega que solo recibe activos descontinuados o retirados |
 | **Discontinued** / **Retired** | Fuera de uso / baja definitiva |
-| Borrador (**Pending review**) | Activo creado por el agente de captura, que espera su número de inventario |
+| Borrador (**Pending review**) | Activo creado por el agente de captura o por el escaneo de un empleado, que espera su número de inventario |
+| Traslado por escaneo | Paso de un computador a quien lo escanea, después de confirmarlo. Quien lo tenía puede disputarlo durante 7 días. |
+| Ubicación pendiente (**Pending location**) | Asignación hecha por escaneo a un empleado sin localización |
 | Token de captura | Clave que usa el agente de TI para enviar fichas técnicas. Se muestra una sola vez. |
 | Auditoría | Registro de cada acción y cada intento rechazado, con fecha y usuario |
 | Versión | Copia de los datos del activo después de cada cambio |

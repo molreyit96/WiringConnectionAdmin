@@ -45,6 +45,7 @@ The original record remains visible in the history.
 15. [Review the consumables reconciliation](#15-review-the-consumables-reconciliation)
 16. [Run and export reports](#16-run-and-export-reports)
 17. [View my own assets](#17-view-my-own-assets)
+18. [Assign the inventory number to a scanned computer](#18-assign-the-inventory-number-to-a-scanned-computer)
 
 ---
 
@@ -439,9 +440,27 @@ The **Consumables** list also has its own export buttons, for lot balances.
 
 1. Open **Asset Inventory** › **People** and click **My Assets**.
 
-**Expected result:** you see your current and past assets. If you have none, you see *You have no assigned assets.* If you have a computer or tablet assigned, you can scan it from here with **Scan this computer**. That process is explained in the employee guide. In that device's record, the **SOFTWARE** tab shows the installed programs.
+**Expected result:** you see your current and past assets. If you have none, you see *You have no assigned assets.* If you have a computer or tablet assigned, you can scan it from here with **Scan this computer**. If you use a company computer that is not in the list, register it with **SCAN A COMPUTER**. Both processes are explained in the employee guide. In that device's record, the **SOFTWARE** tab shows the installed programs.
 
 ![My assets](img/manager/manager-27-my-assets.png)
+
+---
+
+## 18. Assign the inventory number to a scanned computer
+
+**When to use it:** when an employee in your location registered a computer with **SCAN A COMPUTER** and the device has the **Pending review** label, with no inventory number.
+
+1. Open **Assets** and choose **Review** › **Pending review**.
+2. Open the device. The record says *Assigned by scan without an inventory number. Assign one to clear the review.*
+3. In **Inventory number**:
+   - If codes are generated, click **GENERATE INVENTORY NUMBER**.
+   - If not, type the number on the label and click **ASSIGN**.
+
+**Expected result:** you see *Inventory number … assigned.* and **Pending review** disappears.
+
+**Rules:**
+- You can only do this for devices assigned in your location. Devices without a location ("Pending location") are handled by an administrator.
+- The number must be unique. If the device already has a number, the option does not appear; to change it, ask an administrator.
 
 ---
 

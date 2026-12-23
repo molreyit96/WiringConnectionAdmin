@@ -3,7 +3,7 @@
 **Alcance:** validar los 16 RF y 6 RNF del documento `DOC-ACT-REQ-001` v1.0.  
 **Responsable:** desarrollador único + cliente/QA durante UAT.  
 **Rama:** `feature/asset-inventory`.  
-**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15, P-16 y P-18.
+**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15, P-16, P-17 y P-18.
 
 ## 1. Estrategia
 
@@ -62,6 +62,12 @@
   - Dispositivo con token revocado.
   - Payload completo, incompleto y con `serial_number` coincidente.
   - Payload con `software[]`: lista normal, lista vacía, sin el campo, con nombres duplicados o textos largos y con más de 1500 programas.
+- Alta y traslado por escaneo (P-17), en Windows 10/11:
+  - Un computador físico que no esté registrado, uno registrado sin asignar y uno asignado a otro empleado (A) de otra localización.
+  - Un computador retirado o descontinuado con serial real.
+  - Una máquina virtual de Windows.
+  - Un empleado con 3 computadores o tablets asignados y otro sin `Location`.
+  - Dos usuarios con correo real para recibir los avisos de Brevo, y un superadmin para la configuración del código.
 
 ## 3. Matriz de pruebas por RF
 
@@ -74,6 +80,7 @@
 | **RF-04 · P-18** | Captura con software por agente y por autoescaneo; captura sin `software`; lista vacía; más de 1500 programas; textos largos y duplicados; pestaña con búsqueda y paginación; equipo sin captura; manager o supervisor de la localización; empleado tras la devolución; History y PDF técnico | Cada captura reemplaza la lista con su origen; sin el campo se conserva la anterior; lista vacía la borra; más de 1500 programas rechaza la captura completa; textos recortados y duplicados descartados; pestaña solo para admins y el asignado actual; managers y supervisores sin pestaña ni nombres de programas en History o PDF |
 | **RF-05** | Token activo/revocado; agente disponible/ausente; payload incompleto; serial coincide; `asset_id`; auditoría | Crea/actualiza ficha; fallback manual; usuario corrige; token revocado rechazado; auditoría con dispositivo/fecha |
 | **RF-05 · P-15** | Ticket vigente/vencido/usado; equipo no asignado; asignación cerrada antes de la captura; serial distinto o genérico; activo sin serial; `asset_id` distinto al del ticket; campos vacíos; límite de tickets; segundo escaneo con un ticket pendiente; cancelación y archivo cancelado; función deshabilitada | Solo actualiza la ficha del equipo propio; nunca crea activos; los rechazos dejan auditoría `denied`; campos con valor no se borran; origen `self_scan` visible; serial distinto muestra el mensaje de P-16 con ambos seriales; activo sin serial registrado se rechaza con `serial_missing`; My Assets muestra el resultado sin recargar, con modal de éxito (redirige al detalle en 10 s) o de error; un solo ticket pendiente por equipo |
+| **RF-05 · P-17** | Advertencia de propiedad; equipo no registrado, sin asignar, propio y de otra persona; confirmar y rechazar el traslado; vencimiento de la confirmación; traslado entre localizaciones; disputa dentro y fuera de los 7 días; confirmar y revertir; equipo retirado, descontinuado, en mantenimiento o inactivo; máquina virtual; serial genérico; tope de 3; sin `Employee.Location`; configuración del código; código generado, digitado y duplicado; manager dentro y fuera de su localización | Alta en `COMPUTER` con "Pending review" y asignación en la misma transacción; sin confirmar no cambia nada; correo a quien tenía el equipo; disputa solo por esa persona y en plazo; reversión a la localización anterior; avisos en "Scan alerts" hasta "Mark reviewed"; rechazos con auditoría `denied`; "Pending location" solo para admins; código único que quita "Pending review"; configuración solo del superadmin. AC-05.17 a AC-05.30 en F0 `04` |
 | **RF-06** | Upgrade; nueva versión; cambio de bodega/empleado; inventario intacto | Nueva versión con snapshot/diff; historial visible; inventario y asignaciones no cambian |
 | **RF-07** | Bodega central; entrada/salida/transferencia; activo no disponible; filtros | Movimientos con motivo/usuario/fecha; no asignable; filtros por categoría/marca/modelo/inventario; sin FK a Locations |
 | **RF-08** | Mover a descontinuados; intento de asignación; baja definitiva; export | No asignable; motivo/fecha/usuario; distinción descontinuado/baja; export correcto; subbodega por `Warehouse.parent` |
@@ -117,6 +124,12 @@
 | SEC-25 | Empleado abre el equipo después de registrada la devolución | Pestaña "Software" no visible; sin datos |
 | SEC-26 | Autoescaneo rechazado (serial distinto o archivo ya usado) que trae `software[]` | Lista de software anterior intacta |
 | SEC-27 | Captura con más de 1500 programas | Rechazo de toda la captura; ficha y lista de software sin cambios |
+| SEC-28 | Pedir el archivo "Scan a computer" sin aceptar la advertencia de propiedad | 400 `ownership_not_confirmed`; sin ticket; auditoría `denied` |
+| SEC-29 | Usar un ticket de autoescaneo (P-15) en `/assets/api/register-scan/`, o enviar `asset_id` | 401 `invalid_ticket` o 400 `invalid_payload`; sin cambios |
+| SEC-30 | Confirmar el traslado o consultar el estado con el ticket de otro usuario | 404; sin cambios |
+| SEC-31 | Disputar un traslado sin haber tenido el equipo | 404; auditoría `denied` |
+| SEC-32 | Manager, supervisor o admin read-only intenta resolver una disputa, marcar un aviso o completar la ubicación | 403; sin cambios |
+| SEC-33 | Admin sin `is_superAdmin` abre o envía la configuración del código | 403; sin cambios (la vista corta antes del servicio, como el resto de denegaciones de vista) |
 
 ## 5. Pruebas de integridad y concurrencia
 
@@ -135,6 +148,10 @@
 | INT-11 | Dos bodegas centrales activas | Rechazo por constraint |
 | INT-12 | Reposición sin cerrar asignación anterior | Rechazo; la operación debe ser atómica |
 | INT-13 | `termination_date` inválido en reporte | Reporte no falla; muestra "sin fecha válida" |
+| INT-14 | El equipo cambia de manos entre el escaneo y "Confirm transfer" | Rechazo `transfer_changed`; sin traslado |
+| INT-15 | Dos códigos generados al mismo tiempo | Códigos distintos; `next_number` avanza sin repetir (`select_for_update`) |
+| INT-16 | Código generado que ya usa otro activo | Se salta al siguiente libre |
+| INT-17 | Revertir una disputa cuando el equipo ya cambió de manos o la persona anterior está inactiva | Rechazo; sin cambios; auditoría `denied` |
 
 ## 6. Pruebas de rendimiento
 
@@ -176,6 +193,7 @@
 6. Reasignar a otro empleado.
 7. Descontinuar y dar de baja.
 8. Consultar "Mis activos" como usuario final y ver el software de su equipo asignado.
+8.1. Escanear con "Scan a computer" un computador no registrado; confirmar un traslado desde otro usuario, disputarlo y resolverlo como admin; asignar el código de inventario y completar una ubicación pendiente (P-17).
 9. Verificar costo con y sin `is_asset_cost_manager`.
 10. Revisar auditoría y reportes/exportaciones.
 11. Crear prendas serializadas, asignar, devolver y reponer.

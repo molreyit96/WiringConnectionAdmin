@@ -5,20 +5,18 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 ## Estado actual
 
 - Rama `feature/asset-inventory`; los commits de P-18 todavía no están en el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
-- En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`), P17-2 (servicio de escaneo y migración `0010`), P17-3 (endpoint, vista de descarga y script `register-scan-1.0`) y P17-4 (My Assets: "Scan a computer", confirmación del traslado y "Dispute transfer"), P17-5 (correos, filtro "Scan alerts" y resolución de disputas, migración `0011`) y P17-6 (configuración y asignación del código de inventario y ubicación pendiente, sin migración) están hechos. Falta P17-7.
+- En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`), P17-2 (servicio de escaneo y migración `0010`), P17-3 (endpoint, vista de descarga y script `register-scan-1.0`) y P17-4 (My Assets: "Scan a computer", confirmación del traslado y "Dispute transfer"), P17-5 (correos, filtro "Scan alerts" y resolución de disputas, migración `0011`), P17-6 (configuración y asignación del código de inventario y ubicación pendiente, sin migración) y P17-7 (documentación y UAT) están hechos. P-17 queda completa en código y documentación; falta la prueba en Windows y en el navegador.
 - Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows y regenerar las guías `.docx`.
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
 - La migración `0011` no se ha aplicado a la base local; se aplica con el próximo `docker compose up`.
-- La captura envía marca y modelo (solo llenan campos vacíos) y la ficha muestra tipo de equipo y periféricos (entrada del 2026-12-23).
-- Siguiente: bloque P17-7, documentación (`docs/contexto/assets.md`, F0 `02`, `04` y `05`), checklist UAT y guías `.md` de P-17.
+- La captura envía marca y modelo (solo llenan campos vacíos) y la ficha y su PDF muestran tipo de equipo y periféricos (entrada del 2026-12-23).
+- Siguiente: prueba manual en Windows de P-15, P-17 y P-18 con el checklist (UAT-45 a UAT-84), y después regenerar las guías `.docx`.
 
 ## Pendientes
 
-- **Claude, guías de software (P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software". Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
+- **Claude, guías `.docx` (P-17 y P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software" y de las pantallas de P-17 (tarjeta "Scan a computer", confirmación, "Transferred from you", resolución de disputas, "Inventory Codes"). Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
 - **Prueba manual en Windows:** en la misma sesión, "Cancel scan", UAT-45 a UAT-57 y el software con UAT-63 a UAT-68. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
-- **Claude, P-17:** implementar el bloque P17-7 de F0 `04` §4.
-- **Prueba en Windows de P-17:** el botón de P17-4 ya está; Paulo correrá el escaneo de punta a punta desde ahí (no a mano), incluida la confirmación del traslado y la disputa con dos usuarios. La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop. De P17-5 falta ver en el navegador el filtro "Scan alerts", "Mark reviewed" y la pantalla de resolución, y comprobar que los correos llegan por Brevo (las pruebas lo simulan). De P17-6 falta ver en el navegador la pantalla "Inventory Codes", el botón o campo del código en la ficha y el selector de ubicación pendiente.
-- **Claude, contexto:** en `docs/contexto/assets.md`, las referencias a `services.py` y `views.py` de las secciones de captura y autoescaneo están corridas unas 40 líneas. Los enlaces a `models.py` ya se corrigieron en el paso 6 de P-18.
+- **Prueba en Windows de P-17:** el botón de P17-4 ya está; Paulo correrá el escaneo de punta a punta desde ahí (no a mano), incluida la confirmación del traslado y la disputa con dos usuarios. Los casos son UAT-69 a UAT-84 de `docs/assets-inventory/F5/uat-checklist.csv`. La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop. De P17-5 falta ver en el navegador el filtro "Scan alerts", "Mark reviewed" y la pantalla de resolución, y comprobar que los correos llegan por Brevo (las pruebas lo simulan). De P17-6 falta ver en el navegador la pantalla "Inventory Codes", el botón o campo del código en la ficha y el selector de ubicación pendiente.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
 - **Cliente, no bloqueantes:** P-05, P-08 a P-12 y P-14 en `docs/assets-inventory/F0/06-pendientes-y-aprobacion.md`.
@@ -26,6 +24,20 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · P-17, bloque P17-7 (documentación y UAT)
+
+- **Qué se hizo:**
+  - `docs/contexto/assets.md`: rutas, modelos, roles y riesgos de P-17, sección nueva "Alta y traslado por escaneo (P-17)", filas de `notifications.py` y de los scripts, y conteo de pruebas (473 en `assets`). Se corrigieron las referencias de línea de todo el archivo (unos 300 enlaces): las de función por nombre y las numéricas siguiendo con `git blame` la línea que señalaban; unas 15 que ya estaban mal desde antes se ubicaron a mano.
+  - F0 `04`: AC-05.17 a AC-05.30 con sus pruebas y casos UAT; P17-7 marcado como hecho.
+  - F0 `05`: datos de prueba de P-17, fila RF-05 · P-17 en la matriz, SEC-28 a SEC-33, INT-14 a INT-17 y el paso 8.1 del guion.
+  - F5: UAT-69 a UAT-84 en `uat-checklist.csv` y P-17 en `manual-usuario-por-rol.md`.
+  - Guías `.md` en español e inglés: empleado (tareas 5 "Escanear un computador que no está en mi lista" y 6 "Disputar un traslado"), administrador (tareas 22 a 26: avisos, disputas, ubicación pendiente, código y su configuración), manager (tarea 18, código en su localización) y supervisor (paso 5 de la tarea 10). Se corrigió el texto de "Pending review", que ya no dice "Created by the capture agent".
+  - F0 `02` ya estaba al día desde los bloques anteriores; no se tocó.
+  - Pruebas: proyecto completo, 557 OK. No hubo cambios de código.
+- **Archivos:** `docs/contexto/assets.md`; F0 `04` y `05`; `docs/assets-inventory/F5/uat-checklist.csv` y `manual-usuario-por-rol.md`; las 8 guías `.md` de `docs/guias/assets/`; este archivo.
+- **Decisiones (Claude):** las tareas nuevas del administrador van al final (22 a 26) para no renumerar las que ya citan otras guías; las guías nuevas no llevan capturas hasta regenerar los `.docx`. En los AC se dejó escrito que la concurrencia del código y la IP de la auditoría no tienen prueba automática.
+- **Siguiente:** prueba manual en Windows y en el navegador (UAT-45 a UAT-84).
 
 ## 2026-12-23 · P-17, marca, modelo, tipo de equipo y periféricos en la ficha
 

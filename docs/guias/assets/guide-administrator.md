@@ -6,7 +6,7 @@ Button, menu and field names are written exactly as they appear on screen. Butto
 
 ## Before you start
 
-- Sign in with your username and password. The menu is in the sidebar, under **Asset Inventory**. You also see the **Setup** submenu (**Warehouses**, **Categories**, **Capture Devices**) and, under **People**, the **Cost Permissions** and **Providers** options.
+- Sign in with your username and password. The menu is in the sidebar, under **Asset Inventory**. You also see the **Setup** submenu (**Warehouses**, **Categories**, **Capture Devices** and, for super administrators, **Inventory Codes**) and, under **People**, the **Cost Permissions** and **Providers** options.
 - You work with **all locations** and all warehouses.
 - **Costs:** you only see and edit them if you have the cost permission (task 19). Without it, forms show *Cost fields are restricted to users with asset cost permission.* and reports have no cost columns.
 - **Dashboard:** the line under the title says *Showing all locations.* Each summary card opens the list behind its number. If the capture agent created drafts that still need an inventory number, a yellow notice shows how many there are, with the **Review drafts** link (task 17). In **Pending returns**, the **Terminated** column shows the termination date and the days since then, oldest first.
@@ -65,6 +65,14 @@ Button, menu and field names are written exactly as they appear on screen. Butto
 19. [Grant or remove the cost permission](#19-grant-or-remove-the-cost-permission)
 20. [View and edit costs](#20-view-and-edit-costs)
 21. [Run and export reports](#21-run-and-export-reports)
+
+**Computer scans**
+
+22. [Review computers scanned by employees](#22-review-computers-scanned-by-employees)
+23. [Review a scan alert or resolve a dispute](#23-review-a-scan-alert-or-resolve-a-dispute)
+24. [Set a pending location](#24-set-a-pending-location)
+25. [Assign the inventory number to a scanned computer](#25-assign-the-inventory-number-to-a-scanned-computer)
+26. [Configure the inventory code](#26-configure-the-inventory-code)
 
 ---
 
@@ -509,7 +517,7 @@ Differences for the administrator:
 
 1. On the dashboard, click **Review drafts** in the yellow notice. In **Capture Devices**, the notice has the link *1 draft pending review* (the number changes).
    You can also open **Assets** and choose **Review** › **Pending review**.
-2. Open the draft. Its status says *Pending review. Created by the capture agent. Complete the inventory number before assigning it.*
+2. Open the draft. Next to the status you see **Pending review** and *Created without an inventory number. Complete it before assigning the asset.*
 3. Click **EDIT**. Check the name, category and warehouse, and enter the **Inventory number:**.
 4. Click **SAVE**.
 
@@ -586,6 +594,94 @@ Consumables have their own exports in **Consumables** and **MOVEMENT REPORT**.
 
 ---
 
+## 22. Review computers scanned by employees
+
+**When to use it:** when an employee registers or transfers a computer with **SCAN A COMPUTER** from **My Assets** (see the employee guide, task 5).
+
+The dashboard shows up to three notices, each with its link:
+
+| Notice | Link | What to do |
+|---|---|---|
+| *N captured assets need review: assets created by the capture agent or by scan still need an inventory number.* | **Review drafts** | Assign the inventory number (task 25) |
+| *N assets with scan alerts…* | **Review scan alerts** | Check the device state or resolve the dispute (task 23) |
+| *N assets assigned by scan without a location…* | **Set locations** | Set the location (task 24) |
+
+You can also open **Assets** and choose **Pending review**, **Scan alerts** or **Pending location** in **Review**. Only administrators see the last two filters.
+
+The system also emails you when a scan assigns a retired, discontinued or in-maintenance device, and when someone disputes a transfer.
+
+---
+
+## 23. Review a scan alert or resolve a dispute
+
+**Retired or in-maintenance device assigned by scan**
+
+1. Open the record from **Review** › **Scan alerts**. At the top you see *Scan alert: this computer was … when it was assigned by scan.*
+2. Check the device. If it should stay out of use, take it back with a return (task 9 or 10).
+3. Click **MARK REVIEWED**.
+
+**Expected result:** you see *Scan alert marked as reviewed.* and the device leaves the filter.
+
+**Transfer dispute**
+
+1. Open the record from **Review** › **Scan alerts**. At the top you see *… disputed the transfer to …* Click **RESOLVE DISPUTE**.
+2. Check **From**, **To**, **Transferred**, **Disputed** and **Reason**.
+3. Optionally, write a note in **Note (optional)**. Both people receive it.
+4. Click one of the options:
+   - **CONFIRM TRANSFER**: the device stays with the person who scanned it.
+   - **REVERT TRANSFER**: the device goes back to the previous person, in their previous location.
+
+**Expected result:** you see *Transfer confirmed. The computer stays with …* or *Transfer reverted. The computer is assigned again to …* Both people get an email with the result and the dispute leaves the filter.
+
+**Common errors:** you cannot revert if the device changed hands after the transfer or if the previous person is no longer active. In that case, record the handover by hand (task 9).
+
+---
+
+## 24. Set a pending location
+
+**When to use it:** when the employee who scanned the device has no location in their profile. Until then, no manager or supervisor sees the device.
+
+1. Open the record from **Review** › **Pending location**.
+2. **Active assignment** shows **Pending location**. Choose the location and click **SET**.
+
+**Expected result:** you see *Location set to …* and the device now shows in that location.
+
+---
+
+## 25. Assign the inventory number to a scanned computer
+
+**When to use it:** when a device has the **Pending review** label. The record says *Assigned by scan without an inventory number. Assign one to clear the review.*
+
+1. Open the record from **Review** › **Pending review**.
+2. In **Inventory number**:
+   - If codes are generated, click **GENERATE INVENTORY NUMBER**.
+   - If not, type the number and click **ASSIGN**.
+
+**Expected result:** you see *Inventory number … assigned.* and **Pending review** disappears. The change is recorded in **HISTORY**.
+
+**Rules:**
+- The number must be unique. A generated code skips numbers another asset already uses.
+- A device that already has a number does not show this option; to change it, use **EDIT** (task 4).
+- Location managers can also do this, but only for devices assigned in their location.
+
+---
+
+## 26. Configure the inventory code
+
+**Who can do it:** only a super administrator. Other administrators do not see the option.
+
+1. In **Setup**, click **Inventory Codes**.
+2. Fill in the fields:
+   - **Generate inventory numbers automatically**: check it so the system generates the code; unchecked, the code is typed by hand.
+   - **Prefix**: optional, for example `WC-`.
+   - **Number length**: digits of the consecutive number, from 1 to 12, padded with zeros.
+   - **Next number**: number for the next code.
+3. Click **SAVE**.
+
+**Expected result:** you see *Inventory code settings saved.* Under **Current settings**, **Next code** shows the next code, for example `WC-00001`, and **Pending review** how many devices are waiting for a number.
+
+---
+
 ## Glossary
 
 | Term | Meaning |
@@ -593,7 +689,9 @@ Consumables have their own exports in **Consumables** and **MOVEMENT REPORT**.
 | Central warehouse | The only warehouse from which location managers can hand out assets |
 | Write-off warehouse (**Discontinued**) | Warehouse that only receives discontinued or retired assets |
 | **Discontinued** / **Retired** | Out of use / permanently written off |
-| Draft (**Pending review**) | Asset created by the capture agent, waiting for its inventory number |
+| Draft (**Pending review**) | Asset created by the capture agent or by an employee's scan, waiting for its inventory number |
+| Transfer by scan | A computer moving to the person who scans it, after they confirm. The previous holder can dispute it for 7 days. |
+| Pending location (**Pending location**) | Assignment made by scan to an employee without a location |
 | Capture token | Key the IT agent uses to send technical sheets. It is shown only once. |
 | Audit trail | Record of every action and every rejected attempt, with date and user |
 | Version | Copy of the asset data after each change |

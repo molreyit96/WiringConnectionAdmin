@@ -1,6 +1,6 @@
 # User guide: My assets (employees)
 
-This guide is for every employee who has company equipment, uniforms or vehicles in their care. It explains how to see what is assigned to you and how to update your computer's technical sheet.
+This guide is for every employee who has company equipment, uniforms or vehicles in their care. It explains how to see what is assigned to you, how to update your computer's technical sheet and how to register a computer that is not in your list.
 
 Button, menu and field names are written exactly as they appear on screen. Buttons are shown in capital letters, for example **SCAN THIS COMPUTER**.
 
@@ -17,6 +17,7 @@ Button, menu and field names are written exactly as they appear on screen. Butto
 |---|---|
 | Requesting the scan file | Yes: with **CANCEL SCAN**, as long as you have not run it |
 | Running the scan | No. The technical data is recorded and a version is saved in the device history. |
+| Confirming the transfer of someone else's computer | Not from your screen. The other person can dispute it for 7 days and an administrator decides. |
 
 ## Task index
 
@@ -24,7 +25,9 @@ Button, menu and field names are written exactly as they appear on screen. Butto
 2. [View the details of an assigned asset](#2-view-the-details-of-an-assigned-asset)
 3. [Scan my computer](#3-scan-my-computer)
 4. [Cancel a pending scan](#4-cancel-a-pending-scan)
-5. [What to do if some information is wrong or an asset is missing](#5-what-to-do-if-some-information-is-wrong-or-an-asset-is-missing)
+5. [Scan a computer that is not in my list](#5-scan-a-computer-that-is-not-in-my-list)
+6. [Dispute a transfer](#6-dispute-a-transfer)
+7. [What to do if some information is wrong or an asset is missing](#7-what-to-do-if-some-information-is-wrong-or-an-asset-is-missing)
 
 ---
 
@@ -133,11 +136,78 @@ If the scan is rejected, the **Scan rejected** window appears with the reason. C
 
 ---
 
-## 5. What to do if some information is wrong or an asset is missing
+## 5. Scan a computer that is not in my list
+
+**When to use it:** when you use a company computer that does not appear in **My Assets**: a new one nobody registered, one that was in a warehouse, or one that someone else had and you now use.
+
+**Requirements:**
+- Be using the computer you are going to scan, with Windows 10 or 11.
+- The computer must belong to the company. Do not scan personal devices or virtual machines.
+
+1. **On the computer you are going to scan**, open **My Assets**.
+2. In the **Computer not in your list?** card, click **SCAN A COMPUTER**.
+3. In the window, check *By scanning, you confirm that this computer is company property.* and click **DOWNLOAD SCAN FILE**.
+   The button does not download anything until you check the box.
+4. `register-scan.cmd` downloads and the button changes to **WAITING FOR SCAN…**. Open the file.
+   If Windows shows "Windows protected your PC", click **More info** and then **Run anyway**.
+5. The black window repeats the warning, shows the serial number, brand and model, and sends the data. Close it with any key.
+6. Go back to **My Assets** and wait for the result.
+
+**Expected result:** a window shows the result. When you close it, the page reloads and the computer appears in your list.
+
+| Window title | What happened |
+|---|---|
+| **Computer registered** | The computer did not exist in the system. It was registered and assigned to you. An administrator will add its inventory number. |
+| **Computer assigned to you** | The computer was registered and free. It is now assigned to you. |
+| **Technical sheet updated** | The computer was already yours. Only its technical sheet was updated. |
+| **Computer transferred to you** | The computer belonged to someone else and you confirmed the transfer (see below). |
+
+**If the computer belongs to someone else:** before anything changes, the card shows *This computer is assigned to … Confirm to transfer it to you.* and the time left.
+- **CONFIRM TRANSFER** moves it to you right away. The other person gets an email and can dispute it for 7 days.
+- **DECLINE** leaves it as it was.
+- If you do nothing for 30 minutes, the transfer expires and nothing changes: *The transfer confirmation expired. Scan the computer again.*
+
+**Rules:**
+- The file works **only once** and expires after **30 minutes**. While you wait, **CANCEL SCAN** voids it.
+- You can have up to **3** computers or tablets assigned in total.
+- If your profile has no location, the device is assigned with a pending location until an administrator sets it.
+- If the device was retired, discontinued or in maintenance, it is assigned to you anyway and the administrators are notified.
+
+**Common errors**
+
+| Message | What it means | What to do |
+|---|---|---|
+| *This scan comes from a virtual machine…* | You ran the file on a virtual machine | Run it on the physical computer |
+| *This computer reports a generic serial number…* | The manufacturer did not record a real serial number | Ask an administrator to register the computer |
+| *You already have 3 computers or tablets assigned…* | You reached the limit | Return one or talk to an administrator |
+| *The serial number … belongs to an asset that is not a computer or tablet…* | The serial number belongs to another type of asset | Tell an administrator |
+| *A computer scan is already waiting…* | You already have a pending file | Run that file, or click **CANCEL SCAN** and request another one |
+| **Scan expired** | More than 30 minutes passed | Click **SCAN A COMPUTER** again |
+
+---
+
+## 6. Dispute a transfer
+
+**When to use it:** when someone else scanned a computer that was assigned to you, it was transferred to them, and you do not agree.
+
+1. Open **My Assets**. Under **Transferred from you** you see *… was transferred to … on …* and the deadline to dispute it.
+2. Click **DISPUTE TRANSFER**.
+3. Write the reason in **Reason** (up to 500 characters) and click **DISPUTE TRANSFER**.
+
+**Expected result:** you see *Transfer disputed. An administrator will review it.* and the row says *Disputed on …, waiting for an administrator.* Meanwhile, the device stays with the other person. When an administrator decides, you get an email and the row says *An administrator confirmed the transfer.* or *An administrator returned it to you.*
+
+**Rules:**
+- You can dispute only within **7 days** of the transfer, and only once. After that, the button no longer appears.
+- You also get an email when the transfer is confirmed.
+
+---
+
+## 7. What to do if some information is wrong or an asset is missing
 
 | Situation | What to do |
 |---|---|
-| I have a piece of equipment that does not appear in **My Assets** | Tell your location manager so they can record the handover |
+| I have a computer that does not appear in **My Assets** | Scan it with **SCAN A COMPUTER** (task 5) |
+| I have other equipment that does not appear in **My Assets** | Tell your location manager so they can record the handover |
 | An asset I already returned still appears | Tell your location manager so they can record the return |
 | The serial number or the device name is wrong | Tell an inventory administrator |
 
@@ -152,6 +222,8 @@ If the scan is rejected, the **Scan rejected** window appears with the reason. C
 | Technical sheet | Computer data: operating system, processor, memory, disks and network |
 | Scan | Automatic reading of the technical sheet with the file you download from **My Assets** |
 | Serial number | Number the manufacturer records on the device |
+| Transfer | A computer moving from one person to another when it is scanned and confirmed |
+| Dispute | A claim by the previous holder, reviewed by an administrator |
 
 ## Frequently asked questions
 
@@ -162,7 +234,7 @@ No. The file only reads the device's technical data, sends it once and closes.
 You, while the device is assigned to you, and the administrators. Your manager and your supervisor cannot see them.
 
 **Can I scan a coworker's computer?**
-No. You can only scan the devices assigned to you, and only from that same device.
+With **SCAN THIS COMPUTER**, no: it only updates devices assigned to you. With **SCAN A COMPUTER** you can scan it if you now use it, but the system asks you to confirm the transfer, emails your coworker, and they can dispute it for 7 days.
 
 **Why does the browser or Windows warn me about the file?**
 Because it is a file that runs and is not commonly downloaded. If you downloaded it yourself from **My Assets**, you can continue as described in task 3.

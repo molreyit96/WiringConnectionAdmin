@@ -25,6 +25,8 @@ Flujos principales:
 - **Dispositivos de captura**: crear dispositivo eligiendo el vencimiento del token (7, 30 o 90 días, o Never; por defecto 30), copiar token mostrado una sola vez, revocar cuando corresponda. La columna **Expires** muestra el vencimiento y la etiqueta **Expired** los tokens vencidos; un token vencido no captura: usar **Renew token** en esa fila (eligiendo el nuevo vencimiento) y copiar el token nuevo, que se muestra una sola vez. Sirve también para reactivar un dispositivo revocado.
 - **Serial no coincidente en un autoescaneo (P-16)**: el rechazo queda en la auditoría del activo con el código `serial_mismatch` y ambos seriales. Verificar el serial del equipo físico (etiqueta o `(Get-CimInstance Win32_BIOS).SerialNumber`) y, si el registrado es incorrecto, corregirlo en la ficha del activo antes de que el usuario vuelva a escanear. Con el código `serial_missing`, registrar el serial del equipo en la ficha del activo.
 - **Cost managers**: asignar/quitar flag de costo solo a empleados autorizados.
+- **Escaneo de equipos (P-17)**: el dashboard avisa de equipos sin número (**Review drafts**), con aviso de escaneo o disputa (**Review scan alerts**) y sin localización (**Set locations**); en **Assets** › **Review** están los filtros **Pending review**, **Scan alerts** y **Pending location**. En la ficha: **Mark reviewed** quita el aviso de un equipo dado de baja o en mantenimiento asignado por escaneo; **Resolve dispute** abre la pantalla para **Confirm transfer** o **Revert transfer** con nota opcional; **Set** completa la ubicación pendiente; **Generate inventory number** o el campo con **Assign** ponen el número y quitan **Pending review**.
+- **Código de inventario (solo Super Admin)**: en **Setup** › **Inventory Codes**, elegir si se genera solo, el prefijo, el largo y el siguiente número.
 
 ## 2. Manager
 
@@ -33,6 +35,7 @@ Permisos: ver y operar dentro de su localización exacta. Puede asignar/desasign
 - Ver activos y asignaciones de su localización.
 - Asignar activos disponibles solo dentro de su localización.
 - Registrar consumibles/movimientos para proyectos/activos dentro de su alcance.
+- Asignar el número de inventario a equipos con **Pending review** asignados en su localización (P-17).
 - No debe ver ni ejecutar acciones de costo, catálogos globales ni localizaciones ajenas.
 
 ## 3. Supervisor
@@ -81,6 +84,14 @@ Mensajes y qué hacer:
 | *You can request up to 10 scans per hour…* | Se alcanzó el límite | Esperar e intentarlo más tarde |
 | *This computer is no longer assigned to you…* | La asignación se cerró antes del escaneo | Consultar con un administrador |
 
+### Escanear un computador que no está en la lista (P-17)
+
+1. En `My Assets`, tarjeta **Computer not in your list?**, presionar **Scan a computer**, marcar *By scanning, you confirm that this computer is company property.* y **Download scan file**.
+2. Ejecutar `register-scan.cmd` en ese computador (Windows 10/11, no en una máquina virtual).
+3. Según el serial, el equipo queda registrado y asignado (**Computer registered**, con **Pending review** hasta que tenga número), asignado (**Computer assigned to you**) o con la ficha actualizada si ya era suyo. Si es de otra persona, la tarjeta muestra su nombre con **Decline** y **Confirm transfer**; sin confirmar no cambia nada y la confirmación vence con el archivo (30 minutos).
+4. Quien tenía el equipo recibe un correo y lo ve en **Transferred from you**, con **Dispute transfer** durante 7 días. Un administrador resuelve la disputa.
+5. Máximo 3 computadores o tablets asignados por persona; se rechazan máquinas virtuales y seriales genéricos.
+
 ## 5. Read-only / RRHH
 
 Permisos: lectura de inventario según perfil; no operaciones de escritura.
@@ -106,6 +117,7 @@ Permisos: lectura de inventario según perfil; no operaciones de escritura.
 - Admin: crear activo completo, mover, asignar, devolver, descontinuar, exportar reportes.
 - Manager: asignar dentro de su localización y confirmar bloqueo fuera de alcance.
 - Supervisor: confirmar solo lectura.
-- Usuario final: confirmar solo `My Assets`.
+- Usuario final: confirmar solo `My Assets`; escanear un computador nuevo y uno de otra persona, y disputar un traslado (UAT-69 a UAT-79).
+- Super Admin: configurar el código de inventario; Admin y Manager: asignar códigos (UAT-80 a UAT-82).
 - Admin sin costo: confirmar que no ve costos en pantalla ni exports.
 - Admin con costo: confirmar costo visible solo en pantallas permitidas.
