@@ -2,18 +2,23 @@ from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from assets import services
 from assets.models import (
     Asset,
     AssetAssignment,
+    AssetAuditLog,
     AssetCategory,
     AssetTransfer,
+    AssetVersion,
     CaptureTicket,
     ComputerAssetDetail,
+    ComputerSoftware,
     InventoryCodeSettings,
     Warehouse,
+    WarehouseMovement,
 )
 from assets.tests import reset_seeded_catalogs
 from workOrder.models import Employee, Locations
@@ -164,3 +169,500 @@ class RegisterScanModelTests(TestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 InventoryCodeSettings.objects.create(next_number=0)
+
+
+class RegisterScanServiceTests(TestCase):
+    def setUp(self):
+        reset_seeded_catalogs()
+        self.location = Locations.objects.create(LocationID=9411, name='Scan North')
+        self.other_location = Locations.objects.create(LocationID=9412, name='Scan South')
+        self.user = User.objects.create_user(username='scan-b', password='test')
+        self.employee = Employee.objects.create(
+            employeeID=9411,
+            first_name='Bea',
+            last_name='Scanner',
+            Location=self.location,
+            user=self.user,
+        )
+        self.owner_user = User.objects.create_user(username='scan-a', password='test')
+        self.owner = Employee.objects.create(
+            employeeID=9412,
+            first_name='Ana',
+            last_name='Owner',
+            Location=self.other_location,
+            user=self.owner_user,
+        )
+        self.computer = AssetCategory.objects.create(
+            code='COMPUTER',
+            name='Computers',
+            kind='computer',
+            requires_serial=True,
+            requires_inventory_number=True,
+        )
+        self.peripheral = AssetCategory.objects.create(
+            code='reg-peripheral',
+            name='Peripherals',
+            kind='peripheral',
+        )
+        self.central = Warehouse.objects.create(
+            code='reg-central',
+            name='Central',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.discontinued = Warehouse.objects.create(
+            code='reg-discontinued',
+            name='Discontinued',
+            warehouse_type='discontinued',
+        )
+
+    def payload(self, **cambios):
+        valores = {
+            'serial_number': 'SN-NEW-1',
+            'hostname': 'WC-NEW-01',
+            'os_name': 'Windows 11 Pro',
+            'processor': 'Intel Core i5',
+            'ram_total_mb': 16384,
+            'agent_version': 'register-scan-1.0',
+            'is_virtual_machine': False,
+            'device_type': 'laptop',
+            'peripherals': [
+                {'kind': 'monitor', 'name': 'Dell P2419H', 'manufacturer': 'DEL', 'serial_number': 'MON-1'},
+            ],
+            'software': [{'name': 'Google Chrome', 'version': '120.0'}],
+        }
+        valores.update(cambios)
+        return valores
+
+    def asset(self, serial='SN-OLD-1', category=None, **cambios):
+        valores = {
+            'category': category or self.computer,
+            'name': f'Laptop {serial}',
+            'serial_number': serial,
+            'inventory_number': f'INV-{serial}',
+            'current_warehouse': self.central,
+            'status': 'available',
+        }
+        valores.update(cambios)
+        return Asset.objects.create(**valores)
+
+    def assign(self, asset, employee, location=None):
+        asignacion = AssetAssignment.objects.create(
+            asset=asset,
+            employee=employee,
+            location=location or employee.Location,
+            assigned_at=timezone.now() - timedelta(days=10),
+        )
+        asset.status = 'assigned'
+        asset.save(update_fields=('status',))
+        return asignacion
+
+    def issue(self, user=None):
+        return services.issue_register_ticket(user or self.user, ownership_confirmed=True)
+
+    def scan(self, **cambios):
+        _, token = self.issue()
+        return services.register_scan_capture(token, self.payload(**cambios))
+
+    def assert_rejected(self, call, code, status):
+        with self.assertRaises(services.SelfScanError) as ctx:
+            call()
+        self.assertEqual(ctx.exception.code, code)
+        self.assertEqual(ctx.exception.status, status)
+        return ctx.exception
+
+    def active_assignment(self, asset):
+        return AssetAssignment.objects.get(asset=asset, returned_at__isnull=True)
+
+    def test_issue_requires_ownership_confirmation(self):
+        self.assert_rejected(
+            lambda: services.issue_register_ticket(self.user, ownership_confirmed=False),
+            'ownership_not_confirmed',
+            400,
+        )
+        self.assertFalse(CaptureTicket.objects.exists())
+
+    def test_issue_creates_register_ticket_without_asset(self):
+        ticket, token = self.issue()
+        self.assertEqual(ticket.purpose, 'register')
+        self.assertIsNone(ticket.asset_id)
+        self.assertIsNone(ticket.assignment_id)
+        self.assertEqual(ticket.result, 'pending')
+        self.assertNotEqual(ticket.token_hash, token)
+        log = AssetAuditLog.objects.get(action='issue_scan_ticket', capture_ticket=ticket)
+        self.assertEqual(log.entity_type, 'capture_ticket')
+        self.assertTrue(log.after['ownership_confirmed'])
+
+    def test_issue_requires_active_employee(self):
+        sin_empleado = User.objects.create_user(username='scan-none', password='test')
+        self.assert_rejected(lambda: self.issue(sin_empleado), 'no_employee', 403)
+
+    def test_issue_refused_while_register_ticket_pending(self):
+        self.issue()
+        self.assert_rejected(self.issue, 'scan_in_progress', 409)
+
+    def test_issue_after_expired_ticket_marks_it_expired(self):
+        ticket, _ = self.issue()
+        CaptureTicket.objects.filter(pk=ticket.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        self.issue()
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.result, 'expired')
+
+    def test_issue_rate_limit(self):
+        for _ in range(services.SELF_SCAN_TICKETS_PER_HOUR):
+            ticket, _ = self.issue()
+            CaptureTicket.objects.filter(pk=ticket.pk).update(result='cancelled')
+        self.assert_rejected(self.issue, 'rate_limited', 429)
+
+    @override_settings(ASSETS_SELF_SCAN_ENABLED=False)
+    def test_issue_disabled(self):
+        self.assert_rejected(self.issue, 'disabled', 404)
+
+    def test_unregistered_serial_creates_and_assigns_pending_review(self):
+        outcome, asset, info = self.scan()
+        self.assertEqual(outcome, 'registered')
+        asset.refresh_from_db()
+        self.assertEqual(asset.category, self.computer)
+        self.assertEqual(asset.current_warehouse, self.central)
+        self.assertEqual(asset.serial_number, 'SN-NEW-1')
+        self.assertEqual(asset.inventory_number, '')
+        self.assertTrue(asset.needs_review)
+        self.assertEqual(asset.status, 'assigned')
+        asignacion = self.active_assignment(asset)
+        self.assertEqual(asignacion.employee, self.employee)
+        self.assertEqual(asignacion.location, self.location)
+        self.assertEqual(asignacion.assigned_by, self.user)
+        detalle = ComputerAssetDetail.objects.get(asset=asset)
+        self.assertEqual(detalle.hostname, 'WC-NEW-01')
+        self.assertEqual(detalle.device_type, 'laptop')
+        self.assertEqual(detalle.peripherals[0]['name'], 'Dell P2419H')
+        self.assertEqual(detalle.capture_source, 'self_scan')
+        self.assertTrue(ComputerSoftware.objects.filter(asset=asset, name='Google Chrome').exists())
+        self.assertEqual(
+            list(WarehouseMovement.objects.filter(asset=asset).values_list('movement_type', flat=True).order_by('id')),
+            ['entry', 'exit'],
+        )
+        self.assertTrue(AssetVersion.objects.filter(asset=asset, source='self_scan').exists())
+        self.assertTrue(AssetAuditLog.objects.filter(entity_type='asset', entity_id=str(asset.pk), action='create').exists())
+        self.assertTrue(AssetAuditLog.objects.filter(entity_type='assignment', entity_id=str(asignacion.pk), action='assign').exists())
+        ticket = CaptureTicket.objects.get(purpose='register')
+        self.assertEqual(ticket.result, 'captured')
+        self.assertEqual(ticket.asset, asset)
+        self.assertEqual(ticket.assignment, asignacion)
+        self.assertIsNone(info['alert'])
+
+    def test_unregistered_serial_without_location_is_pending_location(self):
+        self.employee.Location = None
+        self.employee.save(update_fields=('Location',))
+        _, asset, _ = self.scan()
+        self.assertIsNone(self.active_assignment(asset).location)
+
+    def test_inactive_employee_location_is_pending_location(self):
+        self.location.is_active = False
+        self.location.save(update_fields=('is_active',))
+        _, asset, _ = self.scan()
+        self.assertIsNone(self.active_assignment(asset).location)
+
+    def test_unknown_device_type_is_stored_as_other(self):
+        _, asset, _ = self.scan(device_type='spaceship')
+        self.assertEqual(ComputerAssetDetail.objects.get(asset=asset).device_type, 'other')
+
+    def test_serial_matches_ignoring_case_and_spaces(self):
+        existente = self.asset('SN-OLD-1')
+        outcome, asset, _ = self.scan(serial_number='  sn-old-1 ')
+        self.assertEqual(outcome, 'assigned')
+        self.assertEqual(asset.pk, existente.pk)
+        self.assertEqual(Asset.objects.count(), 1)
+
+    def test_registered_unassigned_asset_is_assigned(self):
+        existente = self.asset('SN-OLD-1', inventory_number='WC-00010')
+        outcome, asset, info = self.scan(serial_number='SN-OLD-1')
+        self.assertEqual(outcome, 'assigned')
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, 'assigned')
+        self.assertEqual(asset.inventory_number, 'WC-00010')
+        self.assertFalse(asset.needs_review)
+        self.assertEqual(self.active_assignment(existente).employee, self.employee)
+        self.assertEqual(ComputerAssetDetail.objects.get(asset=asset).hostname, 'WC-NEW-01')
+        self.assertIsNone(info['alert'])
+
+    def test_agent_draft_pending_review_is_assigned_and_keeps_flag(self):
+        borrador = self.asset('SN-OLD-1', inventory_number='', needs_review=True)
+        outcome, _, _ = self.scan(serial_number='SN-OLD-1')
+        self.assertEqual(outcome, 'assigned')
+        borrador.refresh_from_db()
+        self.assertTrue(borrador.needs_review)
+        self.assertEqual(borrador.status, 'assigned')
+
+    def test_retired_discontinued_and_maintenance_are_assigned_with_alert(self):
+        for estado, bodega in (
+            ('retired', self.discontinued),
+            ('discontinued', self.discontinued),
+            ('maintenance', self.central),
+        ):
+            with self.subTest(estado=estado):
+                existente = self.asset(f'SN-{estado}', status=estado, current_warehouse=bodega)
+                outcome, asset, info = self.scan(serial_number=f'SN-{estado}')
+                self.assertEqual(outcome, 'assigned')
+                asset.refresh_from_db()
+                self.assertEqual(asset.status, 'assigned')
+                self.assertEqual(info['alert'], estado)
+                self.assertEqual(self.active_assignment(existente).employee, self.employee)
+                alerta = AssetAuditLog.objects.get(
+                    entity_type='asset',
+                    entity_id=str(asset.pk),
+                    action='scan_alert',
+                )
+                self.assertEqual(alerta.before['status'], estado)
+                CaptureTicket.objects.update(result='captured')
+                AssetAssignment.objects.filter(asset=asset).update(returned_at=timezone.now())
+
+    def test_inactive_asset_is_reactivated_and_assigned_with_alert(self):
+        existente = self.asset('SN-OLD-1', is_active=False)
+        outcome, asset, info = self.scan(serial_number='SN-OLD-1')
+        self.assertEqual(outcome, 'assigned')
+        existente.refresh_from_db()
+        self.assertTrue(existente.is_active)
+        self.assertEqual(existente.status, 'assigned')
+        self.assertEqual(info['alert'], 'inactive')
+        alerta = AssetAuditLog.objects.get(entity_id=str(asset.pk), action='scan_alert')
+        self.assertFalse(alerta.before['is_active'])
+
+    def test_own_asset_updates_technical_sheet_only(self):
+        propio = self.asset('SN-OLD-1')
+        asignacion = self.assign(propio, self.employee)
+        ComputerAssetDetail.objects.create(asset=propio, hostname='OLD-HOST', gpu='Intel UHD')
+        outcome, asset, _ = self.scan(serial_number='SN-OLD-1')
+        self.assertEqual(outcome, 'updated')
+        detalle = ComputerAssetDetail.objects.get(asset=propio)
+        self.assertEqual(detalle.hostname, 'WC-NEW-01')
+        self.assertEqual(detalle.gpu, 'Intel UHD')
+        self.assertEqual(self.active_assignment(propio), asignacion)
+        self.assertEqual(AssetAssignment.objects.filter(asset=propio).count(), 1)
+        ticket = CaptureTicket.objects.get(purpose='register')
+        self.assertEqual(ticket.result, 'captured')
+        self.assertEqual(ticket.asset, propio)
+        self.assertEqual(ticket.assignment, asignacion)
+
+    def test_own_asset_ignores_limit_of_three(self):
+        for numero in range(3):
+            self.assign(self.asset(f'SN-OWN-{numero}'), self.employee)
+        outcome, _, _ = self.scan(serial_number='SN-OWN-0')
+        self.assertEqual(outcome, 'updated')
+
+    def test_rejects_virtual_machine(self):
+        _, token = self.issue()
+        self.assert_rejected(
+            lambda: services.register_scan_capture(token, self.payload(is_virtual_machine=True)),
+            'virtual_machine',
+            403,
+        )
+        self.assertFalse(Asset.objects.exists())
+        ticket = CaptureTicket.objects.get()
+        self.assertEqual(ticket.result, 'rejected')
+        self.assertEqual(ticket.result_code, 'virtual_machine')
+        self.assertTrue(AssetAuditLog.objects.filter(action='denied', capture_ticket=ticket).exists())
+
+    def test_rejects_generic_or_empty_serial(self):
+        for serial in ('To be filled by O.E.M.', '', '0000000'):
+            with self.subTest(serial=serial):
+                _, token = self.issue()
+                self.assert_rejected(
+                    lambda: services.register_scan_capture(token, self.payload(serial_number=serial)),
+                    'serial_generic',
+                    403,
+                )
+        self.assertFalse(Asset.objects.exists())
+
+    def test_rejects_fourth_computer_or_tablet(self):
+        tablet = AssetCategory.objects.create(code='reg-tablet', name='Tablets', kind='tablet')
+        self.assign(self.asset('SN-A'), self.employee)
+        self.assign(self.asset('SN-B'), self.employee)
+        self.assign(self.asset('SN-C', category=tablet), self.employee)
+        _, token = self.issue()
+        self.assert_rejected(
+            lambda: services.register_scan_capture(token, self.payload()),
+            'asset_limit',
+            403,
+        )
+        self.assertFalse(Asset.objects.filter(serial_number='SN-NEW-1').exists())
+
+    def test_limit_does_not_count_other_kinds(self):
+        for numero in range(3):
+            self.assign(self.asset(f'SN-P{numero}', category=self.peripheral), self.employee)
+        outcome, _, _ = self.scan()
+        self.assertEqual(outcome, 'registered')
+
+    def test_rejects_serial_of_non_computer_asset(self):
+        self.asset('SN-OLD-1', category=self.peripheral)
+        _, token = self.issue()
+        self.assert_rejected(
+            lambda: services.register_scan_capture(token, self.payload(serial_number='SN-OLD-1')),
+            'not_a_computer',
+            403,
+        )
+
+    def test_rejects_asset_id_and_inventory_fields(self):
+        for campo, valor in (('asset_id', 5), ('inventory_number', 'WC-1'), ('acquisition_cost', 10)):
+            with self.subTest(campo=campo):
+                _, token = self.issue()
+                self.assert_rejected(
+                    lambda: services.register_scan_capture(token, self.payload(**{campo: valor})),
+                    'invalid_payload',
+                    400,
+                )
+        self.assertFalse(Asset.objects.exists())
+
+    def test_rejects_used_or_unknown_ticket(self):
+        _, token = self.issue()
+        services.register_scan_capture(token, self.payload())
+        self.assert_rejected(lambda: services.register_scan_capture(token, self.payload()), 'ticket_used', 401)
+        self.assert_rejected(lambda: services.register_scan_capture('nope', self.payload()), 'invalid_ticket', 401)
+
+    def test_self_scan_ticket_cannot_register(self):
+        propio = self.asset('SN-OLD-1')
+        asignacion = self.assign(propio, self.employee)
+        _, token = services.issue_scan_ticket(self.user, asignacion)
+        self.assert_rejected(
+            lambda: services.register_scan_capture(token, self.payload()),
+            'invalid_ticket',
+            401,
+        )
+
+    def test_rejects_when_user_deactivated_after_issue(self):
+        _, token = self.issue()
+        self.user.is_active = False
+        self.user.save(update_fields=('is_active',))
+        self.assert_rejected(
+            lambda: services.register_scan_capture(token, self.payload()),
+            'no_employee',
+            403,
+        )
+
+    def test_asset_of_other_user_waits_for_confirmation(self):
+        ajeno = self.asset('SN-OLD-1')
+        asignacion_a = self.assign(ajeno, self.owner)
+        outcome, asset, info = self.scan(serial_number='SN-OLD-1')
+        self.assertEqual(outcome, 'awaiting_confirmation')
+        self.assertEqual(info['current_holder'], 'Ana Owner')
+        ticket = CaptureTicket.objects.get(purpose='register')
+        self.assertEqual(ticket.result, 'awaiting_confirmation')
+        self.assertEqual(ticket.asset, ajeno)
+        self.assertEqual(ticket.assignment, asignacion_a)
+        self.assertEqual(ticket.pending_payload['serial_number'], 'SN-OLD-1')
+        self.assertEqual(self.active_assignment(ajeno), asignacion_a)
+        self.assertFalse(AssetTransfer.objects.exists())
+        self.assertFalse(ComputerAssetDetail.objects.filter(asset=ajeno).exists())
+
+    def test_confirm_transfer_moves_assignment_across_locations(self):
+        ajeno = self.asset('SN-OLD-1')
+        asignacion_a = self.assign(ajeno, self.owner)
+        self.scan(serial_number='SN-OLD-1')
+        ticket = CaptureTicket.objects.get(purpose='register')
+        traslado = services.confirm_scan_transfer(self.user, ticket)
+        asignacion_a.refresh_from_db()
+        self.assertIsNotNone(asignacion_a.returned_at)
+        self.assertEqual(asignacion_a.final_status, 'assigned')
+        nueva = self.active_assignment(ajeno)
+        self.assertEqual(nueva.employee, self.employee)
+        self.assertEqual(nueva.location, self.location)
+        self.assertEqual(traslado.from_assignment, asignacion_a)
+        self.assertEqual(traslado.to_assignment, nueva)
+        self.assertEqual(traslado.ticket, ticket)
+        self.assertEqual(traslado.status, 'completed')
+        self.assertEqual(ComputerAssetDetail.objects.get(asset=ajeno).hostname, 'WC-NEW-01')
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.result, 'captured')
+        self.assertEqual(ticket.assignment, nueva)
+        self.assertEqual(ticket.pending_payload, {})
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='transfer', entity_id=str(traslado.pk), action='transfer').exists()
+        )
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='assignment', entity_id=str(asignacion_a.pk), action='unassign').exists()
+        )
+
+    def test_confirm_expired_transfer_discards_it(self):
+        ajeno = self.asset('SN-OLD-1')
+        asignacion_a = self.assign(ajeno, self.owner)
+        self.scan(serial_number='SN-OLD-1')
+        ticket = CaptureTicket.objects.get(purpose='register')
+        CaptureTicket.objects.filter(pk=ticket.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        ticket.refresh_from_db()
+        self.assert_rejected(lambda: services.confirm_scan_transfer(self.user, ticket), 'ticket_expired', 409)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.result, 'expired')
+        self.assertEqual(ticket.pending_payload, {})
+        self.assertEqual(self.active_assignment(ajeno), asignacion_a)
+        self.assertFalse(AssetTransfer.objects.exists())
+
+    def test_confirm_refused_when_holder_changed(self):
+        ajeno = self.asset('SN-OLD-1')
+        asignacion_a = self.assign(ajeno, self.owner)
+        self.scan(serial_number='SN-OLD-1')
+        ticket = CaptureTicket.objects.get(purpose='register')
+        asignacion_a.returned_at = timezone.now()
+        asignacion_a.save(update_fields=('returned_at',))
+        ajeno.status = 'available'
+        ajeno.save(update_fields=('status',))
+        self.assert_rejected(lambda: services.confirm_scan_transfer(self.user, ticket), 'transfer_changed', 409)
+        self.assertFalse(AssetTransfer.objects.exists())
+        self.assertFalse(AssetAssignment.objects.filter(asset=ajeno, returned_at__isnull=True).exists())
+
+    def test_confirm_rechecks_limit_of_three(self):
+        ajeno = self.asset('SN-OLD-1')
+        self.assign(ajeno, self.owner)
+        self.scan(serial_number='SN-OLD-1')
+        ticket = CaptureTicket.objects.get(purpose='register')
+        for numero in range(3):
+            self.assign(self.asset(f'SN-X{numero}'), self.employee)
+        self.assert_rejected(lambda: services.confirm_scan_transfer(self.user, ticket), 'asset_limit', 403)
+        self.assertFalse(AssetTransfer.objects.exists())
+
+    def test_confirm_by_other_user_is_refused(self):
+        ajeno = self.asset('SN-OLD-1')
+        self.assign(ajeno, self.owner)
+        self.scan(serial_number='SN-OLD-1')
+        ticket = CaptureTicket.objects.get(purpose='register')
+        self.assert_rejected(lambda: services.confirm_scan_transfer(self.owner_user, ticket), 'not_found', 404)
+
+    def test_confirm_twice_is_refused(self):
+        ajeno = self.asset('SN-OLD-1')
+        self.assign(ajeno, self.owner)
+        self.scan(serial_number='SN-OLD-1')
+        ticket = CaptureTicket.objects.get(purpose='register')
+        services.confirm_scan_transfer(self.user, ticket)
+        ticket.refresh_from_db()
+        self.assert_rejected(lambda: services.confirm_scan_transfer(self.user, ticket), 'not_awaiting', 409)
+        self.assertEqual(AssetTransfer.objects.count(), 1)
+
+    def test_declining_transfer_changes_nothing(self):
+        ajeno = self.asset('SN-OLD-1')
+        asignacion_a = self.assign(ajeno, self.owner)
+        self.scan(serial_number='SN-OLD-1')
+        ticket = CaptureTicket.objects.get(purpose='register')
+        services.cancel_scan_ticket(self.user, ticket)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.result, 'cancelled')
+        self.assertEqual(ticket.pending_payload, {})
+        self.assertEqual(self.active_assignment(ajeno), asignacion_a)
+        self.assertFalse(AssetTransfer.objects.exists())
+        self.issue()
+
+    def test_cancel_pending_register_ticket(self):
+        ticket, token = self.issue()
+        services.cancel_scan_ticket(self.user, ticket)
+        self.assert_rejected(
+            lambda: services.register_scan_capture(token, self.payload()),
+            'ticket_cancelled',
+            401,
+        )
+        self.assertFalse(Asset.objects.exists())
+
+    def test_peripherals_are_sanitized(self):
+        perifericos = [{'kind': 'mouse', 'name': 'x' * 500}, 'basura', {'name': ''}]
+        _, asset, _ = self.scan(peripherals=perifericos)
+        guardados = ComputerAssetDetail.objects.get(asset=asset).peripherals
+        self.assertEqual(len(guardados), 1)
+        self.assertEqual(guardados[0]['kind'], 'mouse')
+        self.assertLessEqual(len(guardados[0]['name']), 200)

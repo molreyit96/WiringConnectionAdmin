@@ -102,6 +102,11 @@ AUDIT_ACTION_CHOICES = (
     ('issue_scan_ticket', 'Issue scan ticket'),
     ('self_capture', 'Self capture'),
     ('cancel_scan_ticket', 'Cancel scan ticket'),
+    ('transfer', 'Transfer'),
+    ('scan_alert', 'Scan alert'),
+    ('dispute_transfer', 'Dispute transfer'),
+    ('resolve_transfer', 'Resolve transfer'),
+    ('assign_inventory_code', 'Assign inventory code'),
 )
 
 COMPUTER_TECHNICAL_FIELDS = (

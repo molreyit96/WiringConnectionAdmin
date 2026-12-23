@@ -14,12 +14,15 @@ from workOrder.models import Employee, Locations, employeeLocation
 
 from assets import permissions, selectors
 from assets.models import (
+    COMPUTER_DEVICE_TYPE_CHOICES,
     COMPUTER_TECHNICAL_FIELDS,
+    SELF_SCAN_KINDS,
     Asset,
     AssetAssignment,
     AssetAuditLog,
     AssetCategory,
     AssetPhoto,
+    AssetTransfer,
     AssetVersion,
     CaptureDevice,
     CaptureTicket,
@@ -1258,7 +1261,7 @@ def _capture_raw_payload(payload):
     return {campo: valor for campo, valor in payload.items() if campo != 'software'}
 
 
-def _capture_payload_values(payload):
+def _capture_payload_values(payload, allowed=CAPTURE_ALLOWED_FIELDS):
     if not isinstance(payload, dict):
         raise AssetValidationError('The capture payload must be a JSON object.')
     forbidden = sorted(CAPTURE_FORBIDDEN_FIELDS.intersection(payload))
@@ -1267,7 +1270,7 @@ def _capture_payload_values(payload):
             'Agent capture cannot modify inventory or cost fields: '
             + ', '.join(forbidden)
         )
-    unexpected = sorted(set(payload) - CAPTURE_ALLOWED_FIELDS)
+    unexpected = sorted(set(payload) - allowed)
     if unexpected:
         raise AssetValidationError(
             'Unexpected capture fields: ' + ', '.join(unexpected)
@@ -1308,6 +1311,8 @@ def _computer_detail_snapshot(detail):
         'disks': detail.disks,
         'gpu': detail.gpu,
         'mac_addresses': detail.mac_addresses,
+        'device_type': detail.device_type,
+        'peripherals': detail.peripherals,
         'detected_serial_number': detail.detected_serial_number,
         'agent_version': detail.agent_version,
         'capture_source': detail.capture_source,
@@ -1846,31 +1851,34 @@ def cancel_scan_ticket(user, ticket, request=None):
         raise SelfScanError('not_found', 'Scan request not found.', 404)
     with transaction.atomic():
         locked = CaptureTicket.objects.select_for_update().get(pk=ticket.pk)
-        if locked.result != 'pending' or locked.used_at is not None:
+        esperando = locked.is_awaiting_confirmation(timezone.now())
+        if not esperando and (locked.result != 'pending' or locked.used_at is not None):
             raise SelfScanError('not_pending', 'This scan already finished and cannot be cancelled.', 409)
         locked.result = 'cancelled'
-        locked.result_code = 'cancelled'
-        locked.save(update_fields=('result', 'result_code'))
+        locked.result_code = 'transfer_declined' if esperando else 'cancelled'
+        locked.pending_payload = {}
+        locked.save(update_fields=('result', 'result_code', 'pending_payload'))
+        entity_type, entity_id = _ticket_entity(locked)
         write_audit(
-            entity_type='asset',
-            entity_id=locked.asset_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
             action='cancel_scan_ticket',
             user=user,
-            after={'ticket_id': locked.pk},
-            reason='Self-scan ticket cancelled',
+            after={'ticket_id': locked.pk, 'purpose': locked.purpose},
+            reason='Transfer declined' if esperando else 'Self-scan ticket cancelled',
             request=request,
             capture_ticket=locked,
         )
     return locked
 
 
-def _consume_scan_ticket(token, now):
+def _consume_scan_ticket(token, now, purpose='self_scan'):
     if not token:
         return None, 'invalid_ticket'
     with transaction.atomic():
         ticket = (
             CaptureTicket.objects.select_for_update()
-            .filter(token_hash=_hash_capture_token(token))
+            .filter(token_hash=_hash_capture_token(token), purpose=purpose)
             .first()
         )
         if ticket is None:
@@ -1975,6 +1983,65 @@ def _validate_self_scan(ticket, payload, request=None):
     return values
 
 
+def _apply_scan_detail(asset, values, payload, user, ticket, now, request=None, fields=COMPUTER_TECHNICAL_FIELDS):
+    detail = ComputerAssetDetail.objects.filter(asset=asset).first()
+    before = _computer_detail_snapshot(detail)
+    if detail is None:
+        detail = ComputerAssetDetail(asset=asset)
+    for field in fields:
+        if values[field] not in (None, '', [], {}):
+            setattr(detail, field, values[field])
+    detail.detected_serial_number = values['serial_number']
+    detail.agent_version = values['agent_version'] or detail.agent_version
+    detail.capture_source = 'self_scan'
+    detail.captured_at = values['captured_at']
+    detail.received_at = now
+    detail.raw_payload = _capture_raw_payload(payload)
+    detail.updated_by = user
+    detail.save()
+    software, software_anterior = _replace_computer_software(
+        asset,
+        values['software'],
+        'self_scan',
+        values['captured_at'],
+    )
+    after = _computer_detail_snapshot(detail)
+    updated_fields = [field for field in fields if before.get(field) != after.get(field)]
+    missing_fields = [
+        field for field in COMPUTER_TECHNICAL_FIELDS if after.get(field) in (None, '', [], {})
+    ]
+    changed_fields = {
+        'self_scan': True,
+        'ticket_id': ticket.pk,
+        'technical': {field: after.get(field) for field in updated_fields},
+    }
+    audit_before = dict(before)
+    audit_after = dict(after)
+    if software:
+        changed_fields['software'] = software
+        audit_before['software_count'] = software_anterior
+        audit_after['software'] = software
+        if software['added_count'] or software['removed_count']:
+            updated_fields.append('software')
+    _create_version(asset, user, source='self_scan', changed_fields=changed_fields)
+    write_audit(
+        entity_type='asset',
+        entity_id=asset.pk,
+        action='self_capture',
+        user=user,
+        before=audit_before,
+        after=audit_after,
+        reason='Self-scan received' if ticket.purpose == 'self_scan' else 'Register scan received',
+        request=request,
+        capture_ticket=ticket,
+    )
+    return updated_fields, missing_fields
+
+
+def _scan_result_detail(updated_fields):
+    return ('Updated: ' + ', '.join(updated_fields) if updated_fields else 'No changes')[:300]
+
+
 def self_scan_capture(token, payload, request=None):
     _require_self_scan_enabled()
     now = timezone.now()
@@ -1987,71 +2054,597 @@ def self_scan_capture(token, payload, request=None):
     values = _validate_self_scan(ticket, payload, request)
     with transaction.atomic():
         asset = Asset.objects.select_for_update().get(pk=ticket.asset_id)
-        detail = ComputerAssetDetail.objects.filter(asset=asset).first()
-        before = _computer_detail_snapshot(detail)
-        if detail is None:
-            detail = ComputerAssetDetail(asset=asset)
-        for field in COMPUTER_TECHNICAL_FIELDS:
-            if values[field] not in (None, '', [], {}):
-                setattr(detail, field, values[field])
-        detail.detected_serial_number = values['serial_number']
-        detail.agent_version = values['agent_version'] or detail.agent_version
-        detail.capture_source = 'self_scan'
-        detail.captured_at = values['captured_at']
-        detail.received_at = now
-        detail.raw_payload = _capture_raw_payload(payload)
-        detail.updated_by = ticket.user
-        detail.save()
-        software, software_anterior = _replace_computer_software(
+        updated_fields, missing_fields = _apply_scan_detail(
             asset,
-            values['software'],
-            'self_scan',
-            values['captured_at'],
-        )
-        after = _computer_detail_snapshot(detail)
-        updated_fields = [
-            field for field in COMPUTER_TECHNICAL_FIELDS if before.get(field) != after.get(field)
-        ]
-        missing_fields = [
-            field for field in COMPUTER_TECHNICAL_FIELDS if after.get(field) in (None, '', [], {})
-        ]
-        changed_fields = {
-            'self_scan': True,
-            'ticket_id': ticket.pk,
-            'technical': {field: after.get(field) for field in updated_fields},
-        }
-        audit_before = dict(before)
-        audit_after = dict(after)
-        if software:
-            changed_fields['software'] = software
-            audit_before['software_count'] = software_anterior
-            audit_after['software'] = software
-            if software['added_count'] or software['removed_count']:
-                updated_fields.append('software')
-        _create_version(
-            asset,
+            values,
+            payload,
             ticket.user,
-            source='self_scan',
-            changed_fields=changed_fields,
-        )
-        write_audit(
-            entity_type='asset',
-            entity_id=asset.pk,
-            action='self_capture',
-            user=ticket.user,
-            before=audit_before,
-            after=audit_after,
-            reason='Self-scan received',
-            request=request,
-            capture_ticket=ticket,
+            ticket,
+            now,
+            request,
         )
         ticket.result = 'captured'
         ticket.result_code = None
-        ticket.result_detail = (
-            'Updated: ' + ', '.join(updated_fields) if updated_fields else 'No changes'
-        )[:300]
+        ticket.result_detail = _scan_result_detail(updated_fields)
         ticket.save(update_fields=('result', 'result_code', 'result_detail'))
     return asset, {'updated_fields': updated_fields, 'missing_fields': missing_fields}
+
+
+REGISTER_SCAN_ALLOWED_FIELDS = (CAPTURE_ALLOWED_FIELDS - {'asset_id'}) | {
+    'is_virtual_machine',
+    'device_type',
+    'peripherals',
+}
+REGISTER_SCAN_DETAIL_FIELDS = COMPUTER_TECHNICAL_FIELDS + ('device_type', 'peripherals')
+REGISTER_SCAN_MAX_ASSETS = 3
+REGISTER_SCAN_ALERT_STATUSES = ('retired', 'discontinued', 'maintenance')
+PERIPHERALS_MAX_ITEMS = 50
+PERIPHERAL_KINDS = {'monitor', 'keyboard', 'mouse', 'dock', 'printer', 'webcam', 'headset', 'other'}
+DEVICE_TYPES = {valor for valor, _ in COMPUTER_DEVICE_TYPE_CHOICES}
+
+
+class _RegisterRejection(Exception):
+    def __init__(self, code, message, status, after=None):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status = status
+        self.after = after or {}
+
+
+def _ticket_entity(ticket):
+    if ticket.asset_id:
+        return 'asset', ticket.asset_id
+    return 'capture_ticket', ticket.pk
+
+
+def _register_deny(user, ticket, code, message, status, request=None, after=None):
+    entity_type, entity_id = _ticket_entity(ticket) if ticket else ('capture_ticket', '')
+    write_audit(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        action='denied',
+        user=user,
+        after=dict(after or {}, code=code),
+        reason=message[:250],
+        request=request,
+        capture_ticket=ticket,
+    )
+    raise SelfScanError(code, message, status)
+
+
+def _reject_register_ticket(ticket, rejection, request=None):
+    ticket.result = 'rejected'
+    ticket.result_code = rejection.code
+    ticket.result_detail = rejection.message[:300]
+    ticket.pending_payload = {}
+    ticket.save(update_fields=('result', 'result_code', 'result_detail', 'pending_payload'))
+    _register_deny(
+        ticket.user,
+        ticket,
+        rejection.code,
+        rejection.message,
+        rejection.status,
+        request,
+        rejection.after,
+    )
+
+
+def _capture_bool(value, field_name):
+    if value is None:
+        return False
+    if not isinstance(value, bool):
+        raise AssetValidationError(f'{field_name} must be true or false.')
+    return value
+
+
+def _capture_device_type(value):
+    texto = _software_text(value, 20)
+    if not texto:
+        return None
+    texto = texto.lower()
+    return texto if texto in DEVICE_TYPES else 'other'
+
+
+def _capture_peripherals(value):
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise AssetValidationError('peripherals must be a list.')
+    perifericos = []
+    for entrada in value:
+        if len(perifericos) >= PERIPHERALS_MAX_ITEMS:
+            break
+        if not isinstance(entrada, dict):
+            continue
+        nombre = _software_text(entrada.get('name'), 200)
+        if not nombre:
+            continue
+        tipo = (_software_text(entrada.get('kind'), 20) or 'other').lower()
+        perifericos.append({
+            'kind': tipo if tipo in PERIPHERAL_KINDS else 'other',
+            'name': nombre,
+            'manufacturer': _software_text(entrada.get('manufacturer'), 120),
+            'serial_number': _software_text(entrada.get('serial_number'), 120),
+        })
+    return perifericos
+
+
+def _register_payload_values(payload):
+    values = _capture_payload_values(payload, allowed=REGISTER_SCAN_ALLOWED_FIELDS)
+    values['is_virtual_machine'] = _capture_bool(payload.get('is_virtual_machine'), 'is_virtual_machine')
+    values['device_type'] = _capture_device_type(payload.get('device_type'))
+    values['peripherals'] = _capture_peripherals(payload.get('peripherals'))
+    return values
+
+
+def _employee_name(employee):
+    return f'{employee.first_name} {employee.last_name}'.strip()
+
+
+def _scan_location(employee):
+    location = employee.Location
+    if location and location.is_active:
+        return location
+    return None
+
+
+def _check_scan_limit(employee):
+    asignados = AssetAssignment.objects.filter(
+        employee=employee,
+        returned_at__isnull=True,
+        asset__category__kind__in=SELF_SCAN_KINDS,
+    ).count()
+    if asignados >= REGISTER_SCAN_MAX_ASSETS:
+        raise _RegisterRejection(
+            'asset_limit',
+            f'You already have {REGISTER_SCAN_MAX_ASSETS} computers or tablets assigned. '
+            'Return one or ask an administrator before scanning another.',
+            403,
+            {'assigned_count': asignados},
+        )
+
+
+def issue_register_ticket(user, ownership_confirmed=False, request=None):
+    _require_self_scan_enabled()
+    if not ownership_confirmed:
+        _register_deny(
+            user,
+            None,
+            'ownership_not_confirmed',
+            'Confirm that this computer is company property before scanning.',
+            400,
+            request,
+        )
+    employee = permissions.get_employee(user)
+    if not employee or not user.is_active:
+        _register_deny(
+            user,
+            None,
+            'no_employee',
+            'Only active employees can register computers by scan.',
+            403,
+            request,
+        )
+    now = timezone.now()
+    recent = CaptureTicket.objects.filter(user=user, created_at__gte=now - timedelta(hours=1)).count()
+    if recent >= SELF_SCAN_TICKETS_PER_HOUR:
+        _register_deny(
+            user,
+            None,
+            'rate_limited',
+            f'You can request up to {SELF_SCAN_TICKETS_PER_HOUR} scans per hour. Try again later.',
+            429,
+            request,
+        )
+    token = secrets.token_urlsafe(32)
+    ticket = None
+    with transaction.atomic():
+        Employee.objects.select_for_update().filter(pk=employee.pk).first()
+        open_tickets = CaptureTicket.objects.filter(
+            user=user,
+            purpose='register',
+            result__in=('pending', 'awaiting_confirmation'),
+        )
+        open_tickets.filter(expires_at__lte=now).update(
+            result='expired',
+            result_code='ticket_expired',
+            pending_payload={},
+        )
+        if not open_tickets.filter(expires_at__gt=now).exists():
+            ticket = CaptureTicket.objects.create(
+                user=user,
+                purpose='register',
+                token_hash=_hash_capture_token(token),
+                expires_at=now + timedelta(minutes=SELF_SCAN_TICKET_MINUTES),
+                created_ip=_request_meta(request).get('ip_address'),
+            )
+            write_audit(
+                entity_type='capture_ticket',
+                entity_id=ticket.pk,
+                action='issue_scan_ticket',
+                user=user,
+                after={
+                    'ticket_id': ticket.pk,
+                    'purpose': 'register',
+                    'expires_at': ticket.expires_at,
+                    'ownership_confirmed': True,
+                },
+                reason='Register scan ticket issued',
+                request=request,
+                capture_ticket=ticket,
+            )
+    if ticket is None:
+        _register_deny(
+            user,
+            None,
+            'scan_in_progress',
+            'A computer scan is already waiting. Run the file you downloaded, '
+            'or cancel the scan in My Assets to request a new one.',
+            409,
+            request,
+        )
+    return ticket, token
+
+
+def _validate_register_scan(ticket, payload):
+    try:
+        values = _register_payload_values(payload)
+    except AssetValidationError as exc:
+        raise _RegisterRejection(
+            'invalid_payload',
+            str(exc),
+            400,
+            {'payload_keys': sorted(payload) if isinstance(payload, dict) else []},
+        )
+    employee = permissions.get_employee(ticket.user)
+    if not ticket.user.is_active or not employee:
+        raise _RegisterRejection('no_employee', 'Only active employees can register computers by scan.', 403)
+    if values['is_virtual_machine']:
+        raise _RegisterRejection(
+            'virtual_machine',
+            'This scan comes from a virtual machine. Only physical company computers can be registered.',
+            403,
+        )
+    detected_raw = (values['serial_number'] or '').strip()
+    if _is_generic_serial(_normalize_serial(detected_raw)):
+        raise _RegisterRejection(
+            'serial_generic',
+            f'This computer reports a generic serial number ({detected_raw or "empty"}) that does not '
+            'identify it. Ask an administrator to register this computer.',
+            403,
+            {'serials': {'detected': detected_raw}},
+        )
+    return values, employee
+
+
+def _assign_by_scan(asset, employee, user, now, request=None, reason='Assigned by scan'):
+    assignment = AssetAssignment.objects.create(
+        asset=asset,
+        employee=employee,
+        location=_scan_location(employee),
+        assigned_at=now,
+        assigned_by=user,
+    )
+    asset.status = 'assigned'
+    asset.is_active = True
+    asset.updated_by = user
+    asset.save(update_fields=('status', 'is_active', 'updated_by', 'updated_at'))
+    _create_movement(
+        asset=asset,
+        user=user,
+        movement_type='exit',
+        reason=f'Assigned by scan to {employee}',
+        from_warehouse=asset.current_warehouse,
+    )
+    write_audit(
+        entity_type='assignment',
+        entity_id=assignment.pk,
+        action='assign',
+        user=user,
+        after=_assignment_snapshot(assignment),
+        reason=reason,
+        request=request,
+    )
+    return assignment
+
+
+def _create_scanned_asset(values, user, request=None):
+    category = AssetCategory.objects.filter(code='COMPUTER', is_active=True).first()
+    warehouse = Warehouse.objects.filter(is_central=True, is_active=True).order_by('id').first()
+    if not category or not warehouse:
+        raise _RegisterRejection(
+            'not_configured',
+            'Computers cannot be registered by scan right now. Ask an administrator.',
+            503,
+        )
+    serial = values['serial_number'].strip()
+    asset = Asset.objects.create(
+        category=category,
+        name=values['hostname'] or serial,
+        serial_number=serial,
+        inventory_number='',
+        status='available',
+        needs_review=True,
+        current_warehouse=warehouse,
+        created_by=user,
+        updated_by=user,
+    )
+    _create_movement(
+        asset,
+        user,
+        'entry',
+        'Registered by scan',
+        to_warehouse=warehouse,
+    )
+    write_audit(
+        entity_type='asset',
+        entity_id=asset.pk,
+        action='create',
+        user=user,
+        after=_asset_snapshot(asset),
+        reason='Registered by scan',
+        request=request,
+    )
+    return asset
+
+
+def _scan_alert(asset, before):
+    if not before['is_active']:
+        return 'inactive'
+    if before['status'] in REGISTER_SCAN_ALERT_STATUSES:
+        return before['status']
+    return None
+
+
+def _register_scan_decision(ticket, values, employee, payload, now, request=None):
+    user = ticket.user
+    serial = values['serial_number'].strip()
+    asset = Asset.objects.select_for_update().select_related(
+        'category',
+        'current_warehouse',
+    ).filter(serial_number__iexact=serial).first()
+    info = {'alert': None, 'current_holder': None, 'updated_fields': [], 'missing_fields': []}
+    if asset and asset.category.kind not in SELF_SCAN_KINDS:
+        raise _RegisterRejection(
+            'not_a_computer',
+            f'The serial number {serial} belongs to an asset that is not a computer or tablet. '
+            'Ask an administrator to check it.',
+            403,
+            {'asset_id': asset.pk},
+        )
+    current = None
+    if asset:
+        current = asset.assignments.select_for_update(of=('self',)).select_related(
+            'employee',
+        ).filter(returned_at__isnull=True).first()
+    if current and current.employee_id == employee.pk:
+        info['updated_fields'], info['missing_fields'] = _apply_scan_detail(
+            asset, values, payload, user, ticket, now, request, REGISTER_SCAN_DETAIL_FIELDS,
+        )
+        ticket.asset = asset
+        ticket.assignment = current
+        return 'updated', asset, info
+    _check_scan_limit(employee)
+    if current:
+        holder = _employee_name(current.employee)
+        ticket.result = 'awaiting_confirmation'
+        ticket.result_code = None
+        ticket.result_detail = f'Assigned to {holder}. Waiting for transfer confirmation.'[:300]
+        ticket.asset = asset
+        ticket.assignment = current
+        ticket.pending_payload = payload
+        ticket.save(update_fields=(
+            'result', 'result_code', 'result_detail', 'asset', 'assignment', 'pending_payload',
+        ))
+        write_audit(
+            entity_type='asset',
+            entity_id=asset.pk,
+            action='update',
+            user=user,
+            after={
+                'ticket_id': ticket.pk,
+                'from_assignment_id': current.pk,
+                'from_employee_id': current.employee_id,
+                'awaiting_confirmation': True,
+            },
+            reason=f'Transfer from {holder} requested by scan; waiting for confirmation',
+            request=request,
+            capture_ticket=ticket,
+        )
+        info['current_holder'] = holder
+        return 'awaiting_confirmation', asset, info
+    if asset:
+        outcome = 'assigned'
+        before = _asset_snapshot(asset)
+        info['alert'] = _scan_alert(asset, before)
+    else:
+        outcome = 'registered'
+        asset = _create_scanned_asset(values, user, request)
+    assignment = _assign_by_scan(asset, employee, user, now, request)
+    if info['alert']:
+        write_audit(
+            entity_type='asset',
+            entity_id=asset.pk,
+            action='scan_alert',
+            user=user,
+            before=before,
+            after=_asset_snapshot(asset),
+            reason=f'Asset with state "{info["alert"]}" assigned by scan to {employee}',
+            request=request,
+            capture_ticket=ticket,
+        )
+    info['updated_fields'], info['missing_fields'] = _apply_scan_detail(
+        asset, values, payload, user, ticket, now, request, REGISTER_SCAN_DETAIL_FIELDS,
+    )
+    ticket.asset = asset
+    ticket.assignment = assignment
+    return outcome, asset, info
+
+
+def register_scan_capture(token, payload, request=None):
+    _require_self_scan_enabled()
+    now = timezone.now()
+    ticket, error = _consume_scan_ticket(token, now, purpose='register')
+    if error:
+        message = SELF_SCAN_TICKET_ERRORS[error]
+        if ticket is not None:
+            _register_deny(ticket.user, ticket, error, message, 401, request)
+        raise SelfScanError(error, message, 401)
+    try:
+        values, employee = _validate_register_scan(ticket, payload)
+        with transaction.atomic():
+            outcome, asset, info = _register_scan_decision(ticket, values, employee, payload, now, request)
+            if outcome != 'awaiting_confirmation':
+                ticket.result = 'captured'
+                ticket.result_code = None
+                ticket.result_detail = _scan_result_detail(info['updated_fields'])
+                ticket.save(update_fields=('result', 'result_code', 'result_detail', 'asset', 'assignment'))
+    except _RegisterRejection as rejection:
+        ticket.refresh_from_db()
+        _reject_register_ticket(ticket, rejection, request)
+    except IntegrityError:
+        ticket.refresh_from_db()
+        _reject_register_ticket(
+            ticket,
+            _RegisterRejection(
+                'scan_conflict',
+                'This computer was registered by another scan at the same time. Scan it again.',
+                409,
+            ),
+            request,
+        )
+    return outcome, asset, info
+
+
+def _discard_expired_transfer(ticket):
+    ticket.result = 'expired'
+    ticket.result_code = 'ticket_expired'
+    ticket.pending_payload = {}
+    ticket.save(update_fields=('result', 'result_code', 'pending_payload'))
+
+
+def _apply_transfer(ticket, user, now, request=None):
+    asset = Asset.objects.select_for_update().select_related('current_warehouse').get(pk=ticket.asset_id)
+    current = asset.assignments.select_for_update(of=('self',)).select_related(
+        'employee',
+        'location',
+    ).filter(returned_at__isnull=True).first()
+    if not current or current.pk != ticket.assignment_id:
+        raise _RegisterRejection(
+            'transfer_changed',
+            'This computer changed hands while waiting for your confirmation. Scan it again.',
+            409,
+            {'asset_id': asset.pk},
+        )
+    employee = permissions.get_employee(user)
+    if not employee or not user.is_active:
+        raise _RegisterRejection('no_employee', 'Only active employees can register computers by scan.', 403)
+    _check_scan_limit(employee)
+    try:
+        values = _register_payload_values(ticket.pending_payload)
+    except AssetValidationError as exc:
+        raise _RegisterRejection('invalid_payload', str(exc), 400)
+    payload = ticket.pending_payload
+    before = _assignment_snapshot(current)
+    current.returned_at = now
+    current.returned_by = user
+    current.return_reason = f'Transferred by scan to {employee}'
+    current.final_status = 'assigned'
+    current.save()
+    write_audit(
+        entity_type='assignment',
+        entity_id=current.pk,
+        action='unassign',
+        user=user,
+        before=before,
+        after=_assignment_snapshot(current),
+        reason=f'Transferred by scan to {employee}',
+        request=request,
+    )
+    nueva = AssetAssignment.objects.create(
+        asset=asset,
+        employee=employee,
+        location=_scan_location(employee),
+        assigned_at=now,
+        assigned_by=user,
+    )
+    write_audit(
+        entity_type='assignment',
+        entity_id=nueva.pk,
+        action='assign',
+        user=user,
+        after=_assignment_snapshot(nueva),
+        reason=f'Transferred by scan from {current.employee}',
+        request=request,
+    )
+    transfer = AssetTransfer.objects.create(
+        asset=asset,
+        from_assignment=current,
+        to_assignment=nueva,
+        ticket=ticket,
+        transferred_at=now,
+    )
+    write_audit(
+        entity_type='transfer',
+        entity_id=transfer.pk,
+        action='transfer',
+        user=user,
+        after={
+            'asset_id': asset.pk,
+            'from_assignment_id': current.pk,
+            'from_employee_id': current.employee_id,
+            'from_location_id': current.location_id,
+            'to_assignment_id': nueva.pk,
+            'to_employee_id': employee.pk,
+            'to_location_id': nueva.location_id,
+            'dispute_deadline': transfer.dispute_deadline(),
+        },
+        reason=f'Transferred by scan from {current.employee} to {employee}',
+        request=request,
+        capture_ticket=ticket,
+    )
+    updated_fields, _ = _apply_scan_detail(
+        asset, values, payload, user, ticket, now, request, REGISTER_SCAN_DETAIL_FIELDS,
+    )
+    ticket.result = 'captured'
+    ticket.result_code = None
+    ticket.result_detail = _scan_result_detail(updated_fields)
+    ticket.assignment = nueva
+    ticket.pending_payload = {}
+    ticket.save(update_fields=('result', 'result_code', 'result_detail', 'assignment', 'pending_payload'))
+    return transfer
+
+
+def confirm_scan_transfer(user, ticket, request=None):
+    _require_self_scan_enabled()
+    if ticket.user_id != getattr(user, 'pk', None) or ticket.purpose != 'register':
+        raise SelfScanError('not_found', 'Scan request not found.', 404)
+    now = timezone.now()
+    expired = False
+    try:
+        with transaction.atomic():
+            locked = CaptureTicket.objects.select_for_update().get(pk=ticket.pk)
+            if locked.result != 'awaiting_confirmation':
+                raise SelfScanError('not_awaiting', 'This scan is not waiting for a transfer confirmation.', 409)
+            if not locked.is_awaiting_confirmation(now):
+                _discard_expired_transfer(locked)
+                expired = True
+            else:
+                return _apply_transfer(locked, user, now, request)
+    except _RegisterRejection as rejection:
+        ticket.refresh_from_db()
+        _reject_register_ticket(ticket, rejection, request)
+    if expired:
+        ticket.refresh_from_db()
+        _register_deny(
+            user,
+            ticket,
+            'ticket_expired',
+            'The transfer confirmation expired. Scan the computer again.',
+            409,
+            request,
+        )
 
 
 def update_computer_detail(user, asset, data, request=None):

@@ -5,16 +5,16 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 ## Estado actual
 
 - Rama `feature/asset-inventory`; los commits de P-18 todavía no están en el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
-- En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`) está hecho y aplicado en la base local.
+- En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`) y P17-2 (servicio de escaneo y migración `0010`) están hechos y aplicados en la base local; todavía no hay vista, script ni pantalla.
 - Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows y regenerar las guías `.docx`.
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
-- Siguiente: bloque P17-2, el servicio de escaneo.
+- Siguiente: bloque P17-3, el endpoint y el script de escaneo.
 
 ## Pendientes
 
 - **Claude, guías de software (P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software". Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
 - **Prueba manual en Windows:** en la misma sesión, "Cancel scan", UAT-45 a UAT-57 y el software con UAT-63 a UAT-68. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
-- **Claude, P-17:** implementar los bloques P17-2 a P17-7 de F0 `04` §4, uno por vez y con visto bueno entre bloques. F0 `02` (modelo de datos) se actualiza al implementar.
+- **Claude, P-17:** implementar los bloques P17-3 a P17-7 de F0 `04` §4, uno por vez y con visto bueno entre bloques. F0 `02` (modelo de datos) se actualiza al implementar.
 - **Claude, contexto:** en `docs/contexto/assets.md`, las referencias a `services.py` y `views.py` de las secciones de captura y autoescaneo están corridas unas 40 líneas. Los enlaces a `models.py` ya se corrigieron en el paso 6 de P-18.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
@@ -23,6 +23,23 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · P-17, bloque P17-2 (servicio de escaneo)
+
+- **Qué se hizo:**
+  - Migración `0010_p17_audit_actions`: acciones de auditoría `transfer`, `scan_alert`, `dispute_transfer`, `resolve_transfer` y `assign_inventory_code`. Solo cambia `choices`; se dejaron listas las de P17-5 y P17-6 para no hacer más migraciones.
+  - `services.py`: `issue_register_ticket` (exige la advertencia de propiedad), `register_scan_capture` (rechazos y decisión según el serial) y `confirm_scan_transfer` (traslado con `AssetTransfer`). `cancel_scan_ticket` también rechaza un traslado en espera (`transfer_declined`).
+  - Contrato del payload de alta: los campos de P-06 sin `asset_id`, más `is_virtual_machine` (booleano), `device_type` (chasis; un valor desconocido queda en `other`) y `peripherals` (lista de `{kind, name, manufacturer, serial_number}`, máximo 50). P17-3 debe respetarlo.
+  - Refactor: `self_scan_capture` y P-17 comparten `_apply_scan_detail`; `_consume_scan_ticket` filtra por `purpose`, así un ticket `register` en el endpoint de P-15 responde `invalid_ticket`; el snapshot de la ficha incluye chasis y periféricos.
+- **Archivos:** `app/assets/models.py`, `app/assets/migrations/0010_p17_audit_actions.py`, `app/assets/services.py`, `app/assets/tests_register_scan.py` (37 pruebas nuevas), F0 `02`, `03`, `06` y este archivo. Proyecto completo: 431 pruebas OK.
+- **Decisiones de Paulo:** un activo inactivo (`is_active=False`) se trata como retirado: se reactiva, se asigna y queda `scan_alert`.
+- **Decisiones por defecto (Claude, aceptadas):**
+  - Un borrador del agente con "Pending review" y sin asignar también se asigna por escaneo y conserva la marca.
+  - Si `Employee.Location` está inactiva, la asignación queda "pendiente de ubicación".
+  - El tope de 3 no aplica si el equipo ya es de quien escanea; se revalida al confirmar el traslado.
+  - Origen de la ficha y de la versión: `self_scan`. El serial de un activo que no es computador ni tablet se rechaza (`not_a_computer`); dos altas simultáneas del mismo serial dan `scan_conflict`.
+  - La solicitud de traslado se audita como `update` sobre el activo; el traslado confirmado, como `transfer` sobre `AssetTransfer`.
+- **Siguiente:** bloque P17-3, el endpoint con ticket `register` y el script (`register-scan-1.0`). El correo a A y a los admins queda en P17-5.
 
 ## 2026-12-23 · P-17, bloque P17-1 (modelo y migración 0009)
 

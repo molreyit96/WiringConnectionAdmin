@@ -549,7 +549,7 @@ Bitácora explícita de operaciones relevantes.
 |---|---|---|
 | `entity_type` | CharField(30), choices | `asset`, `assignment`, `warehouse`, `uniform`, `provider`, `consumable`, `cost`, `capture_device`, `capture_ticket` (P-15), `transfer` e `inventory_code_settings` (P-17) |
 | `entity_id` | CharField(64) | ID afectado |
-| `action` | CharField(40) | `create`, `update`, `assign`, `unassign`, `return`, `replacement`, `discontinue`, `retire`, `cost_change`, `agent_capture`, `revoke_token`, `denied`, `issue_scan_ticket`, `self_capture` y `cancel_scan_ticket` (P-15) |
+| `action` | CharField(40) | `create`, `update`, `assign`, `unassign`, `return`, `replacement`, `discontinue`, `retire`, `cost_change`, `agent_capture`, `revoke_token`, `denied`, `issue_scan_ticket`, `self_capture` y `cancel_scan_ticket` (P-15); `transfer`, `scan_alert`, `dispute_transfer`, `resolve_transfer` y `assign_inventory_code` (P-17, migración `0010`) |
 | `before` | JSONField | Valores anteriores |
 | `after` | JSONField | Valores nuevos. En capturas con software, solo el resumen de 4.7 (P-18) |
 | `reason` | CharField(250) | Opcional |

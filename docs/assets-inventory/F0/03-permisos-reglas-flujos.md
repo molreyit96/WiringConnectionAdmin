@@ -155,7 +155,8 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
   - **Registrado y sin asignar:** lo asigna directo.
   - **Asignado al mismo usuario:** actualiza la ficha con las reglas de P-15.
   - **Asignado a otro usuario (A):** la espera de My Assets muestra el nombre de A y pide confirmar el traslado. Al confirmar, cierra la asignación de A y crea la nueva en la misma transacción, también entre localizaciones distintas. A recibe un correo. Sin confirmación no cambia nada.
-  - **Retirado, descontinuado o en mantenimiento:** lo asigna igual y avisa a los admins (excepción a RF-08 solo para el escaneo).
+  - **Retirado, descontinuado o en mantenimiento:** lo asigna igual y avisa a los admins (excepción a RF-08 solo para el escaneo). Un activo inactivo (`is_active=False`) se trata igual: se reactiva, se asigna y se avisa.
+  - **Serial de un activo que no es computador ni tablet:** se rechaza (`not_a_computer`).
 - **Localización:** `Employee.Location` del que escanea. Si no tiene, la asignación queda sin localización y "pendiente de ubicación" (ver RF-09).
 - **Disputa:** durante 7 días desde el traslado, A puede disputarlo desde My Assets con un motivo. Un admin la resuelve: confirma el traslado o lo revierte, devolviendo el equipo a A.
 - **Avisos:** los equipos retirados, descontinuados o en mantenimiento asignados por escaneo y las disputas abiertas aparecen en un filtro del listado y se envían por correo a los usuarios que administran activos (`can_manage_assets`).
