@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-12-22  
 **Tema:** alta y traslado de equipos por escaneo, y código de inventario posterior.  
-**Estado:** todas las preguntas tienen respuesta. Falta documentar P-17 como decisión en `01` y `06`.
+**Estado:** todas las preguntas tienen respuesta. P-17 está documentada como decisión en `01`, `03`, `04` y `06` (2026-12-22).
 
 Las preguntas salen del análisis del 2026-12-22 (ver `docs/avance.md`).
 

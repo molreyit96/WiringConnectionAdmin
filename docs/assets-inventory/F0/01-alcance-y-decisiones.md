@@ -5,7 +5,7 @@
 **Rama de trabajo:** `feature/asset-inventory`  
 **Fase:** F0 · Análisis y diseño  
 **Estado:** Decisiones principales cerradas; documentación actualizada para cierre formal  
-**Fecha:** 2026-12-08
+**Fecha:** 2026-12-08; actualizado el 2026-12-22 con P-17
 
 ## 1. Objetivo de F0
 
@@ -26,6 +26,7 @@ El módulo debe cubrir el ciclo de vida de activos fijos y consumibles de instal
 
 - Registro y catálogo de activos.
 - Alta manual y alta asistida de equipos.
+- Alta y traslado de computadores por escaneo del usuario, con código de inventario posterior (P-17).
 - Ficha técnica de equipos de cómputo y tablets.
 - Captura automática mediante endpoint Django y agente local Windows/WMI-CIM.
 - Actualización por upgrades con historial.
@@ -50,7 +51,7 @@ Quedan fuera del módulo, salvo decisión contraria del cliente:
 - Nómina y cálculo de pagos.
 - App móvil nativa; la vista "Mis activos" será web responsive.
 - Empaquetado, instalación y actualización automática del agente local; el backend expone el endpoint autenticado.
-- Inventario inicial masivo sin depuración previa; la carga inicial se hará con plantilla y validación.
+- Inventario inicial masivo sin depuración previa; la carga inicial se hará con plantilla y validación. P-17 permite además levantar los computadores desde cero con el escaneo de cada usuario.
 - Jerarquía de localizaciones y permisos por localizaciones hijas.
 
 ## 4. Puntos de integración con el sistema actual
@@ -77,7 +78,7 @@ Quedan fuera del módulo, salvo decisión contraria del cliente:
 | D-02 | Mantener `DEFAULT_AUTO_FIELD = BigAutoField`; usar PKs automáticos en las nuevas tablas. | Cerrada |
 | D-03 | Usar un modelo base `Asset` para activos serializados y `VehicleDetail`, `ComputerAssetDetail` y `UniformDetail` como fichas especializadas. | Cerrada |
 | D-04 | Modelar uniformes como unidades individuales serializadas (`Asset` + `UniformDetail`), asignadas a empleados. No se usa stock por cantidad. | Cerrada por P-03 |
-| D-05 | El número de inventario físico se digita manualmente, es único global cuando la categoría lo exige y no se genera automáticamente. Los uniformes usan código individual propio y no exigen `inventory_number` por defecto. | Cerrada |
+| D-05 | El número de inventario físico es único global cuando la categoría lo exige y no se reutiliza. Un superadmin decide en configuración si se genera solo (prefijo y largo del consecutivo) o se digita a mano. Un equipo dado de alta por escaneo queda pendiente de código hasta que un admin, o un manager de su localización, se lo asigna. Los uniformes usan código individual propio y no exigen `inventory_number` por defecto. | Cerrada; modificada por P-17 |
 | D-06 | El serial es único cuando se informa; el código de uniforme es único; placa y VIN son únicos para vehículos. | Cerrada |
 | D-07 | Un activo solo puede tener una asignación activa; se refuerza con constraint condicional y transacción. | Cerrada |
 | D-08 | El costo se protege con un flag explícito adicional en `Employee` (`is_asset_cost_manager`), asignable por los usuarios que administran roles. No se concede automáticamente. | Cerrada por P-02 |
@@ -91,12 +92,15 @@ Quedan fuera del módulo, salvo decisión contraria del cliente:
 | D-16 | La navegación y el diseño reutilizan Bootstrap 5/MDB, DataTables y el layout existente. | Cerrada |
 | D-17 | La baja de empleado usa `is_active=False` y el `termination_date` existente. En reportes se castea de forma segura a fecha; no se ejecuta data migration. | Cerrada por P-13 |
 | D-18 | El token del agente se emite por usuario y dispositivo, se guarda hasheado y es revocable. Cada captura se audita con usuario, dispositivo, IP y fecha. | Cerrada por P-06 |
+| D-19 | El escaneo del usuario puede crear un computador y asignárselo, o trasladarle un equipo asignado a otro usuario. Usa un ticket de un solo uso ligado al usuario y el servidor decide según el serial. El traslado es inmediato, con aviso por correo al responsable anterior y disputa que resuelve un admin. | Cerrada por P-17 |
+| D-20 | La configuración del código de inventario vive en un modelo de base de datos editable por un superadmin, no en una variable de entorno, para que el cliente la cambie sin pedírselo a TI. | Cerrada por P-17 |
 
 ## 6. Supuestos
 
 - El cliente mantiene actualizados empleados, localizaciones y fechas de baja.
 - TI autoriza la instalación del agente local en equipos Windows 10/11.
-- El usuario autorizado digita el número de inventario físico y responde por su unicidad.
+- El usuario autorizado digita o genera el número de inventario físico según la configuración, y responde por su unicidad.
+- Todo empleado con computador tiene usuario en el sistema (P-17).
 - La bodega central y la bodega de descontinuados se definen antes de la carga inicial.
 - El cliente entrega el listado de uniformes y vehículos a controlar.
 - Los proveedores de materiales se cargan en el nuevo modelo `Provider` antes de la recepción inicial.
@@ -116,6 +120,9 @@ Quedan fuera del módulo, salvo decisión contraria del cliente:
 | Datos iniciales inconsistentes | Duplicados o fichas incompletas | Plantilla de carga, validaciones y conciliación antes de producción |
 | Uniformes serializados aumentan el volumen de activos | Más registros y carga operativa | Código individual, filtros por talla/lote, importación validada y asignación por empleado |
 | Un solo desarrollador | Cuello de botella y bus factor | Documentación F0/F1, pruebas automatizadas y avance secuencial por bloques DB |
+| Sin HTTPS (P-17) | Un ticket interceptado permitiría dar de alta un equipo o pedir un traslado | Ticket de un solo uso, vence en 30 minutos y cada decisión queda auditada |
+| Traslados indebidos entre usuarios (P-17) | Un usuario se queda con el equipo de otro | Correo al responsable anterior, disputa y reversión por un admin |
+| Reactivar equipos retirados o descontinuados por escaneo (P-17) | Vuelve a uso un equipo dado de baja | Aviso a los admins y auditoría |
 
 ## 8. Criterios de salida de F0
 

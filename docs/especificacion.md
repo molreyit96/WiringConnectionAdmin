@@ -49,8 +49,9 @@ Cómo se conectan los módulos y los riesgos prioritarios: [contexto/README.md](
   - 2026-12-22: los commits van en inglés con Conventional Commits y el push siempre se confirma antes.
   - 2026-12-22: inventario de software (P-18). Se guarda en el modelo propio `ComputerSoftware`, para poder buscar y reportar por programa. Lo leen los dos scripts, y lo ven solo los admins y el empleado con el equipo asignado hoy, porque es información interna del equipo. Managers y supervisores no lo ven aunque el equipo sea de su ubicación; la regla está en `permissions.can_view_software`. Detalle en `docs/avance.md`.
   - 2026-12-22: el resumen de software que guarda `AssetVersion.changed_fields` (hasta 50 nombres) se oculta en History y en el PDF técnico a quien no puede ver el software, con `selectors.visible_changed_fields`. Razón: sin ese filtro, un manager veía nombres de programas en el historial. Lo guardado en la base no cambia.
+  - 2026-12-22: alta y traslado de computadores por escaneo (P-17). El escaneo del usuario puede crear un computador y asignárselo, o trasladarle uno de otro usuario en el acto, con correo al anterior, disputa de 7 días y resolución por un admin. Cambia D-05 (código generado según una pantalla de configuración del superadmin), la regla de P-15 "nunca crea activos", la de no asignar sin número de inventario y RF-08. Razón: el cliente quiere levantar el inventario de computadores desde cero con el escaneo de cada usuario. Sin HTTPS, por decisión del cliente. Detalle en F0 `03` RF-05 · P-17 y plan en F0 `04`.
 
 ## Por confirmar
 
 - Cada archivo de `docs/contexto/` termina con su sección "Sin confirmar". Los temas que se repiten entre módulos están en [contexto/README.md](contexto/README.md), sección "Puntos sin confirmar".
-- Pendientes del cliente para activos (P-05, P-07 a P-12, P-14): [assets-inventory/F0/06-pendientes-y-aprobacion.md](assets-inventory/F0/06-pendientes-y-aprobacion.md).
+- Pendientes del cliente para activos (P-05, P-08 a P-12, P-14): [assets-inventory/F0/06-pendientes-y-aprobacion.md](assets-inventory/F0/06-pendientes-y-aprobacion.md).

@@ -5,16 +5,16 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 ## Estado actual
 
 - Rama `feature/asset-inventory`; los commits de P-18 todavía no están en el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
-- En curso: P-17, que es el alta y traslado de equipos por escaneo y el código de inventario posterior. Las 26 respuestas del cliente están en `docs/assets-inventory/F0/07-p17-respuestas-cliente.md`, todas cerradas.
+- En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. Nada implementado.
 - Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows y regenerar las guías `.docx`.
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
-- Siguiente: documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
+- Siguiente: bloque P17-1, el modelo y la migración `0009`.
 
 ## Pendientes
 
 - **Claude, guías de software (P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software". Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
 - **Prueba manual en Windows:** en la misma sesión, "Cancel scan", UAT-45 a UAT-57 y el software con UAT-63 a UAT-68. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
-- **Claude, P-17:** documentar la decisión en `01` y `06` de F0, ajustar P-15, D-05, la regla de asignación y la matriz de permisos, cerrar P-07 y armar el plan por bloques.
+- **Claude, P-17:** implementar los bloques P17-1 a P17-7 de F0 `04` §4, uno por vez y con visto bueno entre bloques. F0 `02` (modelo de datos) se actualiza al implementar.
 - **Claude, contexto:** en `docs/contexto/assets.md`, las referencias a `services.py` y `views.py` de las secciones de captura y autoescaneo están corridas unas 40 líneas. Los enlaces a `models.py` ya se corrigieron en el paso 6 de P-18.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
@@ -23,6 +23,28 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-22 · Documentación de P-17 y plan por bloques
+
+- **Qué se hizo:** se documentó P-17 como decisión cerrada en F0. No se tocó código.
+  - F0 `06`: fila P-17, P-07 cerrada, HTTPS confirmado como no disponible y fila en el acta.
+  - F0 `01`: alcance y límites, D-05 modificada, D-19 (alta y traslado por escaneo), D-20 (configuración del código en base de datos), supuestos y tres riesgos.
+  - F0 `03`: cinco filas nuevas en la matriz y el ajuste del manager en "Editar número de inventario"; regla de implementación; RF-03, RF-05 (agente y P-15), RF-08, RF-09 y RF-11; sección RF-05 · P-17; flujo 3.12 y wireframe 5.6.
+  - F0 `04`: fila RF-05 · P-17 en el backlog y el plan por bloques P17-1 a P17-7 en §4.
+  - `docs/especificacion.md`: decisión transversal P-17.
+- **Archivos:** los cuatro de F0, `docs/especificacion.md` y este archivo. Proyecto completo: 384 pruebas OK.
+- **Decisiones de Paulo:**
+  - El traslado es inmediato al confirmar; el responsable anterior recibe correo y puede disputarlo, y un admin lo resuelve.
+  - Un equipo retirado, descontinuado o en mantenimiento se asigna igual y se avisa a los admins. Es una excepción a RF-08 solo para el escaneo.
+  - La configuración del código vive en una pantalla del superadmin, no en una variable de entorno.
+  - El manager asigna códigos solo en su localización exacta; los equipos sin ubicación los resuelve un admin.
+- **Decisiones por defecto (Claude, aceptadas):**
+  - Con varias ubicaciones se usa `Employee.Location`; solo queda "pendiente de ubicación" si no tiene ninguna.
+  - El tope de 3 cuenta computadores y tablets y aplica solo al escaneo.
+  - Los avisos van a `can_manage_assets` y la disputa dura 7 días.
+  - El equipo dado de alta por escaneo usa la marca "Pending review" hasta tener código.
+  - El traslado espera confirmación solo mientras el ticket está vigente (30 minutos).
+- **Siguiente:** bloque P17-1, el modelo y la migración `0009`.
 
 ## 2026-12-22 · Inventario de software, paso 7 (P-18)
 

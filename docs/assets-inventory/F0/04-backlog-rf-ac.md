@@ -3,7 +3,7 @@
 **Fuente:** `DOC-ACT-REQ-001` v1.0  
 **Rama:** `feature/asset-inventory`  
 **Uso:** cada fila es un bloque de implementación y aceptación. No se cierra un RF sin sus AC y pruebas asociadas.  
-**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15 y P-16.
+**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06, P-07, P-13, P-15, P-16 y P-17.
 
 ## 1. Backlog funcional
 
@@ -11,10 +11,11 @@
 |---|---|---|---|---|---|---|
 | **RF-01** Registro y catálogo | AC-01.1 a AC-01.6 | `AssetCategory`, `Asset`, `AssetPhoto`, restricciones de serial único | Servicio CRUD de categorías/activos, estados, foto, auditoría | Listado, formulario, ficha, inactivar | Crear/editar/inactivar categoría; serial duplicado; activo nuevo disponible; foto opcional; auditoría de alta/edición | F1–F3 |
 | **RF-02** Alta manual | AC-02.1 a AC-02.5 | `Asset` con campos técnicos opcionales | Servicio de alta manual sin agente; validaciones de categoría/bodega/estado/inventario | Formulario manual; mensajes de faltantes/duplicados | Alta sin captura; periférico sin CPU/RAM; queda disponible; mensajes claros | F2–F3 |
-| **RF-03** Inventario físico | AC-03.1 a AC-03.6 | `Asset.inventory_number` único condicional; `UniformDetail.uniform_code` único; sin autoincremento | Validación de obligatoriedad por categoría; unicidad global; no reutilización; uniforme con código individual | Campo visible/condicional en ficha/listado/búsqueda/reporte | Manual cuando aplica; duplicado rechazado; no se reutiliza tras baja; uniforme serializado sin `inventory_number` por defecto | F1–F3 |
+| **RF-03** Inventario físico | AC-03.1 a AC-03.6 | `Asset.inventory_number` único condicional; `UniformDetail.uniform_code` único; sin autoincremento, salvo la generación configurable de P-17 | Validación de obligatoriedad por categoría; unicidad global; no reutilización; uniforme con código individual | Campo visible/condicional en ficha/listado/búsqueda/reporte | Manual cuando aplica; duplicado rechazado; no se reutiliza tras baja; uniforme serializado sin `inventory_number` por defecto | F1–F3 |
 | **RF-04** Ficha técnica | AC-04.1 a AC-04.7 | `ComputerAssetDetail`, `AssetVersion` | Servicio de ficha técnica, origen manual/agent, actualización, export PDF | Pestaña técnica; origen; última actualización; export | Ficha incompleta permitida; origen visible; actualización; export PDF; costo oculto | F1–F3 |
 | **RF-05** Captura automática | AC-05.1 a AC-05.7 | `ComputerAssetDetail.raw_payload`, `disks`, `mac_addresses`, `agent_version`, `CaptureDevice`, auditoría | Endpoint `POST /assets/api/capture/`; token user/device revocable; validación de payload; creación/actualización; fallback manual | Botón "Get System Data"; estado del agente; mensajes | Token válido/revocado; agente disponible/ausente; payload incompleto; serial coincide; revisar/corregir; auditoría con dispositivo | F2–F4 |
 | **RF-05 · P-15/P-16** Autoescaneo del equipo asignado | AC-05.8 a AC-05.16 | `CaptureTicket` (hash, usuario, activo, asignación, vencimiento, uso); `capture_source`/`source` = `self_scan`; auditoría `issue_scan_ticket`/`self_capture` | Emisión de ticket con límite; endpoint `POST /assets/api/self-scan/`; revalidación de asignación y serial; actualización sin borrar campos; denegaciones auditadas fuera de la transacción; ajuste `ASSETS_SELF_SCAN_ENABLED` encendido por defecto; endpoint de estado; mensajes `serial_mismatch`/`serial_generic`/`serial_missing` (P-16) | Botón "Scan this computer" en My Assets (escritorio); descarga del `.cmd`; espera automática con consulta de estado cada 3 s; resultado sin recargar; última captura visible | Ticket vigente/vencido/usado; equipo no asignado o asignación cerrada; serial distinto o genérico; `asset_id` distinto; payload con inventario/costo; campos vacíos no borran; límite de tickets; usuario sin `Employee`; mensaje de serial no coincidente con ambos seriales; estado solo visible para el dueño del ticket | F2–F4 |
+| **RF-05 · P-17** Alta y traslado por escaneo | Por definir en P17-7 | `ComputerAssetDetail.device_type` y `peripherals`; `AssetAssignment.location` opcional (pendiente de ubicación); `CaptureTicket.purpose` con activo y asignación opcionales; `AssetTransfer`; `InventoryCodeSettings`; migraciones desde la `0009` | Decisión según el serial (alta, asignación, actualización P-15, traslado con confirmación); rechazo de máquina virtual, serial genérico y tope de 3; excepción a RF-08 con aviso; correo a A y a `can_manage_assets`; disputa de 7 días y resolución; generación del código con `select_for_update` | Botón "Scan a computer" con advertencia de propiedad; confirmación del traslado en la espera; "Dispute transfer"; filtro "Scan alerts"; resolución de disputas; configuración del código (superadmin); asignar código y ubicación pendiente | Cada caso del serial; máquina virtual; tope de 3; traslado sin confirmar no cambia nada; traslado entre localizaciones; disputa fuera de plazo; reversión; manager fuera de su localización; código duplicado o concurrente; configuración solo superadmin | F2–F4 |
 | **RF-06** Upgrades e historial | AC-06.1 a AC-06.5 | `AssetVersion` con snapshot y `changed_fields` | Servicio de nueva versión sin sobrescribir; diff; historial | Pestaña historial; versión vigente/anterior | Nueva versión; campos modificados; historial tras cambio de empleado/bodega; inventario intacto | F1–F3 |
 | **RF-07** Bodega central | AC-07.1 a AC-07.5 | `Warehouse`, `WarehouseMovement` | CRUD de bodegas; entrada/salida/transferencia; filtros; validación disponibilidad | Listado de bodegas; disponibles; filtros | Bodega central; activo no disponible no asignable; movimientos con motivo; filtros; sin FK a Locations | F1–F3 |
 | **RF-08** Descontinuados | AC-08.1 a AC-08.5 | `Warehouse` tipo `discontinued` y `parent` para subbodega; estados `discontinued`/`retired` | Servicio de descontinuación/baja; bloqueo de asignación; export | Listado de descontinuados; formulario de motivo/destino | Mover a descontinuados; no asignable; distinción descontinuado/baja; export; sin jerarquía de Locations | F1–F3 |
@@ -90,6 +91,25 @@ Este bloque es el primer entregable después de F0. No incluye aún vistas de ne
 2. F2: recepción, consumo, devolución, saldo y múltiples proveedores.
 3. F3/F4: stock, conciliación, reportes y alertas.
 4. Cierre: RF-16, RNF-05, RNF-06 y regresión completa.
+
+### P-17 · Plan por bloques
+
+Cada bloque lleva sus pruebas y su commit, y se espera el visto bueno antes de pasar al siguiente. Reglas: `03-permisos-reglas-flujos.md` RF-05 · P-17 y flujo 3.12.
+
+| Bloque | Contenido |
+|---|---|
+| **P17-1 · Modelo** | `ComputerAssetDetail.device_type` (chasis) y `peripherals` (JSON); `AssetAssignment.location` opcional, vacía significa "pendiente de ubicación"; `CaptureTicket.purpose` (`self_scan`/`register`) con activo y asignación opcionales; modelos `AssetTransfer` (de, a, fecha, disputa, resolución) e `InventoryCodeSettings` (habilitado, prefijo, largo, siguiente número). Migraciones desde la `0009`. |
+| **P17-2 · Servicio de escaneo** | Decisión según el serial; rechazos por máquina virtual, serial genérico y tope de 3; alta con "Pending review", asignación y ubicación pendiente; equipos retirados, descontinuados o en mantenimiento; traslado con confirmación: el resultado queda esperando confirmación hasta que vence el ticket y sin confirmar no cambia nada; auditoría de todo. |
+| **P17-3 · Endpoint y script** | Captura con ticket `register`; el script detecta máquinas virtuales, lee chasis, monitores y periféricos, y muestra la advertencia de propiedad. Versión `register-scan-1.0`. |
+| **P17-4 · My Assets** | Botón "Scan a computer" con la advertencia; espera con confirmación del traslado; "Dispute transfer" durante 7 días. |
+| **P17-5 · Avisos y disputas** | Correo a A (Brevo) y a `can_manage_assets`; filtro "Scan alerts" en el listado; pantalla para resolver la disputa (confirmar o revertir). |
+| **P17-6 · Código y ubicación** | Pantalla de configuración del código (solo superadmin); asignar código generado o digitado (admin, todos; manager, su localización), que quita "Pending review"; completar la ubicación pendiente (solo admin). |
+| **P17-7 · Documentación y UAT** | `docs/contexto/assets.md`, F0 `02`, `04` (AC) y `05`, checklist UAT y guías `.md`. |
+
+Decisiones del plan:
+
+- El traslado espera confirmación solo hasta que vence el ticket (30 minutos), para no tener un estado pendiente que dure días.
+- P17-6 va al final porque no bloquea el alta: hasta entonces los equipos quedan en "Pending review".
 
 ## 5. Definición de terminado por RF
 

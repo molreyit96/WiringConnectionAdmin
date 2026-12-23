@@ -1,7 +1,7 @@
 # F0 · Permisos, reglas de negocio y flujos
 
 **Relacionado:** `01-alcance-y-decisiones.md`, `02-modelo-datos.md`  
-**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15, P-16 y P-18
+**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06, P-07, P-13, P-15, P-16, P-17 y P-18
 
 ## 1. Matriz de permisos
 
@@ -16,7 +16,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 | Asignar activo | Sí | Sí, dentro de su localización exacta | Solicita / consulta | No | No |
 | Desasignar / devolver | Sí | Sí, dentro de su localización exacta | Consulta | No | No |
 | Reasignar | Sí | Sí, dentro de su localización exacta | No | No | No |
-| Editar número de inventario | Sí | No, solo consulta | No, solo consulta | No | No |
+| Editar número de inventario | Sí | No; solo asigna el código pendiente en su localización exacta (P-17) | No, solo consulta | No | No |
 | Ver costo | Solo con `is_asset_cost_manager` | No | No | No | No |
 | Editar costo | Solo con `is_asset_cost_manager` | No | No | No | No |
 | Asignar rol de costo | Solo superadmin o con `is_asset_cost_manager`; nunca a sí mismo | No | No | No | No |
@@ -33,6 +33,11 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 | "Mis activos" | Sí | Sí | Sí | Sí, solo propios | Sí, solo propios |
 | Ver software instalado de computadores/tablets (P-18) | Sí, todos | Solo los asignados a sí mismo | Solo los asignados a sí mismo | Solo los asignados a sí mismo | Solo los asignados a sí mismo; con flag de admin, todos |
 | Escanear su equipo asignado (ficha técnica, P-15) | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo |
+| Dar de alta o trasladarse un computador por escaneo (P-17) | Sí, a sí mismo | Sí, a sí mismo | Sí, a sí mismo | Sí, a sí mismo | Sí, a sí mismo |
+| Disputar un traslado (P-17) | Sí, si le quitaron el equipo | Sí, si le quitaron el equipo | Sí, si le quitaron el equipo | Sí, si le quitaron el equipo | Sí, si le quitaron el equipo |
+| Asignar código a equipos pendientes (P-17) | Sí, todos | Sí, su localización exacta | No | No | No |
+| Resolver disputas y "pendiente de ubicación" (P-17) | Sí | No | No | No | No |
+| Configurar el código de inventario (P-17) | Solo superadmin | No | No | No | No |
 
 ### Reglas de implementación
 
@@ -49,6 +54,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - El endpoint del agente exige token de dispositivo activo y revocable.
 - El autoescaneo (P-15) no da permisos sobre activos ajenos: el ticket se emite y se valida contra una asignación activa del propio empleado. Ni siquiera un admin puede emitir tickets para equipos que no tiene asignados; para eso usa el agente de P-06.
 - Las denegaciones del autoescaneo se auditan fuera de la transacción de captura, para que el rollback no las borre.
+- El escaneo de P-17 es el único camino por el que un usuario se lleva un equipo asignado a otro: exige su confirmación, deja auditoría y envía correo al responsable anterior. No da ningún otro permiso sobre activos ajenos.
 - El software instalado (P-18) se filtra en servidor: el selector devuelve una lista vacía sin permiso, la pestaña no se dibuja y los nombres de programas se quitan del historial y del PDF técnico. Ver la ficha de un equipo no basta para ver su software.
 
 ## 2. Reglas de negocio por requerimiento
@@ -73,8 +79,8 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 
 ### RF-03 · Número de inventario físico
 
-- Digitado por usuario autorizado, nunca automático.
-- Obligatorio para activos serializados cuando la categoría lo exige.
+- Digitado por usuario autorizado o generado por el sistema, según la configuración (P-17).
+- Obligatorio para activos serializados cuando la categoría lo exige, salvo los equipos dados de alta por escaneo (P-17), que quedan pendientes de código hasta que un admin o un manager de su localización se lo asigna.
 - Único global y no reutilizable.
 - Visible en ficha, listados, búsquedas, etiquetas y reportes.
 - Uniformes: cada prenda es una unidad serializada con `uniform_code` propio; no exige `inventory_number` por defecto.
@@ -115,7 +121,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - Con `asset_id`, si el activo ya tiene un serial real (no vacío ni genérico), el serial detectado debe coincidir (sin distinguir mayúsculas ni espacios). Si no coincide, la captura se rechaza con el código `serial_mismatch` y el mensaje `This computer's serial number (<detectado>) does not match asset #<id> (<registrado>). Check the asset ID.`; nada se modifica y queda auditada como `denied`. Si el activo no tiene serial real y el equipo reporta uno real, ese serial se registra en el activo, salvo que ya pertenezca a otro activo: en ese caso se rechaza con `serial_in_use` (`The serial number <serial> is already registered for asset #<id>. Check the asset ID.`).
 - Los campos técnicos que llegan vacíos no borran el valor que ya tenía la ficha, igual que en el autoescaneo.
 - Si no hay coincidencia, crea un activo borrador en la categoría/bodega por defecto, sin número de inventario.
-- El borrador queda en "Pending review" (`needs_review`). El administrador lo revisa desde el filtro Review del listado o el aviso de Capture devices, corrige los datos y registra el número de inventario; eso quita la marca. Mientras tenga la marca no se puede asignar (`Complete the inventory number before assigning this asset.`). Editarlo sin número de inventario no quita la marca. Los borradores inactivos, retirados o descontinuados no cuentan como pendientes.
+- El borrador queda en "Pending review" (`needs_review`). El administrador lo revisa desde el filtro Review del listado o el aviso de Capture devices, corrige los datos y registra el número de inventario; eso quita la marca. Mientras tenga la marca no se puede asignar (`Complete the inventory number before assigning this asset.`). Editarlo sin número de inventario no quita la marca. Los borradores inactivos, retirados o descontinuados no cuentan como pendientes. La única excepción es el escaneo de P-17, que crea el equipo y lo asigna en la misma operación con la misma marca.
 - Si el agente no está, se informa y se habilita entrada manual.
 - La captura se audita con fecha, usuario, dispositivo, IP y `agent_version`.
 
@@ -129,7 +135,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - Serial: si el activo tiene `serial_number`, el serial detectado debe coincidir (sin distinguir mayúsculas ni espacios). Un serial genérico (`To be filled by O.E.M.`, `Default string`, `System Serial Number`, `0`, vacío, etc.) nunca cuenta como coincidencia. Si el activo no tiene serial registrado, el autoescaneo se rechaza: sin serial no se puede verificar que se ejecutó en el equipo correcto.
 - **Mensaje de serial no coincidente (P-16):** si el serial detectado no coincide con el registrado, se rechaza con el código `serial_mismatch` y este texto (interfaz en inglés): `The serial number of this computer (<detectado>) does not match the serial number registered for this asset (<registrado>). Run the scan on your assigned computer or ask an administrator to check the registered serial number.` Si el serial es genérico, código `serial_generic`: `This computer reports a generic serial number (<detectado>) that cannot be verified. Ask an administrator to check this computer.` Si el activo no tiene serial registrado, código `serial_missing`: `This asset has no registered serial number, so the scan cannot be verified. Ask an administrator to register the serial number of this computer.` El mensaje se muestra en la consola del script, en la espera de My Assets y queda en la auditoría `denied`.
 - El activo lo define el ticket: si el payload trae `asset_id` y no coincide, se rechaza.
-- Nunca crea activos ni modifica `inventory_number`, costo, `serial_number`, estado, bodega ni asignación.
+- El autoescaneo de P-15 nunca crea activos ni modifica `inventory_number`, costo, `serial_number`, estado, bodega ni asignación. El alta y el traslado van por P-17, con su propio botón y ticket.
 - Los campos vacíos o ausentes del payload no borran los valores existentes de la ficha.
 - También reemplaza la lista de software con las reglas de RF-04 (P-18), con origen `self_scan`. Un escaneo rechazado no la toca.
 - Todo intento consume el ticket, sea exitoso o rechazado. Tras un rechazo el usuario genera otro.
@@ -137,6 +143,25 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - Los usuarios solo móviles no tienen enlace a My Assets en la app móvil; queda fuera de alcance por ahora.
 - **Espera automática:** al presionar "Scan this computer", My Assets descarga el script y muestra "Waiting for the scan…" con la cuenta regresiva del ticket. Cada 3 segundos consulta `GET /assets/my-assets/scan-status/<ticket_id>/` (requiere sesión; solo tickets propios) hasta que el resultado sea capturado, rechazado o vencido, y muestra el resultado sin recargar la página. Si el usuario cierra la página, el ticket sigue siendo válido y al volver a My Assets la espera se reanuda o se ve el último resultado. Al capturar, un modal "Scan completed" resume el resultado y redirige a los 10 segundos al detalle del activo en la pestaña Technical ("Stay here" cancela la redirección). Si se rechaza o vence, un modal de error muestra el motivo, sin redirección; en `serial_mismatch` compara el serial del equipo con el registrado.
 - Se habilita con el ajuste `ASSETS_SELF_SCAN_ENABLED`, **encendido por defecto**; se apaga con `0`. Funciona sobre HTTP; HTTPS es recomendado porque el ticket viaja en el archivo descargado y en la captura, pero no es obligatorio: el ticket es de un solo uso, vence en 30 minutos y solo puede escribir la ficha técnica de ese equipo con serial coincidente.
+
+#### RF-05 · Alta y traslado de equipos por escaneo (P-17)
+
+- **Entrada:** botón "Scan a computer" en My Assets (escritorio), para todo usuario con `Employee` activo. Antes de descargar, el usuario acepta la advertencia `By scanning, you confirm that this computer is company property.`; la consola la repite. El POST con CSRF crea un ticket de un solo uso, ligado al usuario y no a un activo, con el mismo vencimiento, límite por hora y regla de un ticket pendiente que P-15, y descarga el script.
+- Solo Windows 10/11. Las tablets Android van en una fase siguiente. Se apaga con `ASSETS_SELF_SCAN_ENABLED`; no hay modo campaña.
+- El script captura los mismos campos de P-06, el software de P-18, el tipo de equipo (chasis que reporta Windows: laptop, escritorio, etc.) y los monitores y periféricos conectados, que se guardan como información del equipo sin crearlos como activos.
+- **Rechazos**, con auditoría `denied`: máquina virtual detectada por el script; serial genérico o vacío, porque no identifica el equipo; la persona ya tiene 3 computadores o tablets asignados.
+- **El servidor decide según el serial**, sin distinguir mayúsculas ni espacios:
+  - **No registrado:** crea el activo en la categoría `COMPUTER`, en la bodega central, con la ficha técnica y sin número de inventario, marcado "Pending review" (pendiente de código). Lo asigna a quien escanea en la misma transacción; es la única excepción a la regla de no asignar sin número de inventario.
+  - **Registrado y sin asignar:** lo asigna directo.
+  - **Asignado al mismo usuario:** actualiza la ficha con las reglas de P-15.
+  - **Asignado a otro usuario (A):** la espera de My Assets muestra el nombre de A y pide confirmar el traslado. Al confirmar, cierra la asignación de A y crea la nueva en la misma transacción, también entre localizaciones distintas. A recibe un correo. Sin confirmación no cambia nada.
+  - **Retirado, descontinuado o en mantenimiento:** lo asigna igual y avisa a los admins (excepción a RF-08 solo para el escaneo).
+- **Localización:** `Employee.Location` del que escanea. Si no tiene, la asignación queda sin localización y "pendiente de ubicación" (ver RF-09).
+- **Disputa:** durante 7 días desde el traslado, A puede disputarlo desde My Assets con un motivo. Un admin la resuelve: confirma el traslado o lo revierte, devolviendo el equipo a A.
+- **Avisos:** los equipos retirados, descontinuados o en mantenimiento asignados por escaneo y las disputas abiertas aparecen en un filtro del listado y se envían por correo a los usuarios que administran activos (`can_manage_assets`).
+- **Código de inventario:** un superadmin define en una pantalla de configuración si se genera solo y su formato (prefijo y largo del consecutivo, p. ej. `WC-00001`). Habilitado, el sistema genera el siguiente código al asignarlo; apagado, se digita a mano. Lo asignan los admins sobre cualquier equipo y los managers solo sobre equipos asignados en su localización exacta. Asignarlo quita la marca "Pending review".
+- **Auditoría:** emisión del ticket, alta, asignación, traslado, disputa, resolución, aviso y asignación de código, con usuario, activo, IP y fecha.
+- **Sin HTTPS:** el cliente confirmó que no habrá. Un ticket interceptado permitiría dar de alta un equipo o pedir un traslado; se acepta porque el ticket es de un solo uso, vence en 30 minutos y todo queda auditado.
 
 ### RF-06 · Upgrades e historial
 
@@ -159,7 +184,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 ### RF-08 · Descontinuados
 
 - Subbodega dependiente de la central mediante `Warehouse.parent`.
-- Activo descontinuado no asignable.
+- Activo descontinuado no asignable. Excepción P-17: el escaneo asigna un equipo descontinuado o retirado y avisa a los admins.
 - Se registra motivo, fecha, usuario y observaciones.
 - Se distingue descontinuado de baja definitiva.
 - Listado exportable.
@@ -169,6 +194,8 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 
 - Uno o varios activos por empleado.
 - Localización por defecto: `Employee.Location`.
+- Por escaneo (P-17), si el empleado no tiene `Employee.Location`, la asignación queda sin localización y "pendiente de ubicación". Hasta que un admin la complete, solo la ven los admins, porque no entra en el alcance de ningún manager.
+- El tope de 3 computadores o tablets por persona aplica solo al escaneo (P-17), no a la asignación de un admin o manager.
 - Permite localización adicional de `employeeLocation`.
 - La localización de la asignación es exacta y se usa para reportes y alcance del manager.
 - No hay localizaciones hijas.
@@ -195,6 +222,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - No permite editar inventario ni reasignar.
 - Única acción de escritura permitida: el autoescaneo de la ficha técnica de sus propios computadores/tablets asignados (P-15). No modifica inventario, costo, estado ni asignación.
 - En el detalle de sus computadores/tablets asignados ve la pestaña "Software" con el software instalado (P-18). Deja de verla al devolver el equipo.
+- Botón "Scan a computer" con la advertencia de propiedad, para dar de alta o trasladarse un computador (P-17). Si le trasladaron un equipo a otra persona, ve la acción "Dispute transfer" durante 7 días.
 - Legible en escritorio y móvil.
 
 ### RF-12 · Roles y costo
@@ -419,6 +447,26 @@ My Assets (escritorio) > fila de computador/tablet asignado > "Scan this compute
      capturado (campos actualizados), rechazado (mensaje) o vencido
 ```
 
+### 3.12 Alta y traslado de equipos por escaneo (P-17)
+
+```text
+My Assets (escritorio) > "Scan a computer"
+  -> Acepta la advertencia de propiedad
+  -> POST con CSRF: ticket de un solo uso ligado al usuario y descarga del script
+  -> El script rechaza máquinas virtuales; captura ficha, software, tipo de equipo y periféricos
+  -> El servidor valida ticket, serial real y tope de 3 equipos
+  -> Según el serial:
+     no registrado      -> crea en COMPUTER, bodega central, Pending review, y asigna
+     sin asignar        -> asigna
+     del mismo usuario  -> actualiza la ficha (P-15)
+     de otro usuario A  -> My Assets muestra a A y pide confirmar
+                           -> confirma: traslado inmediato + correo a A
+                           -> A puede disputar 7 días; un admin confirma o revierte
+     retirado, descontinuado o en mantenimiento -> asigna y avisa a los admins
+  -> Sin Employee.Location: asignación "pendiente de ubicación"
+  -> Admin, o manager de la localización, asigna el código (generado o digitado)
+```
+
 ## 4. Navegación propuesta
 
 ```text
@@ -554,6 +602,8 @@ Sidebar > Asset Inventory
 +----------------------------------------------------------------------------------+
 | No cost, supplier, inventory edit or reassignment actions.                       |
 | [Scan] = "Scan this computer" (P-15), only for assigned computers/tablets.       |
+| [Scan a computer] registers or transfers a computer to you (P-17).               |
+| Transferred to J. Perez on 2026-12-20  [Dispute transfer] (7 days, P-17)         |
 | Last scan: 2026-12-16 10:15 (self scan)                                          |
 +----------------------------------------------------------------------------------+
 ```
