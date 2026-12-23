@@ -1,11 +1,15 @@
+import hashlib
+import json
+import re
 from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 
-from assets import services
+from assets import register_scan_script, services
 from assets.models import (
     Asset,
     AssetAssignment,
@@ -171,7 +175,7 @@ class RegisterScanModelTests(TestCase):
                 InventoryCodeSettings.objects.create(next_number=0)
 
 
-class RegisterScanServiceTests(TestCase):
+class RegisterScanFixtures:
     def setUp(self):
         reset_seeded_catalogs()
         self.location = Locations.objects.create(LocationID=9411, name='Scan North')
@@ -274,6 +278,8 @@ class RegisterScanServiceTests(TestCase):
     def active_assignment(self, asset):
         return AssetAssignment.objects.get(asset=asset, returned_at__isnull=True)
 
+
+class RegisterScanServiceTests(RegisterScanFixtures, TestCase):
     def test_issue_requires_ownership_confirmation(self):
         self.assert_rejected(
             lambda: services.issue_register_ticket(self.user, ownership_confirmed=False),
@@ -666,3 +672,178 @@ class RegisterScanServiceTests(TestCase):
         self.assertEqual(len(guardados), 1)
         self.assertEqual(guardados[0]['kind'], 'mouse')
         self.assertLessEqual(len(guardados[0]['name']), 200)
+
+
+class RegisterScanViewTests(RegisterScanFixtures, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+        self.download_url = reverse('assets:my_asset_register_scan')
+        self.api_url = reverse('assets:api_register_scan')
+
+    def download(self, confirmado=True, **extra):
+        datos = {'ownership_confirmed': '1'} if confirmado else {}
+        return self.client.post(self.download_url, datos, **extra)
+
+    def token_from(self, response):
+        match = re.search(r"\$token = '([A-Za-z0-9_-]+)'", response.content.decode('ascii'))
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def post_capture(self, token, payload, client=None):
+        return (client or self.client).post(
+            self.api_url,
+            data=json.dumps(payload),
+            content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {token}',
+        )
+
+    def capture(self, **cambios):
+        return self.post_capture(self.token_from(self.download()), self.payload(**cambios))
+
+    def test_download_requires_post(self):
+        self.assertEqual(self.client.get(self.download_url).status_code, 405)
+
+    def test_download_requires_login(self):
+        self.client.logout()
+        self.assertEqual(self.download().status_code, 302)
+        self.assertFalse(CaptureTicket.objects.exists())
+
+    def test_download_returns_register_script_with_single_use_token(self):
+        response = self.download()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Disposition'], 'attachment; filename="register-scan.cmd"')
+        self.assertEqual(response['Cache-Control'], 'no-store')
+        ticket = CaptureTicket.objects.get()
+        self.assertEqual(ticket.purpose, 'register')
+        self.assertEqual(response['X-Scan-Ticket-Id'], str(ticket.pk))
+        self.assertEqual(
+            response['X-Scan-Status-Url'],
+            reverse('assets:my_asset_scan_status', args=[ticket.pk]),
+        )
+        self.assertEqual(
+            response['X-Scan-Cancel-Url'],
+            reverse('assets:my_asset_scan_cancel', args=[ticket.pk]),
+        )
+        body = response.content.decode('ascii')
+        self.assertNotIn('\n', body.replace('\r\n', ''))
+        self.assertIn('http://testserver/assets/api/register-scan/', body)
+        self.assertIn("$agentVersion = 'register-scan-1.0'", body)
+        self.assertIn(register_scan_script.OWNERSHIP_WARNING, body)
+        self.assertIn('$assetId = $null', body)
+        self.assertIn("$data.Remove('asset_id')", body)
+        token = self.token_from(response)
+        self.assertEqual(ticket.token_hash, hashlib.sha256(token.encode()).hexdigest())
+
+    def test_download_without_ownership_returns_json_error(self):
+        response = self.download(confirmado=False, HTTP_ACCEPT='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['error_code'], 'ownership_not_confirmed')
+        self.assertFalse(CaptureTicket.objects.exists())
+        self.assertTrue(
+            AssetAuditLog.objects.filter(action='denied', after__code='ownership_not_confirmed').exists()
+        )
+
+    def test_download_without_ownership_redirects_with_message(self):
+        response = self.download(confirmado=False, follow=True)
+        self.assertRedirects(response, reverse('assets:my_assets'))
+        self.assertContains(response, 'company property')
+
+    def test_second_download_while_pending_is_refused(self):
+        self.download()
+        response = self.download(HTTP_ACCEPT='application/json')
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['error_code'], 'scan_in_progress')
+        self.assertEqual(CaptureTicket.objects.count(), 1)
+
+    def test_build_script_rejects_unsafe_token(self):
+        with self.assertRaises(ValueError):
+            register_scan_script.build_register_script('http://testserver/', "x'; Remove-Item")
+
+    def test_api_registers_new_computer(self):
+        response = self.capture()
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'registered')
+        self.assertIsNone(data['error_code'])
+        self.assertIsNone(data['current_holder'])
+        asset = Asset.objects.get(pk=data['asset_id'])
+        self.assertEqual(asset.serial_number, 'SN-NEW-1')
+        self.assertEqual(self.active_assignment(asset).employee, self.employee)
+        self.assertEqual(CaptureTicket.objects.get().result, 'captured')
+
+    def test_api_updates_computer_already_assigned_to_user(self):
+        existente = self.asset()
+        self.assign(existente, self.employee)
+        data = self.capture(serial_number='SN-OLD-1').json()
+        self.assertEqual(data['status'], 'updated')
+        self.assertEqual(data['asset_id'], existente.pk)
+        self.assertIn('hostname', data['updated_fields'])
+
+    def test_api_assigns_retired_computer_with_alert(self):
+        existente = self.asset(status='retired', current_warehouse=self.discontinued)
+        data = self.capture(serial_number='SN-OLD-1').json()
+        self.assertEqual(data['status'], 'assigned')
+        self.assertEqual(data['alert'], 'retired')
+        self.assertEqual(self.active_assignment(existente).employee, self.employee)
+
+    def test_api_waits_for_transfer_confirmation(self):
+        existente = self.asset()
+        anterior = self.assign(existente, self.owner)
+        response = self.capture(serial_number='SN-OLD-1')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['status'], 'awaiting_confirmation')
+        self.assertEqual(data['current_holder'], 'Ana Owner')
+        self.assertEqual(self.active_assignment(existente), anterior)
+        self.assertEqual(CaptureTicket.objects.get().result, 'awaiting_confirmation')
+
+    def test_api_rejects_virtual_machine(self):
+        response = self.capture(is_virtual_machine=True)
+        self.assertEqual(response.status_code, 403)
+        data = response.json()
+        self.assertEqual(data['error_code'], 'virtual_machine')
+        self.assertEqual(data['errors'], [data['error']])
+        self.assertFalse(Asset.objects.exists())
+
+    def test_api_rejects_payload_with_asset_id(self):
+        response = self.capture(asset_id=1)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['error_code'], 'invalid_payload')
+        self.assertFalse(Asset.objects.exists())
+
+    def test_api_without_token_is_401(self):
+        response = self.client.post(self.api_url, data='{}', content_type='application/json')
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()['error_code'], 'invalid_ticket')
+
+    def test_api_ticket_is_single_use(self):
+        token = self.token_from(self.download())
+        self.assertEqual(self.post_capture(token, self.payload()).status_code, 200)
+        response = self.post_capture(token, self.payload())
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(Asset.objects.count(), 1)
+
+    def test_api_invalid_json_consumes_ticket(self):
+        response = self.client.post(
+            self.api_url,
+            data='not json',
+            content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {self.token_from(self.download())}',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['error_code'], 'invalid_payload')
+        self.assertEqual(CaptureTicket.objects.get().result, 'rejected')
+
+    def test_api_is_csrf_exempt(self):
+        token = self.token_from(self.download())
+        client = self.client_class(enforce_csrf_checks=True)
+        self.assertEqual(self.post_capture(token, self.payload(), client=client).status_code, 200)
+
+    def test_api_requires_post(self):
+        self.assertEqual(self.client.get(self.api_url).status_code, 405)
+
+    @override_settings(ASSETS_SELF_SCAN_ENABLED=False)
+    def test_endpoints_return_404_when_disabled(self):
+        self.assertEqual(self.download().status_code, 404)
+        self.assertEqual(self.post_capture('anything', self.payload()).status_code, 404)

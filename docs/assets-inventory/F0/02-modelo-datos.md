@@ -508,6 +508,14 @@ Ticket de un solo uso para que el usuario escanee un equipo que tiene asignado (
 - Cancelación: `POST /assets/my-assets/scan-status/<ticket_id>/cancel/`, con sesión y CSRF, solo para un ticket pendiente propio (409 `not_pending` si ya terminó).
 - Auditoría: `issue_scan_ticket` al emitir, `self_capture` al capturar y `denied` en cada rechazo, persistida aunque la captura haga rollback.
 
+### 7.4.1 Contrato de alta y traslado por escaneo (P-17)
+
+- Descarga del script: `POST /assets/my-assets/register-scan/`, con sesión y CSRF. Exige `ownership_confirmed` (`1`, `on` o `true`); sin él responde 400 `ownership_not_confirmed` y queda `denied`. Emite un ticket `register` y descarga `register-scan.cmd` con las cabeceras `X-Scan-Ticket-Id`, `X-Scan-Status-Url` y `X-Scan-Cancel-Url`. Con `Accept: application/json` los errores vuelven en JSON; si no, redirige a My Assets con el mensaje.
+- Endpoint: `POST /assets/api/register-scan/`, exento de CSRF y autenticado solo por el ticket `register` (`Authorization: Bearer <ticket>`). Un ticket `self_scan` responde 401 `invalid_ticket`.
+- Payload: los campos técnicos de 7.2 sin `asset_id` (si viene, 400 `invalid_payload`), más `is_virtual_machine` (booleano), `device_type` (chasis: `laptop`, `desktop`, `all_in_one`, `tablet`, `mini_pc` u `other`) y `peripherals` (lista de `{kind, name, manufacturer, serial_number}`, máximo 50; `kind` entre `monitor`, `keyboard`, `mouse`, `dock`, `printer`, `webcam`, `headset` u `other`).
+- Respuesta: `status` (`registered`, `assigned`, `updated` o `awaiting_confirmation`), `asset_id`, `current_holder` (nombre de A, solo en `awaiting_confirmation`), `alert` (`retired`, `discontinued`, `maintenance` o `inactive`), `updated_fields`, `missing_fields`, `errors` y `error_code`. Los errores usan el formato de 7.4.
+- Script `register-scan-1.0`: repite la advertencia de propiedad; detecta máquina virtual por fabricante, modelo y BIOS y la envía para que el servidor la rechace y la audite; lee el chasis de `Win32_SystemEnclosure`; lee monitores externos (`WmiMonitorID`, sin la pantalla interna), teclados, mouse y cámaras USB o Bluetooth (sin los integrados) e impresoras USB. No detecta docks ni audífonos. Si falla la lectura de periféricos o chasis, el escaneo sigue.
+
 ### 7.5 `AssetTransfer` (P-17)
 
 Traslado por escaneo de un equipo asignado a otro usuario (A) hacia quien escanea. Se crea solo al confirmar.

@@ -15,7 +15,16 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
-from assets import capture_script, forms, permissions, reports, selectors, self_scan_script, services
+from assets import (
+    capture_script,
+    forms,
+    permissions,
+    register_scan_script,
+    reports,
+    selectors,
+    self_scan_script,
+    services,
+)
 from assets.models import (
     Asset,
     AssetAssignment,
@@ -696,6 +705,25 @@ def _self_scan_error(code, message, status):
     )
 
 
+def _scan_ticket_error(request, exc):
+    if 'application/json' in request.headers.get('Accept', ''):
+        return _self_scan_error(exc.code, str(exc), exc.status)
+    if exc.status == 404:
+        raise Http404(str(exc))
+    messages.error(request, str(exc))
+    return redirect('assets:my_assets')
+
+
+def _scan_script_response(script, filename, ticket):
+    response = HttpResponse(script, content_type='application/octet-stream')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    response['X-Scan-Ticket-Id'] = str(ticket.pk)
+    response['X-Scan-Status-Url'] = reverse('assets:my_asset_scan_status', args=[ticket.pk])
+    response['X-Scan-Cancel-Url'] = reverse('assets:my_asset_scan_cancel', args=[ticket.pk])
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
 @login_required(login_url='/home/')
 @require_POST
 def my_asset_scan(request, assignment_id):
@@ -706,24 +734,28 @@ def my_asset_scan(request, assignment_id):
     try:
         ticket, token = services.issue_scan_ticket(request.user, assignment, request=request)
     except services.SelfScanError as exc:
-        if 'application/json' in request.headers.get('Accept', ''):
-            return _self_scan_error(exc.code, str(exc), exc.status)
-        if exc.status == 404:
-            raise Http404(str(exc))
-        messages.error(request, str(exc))
-        return redirect('assets:my_assets')
+        return _scan_ticket_error(request, exc)
     script = self_scan_script.build_scan_script(
         request.build_absolute_uri(reverse('assets:api_self_scan')),
         token,
         assignment.asset_id,
     )
-    response = HttpResponse(script, content_type='application/octet-stream')
-    response['Content-Disposition'] = f'attachment; filename="scan-{assignment.asset_id}.cmd"'
-    response['X-Scan-Ticket-Id'] = str(ticket.pk)
-    response['X-Scan-Status-Url'] = reverse('assets:my_asset_scan_status', args=[ticket.pk])
-    response['X-Scan-Cancel-Url'] = reverse('assets:my_asset_scan_cancel', args=[ticket.pk])
-    response['Cache-Control'] = 'no-store'
-    return response
+    return _scan_script_response(script, f'scan-{assignment.asset_id}.cmd', ticket)
+
+
+@login_required(login_url='/home/')
+@require_POST
+def my_asset_register_scan(request):
+    confirmado = request.POST.get('ownership_confirmed', '').lower() in ('1', 'on', 'true')
+    try:
+        ticket, token = services.issue_register_ticket(request.user, confirmado, request=request)
+    except services.SelfScanError as exc:
+        return _scan_ticket_error(request, exc)
+    script = register_scan_script.build_register_script(
+        request.build_absolute_uri(reverse('assets:api_register_scan')),
+        token,
+    )
+    return _scan_script_response(script, 'register-scan.cmd', ticket)
 
 
 @login_required(login_url='/home/')
@@ -768,6 +800,31 @@ def api_self_scan(request):
             'asset_id': asset.pk,
             'updated_fields': result['updated_fields'],
             'missing_fields': result['missing_fields'],
+            'errors': [],
+            'error_code': None,
+        }
+    )
+
+
+@csrf_exempt
+@require_POST
+def api_register_scan(request):
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        payload = None
+    try:
+        outcome, asset, info = services.register_scan_capture(_bearer_token(request), payload, request=request)
+    except services.SelfScanError as exc:
+        return _self_scan_error(exc.code, str(exc), exc.status)
+    return JsonResponse(
+        {
+            'status': outcome,
+            'asset_id': asset.pk,
+            'current_holder': info['current_holder'],
+            'alert': info['alert'],
+            'updated_fields': info['updated_fields'],
+            'missing_fields': info['missing_fields'],
             'errors': [],
             'error_code': None,
         }
