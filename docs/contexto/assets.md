@@ -328,7 +328,7 @@ Permite que el empleado actualice la ficha técnica de su propio computador o ta
 - **Estado** ([scan_ticket_status](../../app/assets/selectors.py#L760)): devuelve `status`, `error_code`, `message`, `updated_fields`, `serials`, `hint`, `expires_at`, `seconds_left` y `finished`. Un pendiente vencido se informa como `expired` aunque no se haya marcado todavía.
 - **My Assets** ([my_assets.html](../../app/templates/assets/my_assets.html)):
   - Con un ticket pendiente, el botón queda en "Waiting for scan…" deshabilitado con "Cancel scan", también al recargar ([my_assets.html:205](../../app/templates/assets/my_assets.html#L205)).
-  - Consulta el estado cada 3 segundos. Al capturar, el modal "Scan completed" redirige a los 10 segundos al detalle del activo con `?tab=technical` ([views.py:377](../../app/assets/views.py#L377)); "Stay here" cancela la redirección. Al rechazar o vencer, un modal de error muestra el motivo sin redirigir; en `serial_mismatch` compara ambos seriales.
+  - Consulta el estado cada 3 segundos. Al capturar, el modal "Scan completed" redirige a los 10 segundos al detalle del activo con `?tab=technical` ([views.py:377](../../app/assets/views.py#L377)); "Stay here" o la X cancelan la redirección. Al rechazar o vencer, un modal de error muestra el motivo sin redirigir; en `serial_mismatch` compara ambos seriales.
 - **Detalle del activo**: la ayuda del agente ("Get System Data / Update Data") solo la ven quienes administran activos. El usuario con el equipo asignado ve en su lugar un enlace a My Assets para usar el autoescaneo ([views.py:367](../../app/assets/views.py#L367)).
 
 | Código | Caso |

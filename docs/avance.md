@@ -10,6 +10,7 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
 - La migración `0011` no se ha aplicado a la base local; se aplica con el próximo `docker compose up`.
 - La captura envía marca y modelo (solo llenan campos vacíos) y la ficha y su PDF muestran tipo de equipo y periféricos (entrada del 2026-12-23).
+- Los 5 modales de My Assets tienen el formato estándar del sistema (entrada del 2026-12-23).
 - Siguiente: prueba manual en Windows de P-15, P-17 y P-18 con el checklist (UAT-45 a UAT-85), y después regenerar las guías `.docx`.
 
 ## Pendientes
@@ -23,6 +24,14 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · My Assets: modales con el formato estándar
+
+- **Qué se hizo:** "Scan a computer", el resultado del registro, "Scan completed", "Scan rejected" y "Dispute transfer" pasan del estilo propio (sin encabezado, 400 px, ícono de color) al modal estándar de Bootstrap, como "Get System Data": encabezado con título y X, cuerpo y pie con "Cancel"/"Close" en `btn-danger` y la acción en `btn-primary`. La casilla de propiedad ahora es un `form-check` con etiqueta enlazada, dentro de un recuadro gris; antes se salía del margen. Se quitaron el CSS y los íconos SVG que ya no se usan. En "Scan completed", cerrar con la X o con "Stay here" detiene la cuenta regresiva (evento `hide.bs.modal`).
+- **Verificación:** capturas en el navegador de "Scan a computer", del resultado del registro y de "Dispute transfer". "Scan completed" y "Scan rejected" no se vieron, porque el usuario local no tiene un equipo asignado que se pueda escanear. Pruebas: proyecto completo, 557 OK.
+- **Archivos:** `app/templates/assets/my_assets.html`; `docs/contexto/assets.md`; F0 `03`; `docs/especificacion.md`; este archivo.
+- **Decisiones:** Paulo eligió el formato estándar del sistema para los 5 modales de la página, no solo para "Scan a computer".
+- **Siguiente:** prueba manual en Windows y en el navegador (UAT-45 a UAT-85), donde se ven también "Scan completed" y "Scan rejected".
 
 ## 2026-12-23 · P-17, bloque P17-7 (documentación y UAT)
 
