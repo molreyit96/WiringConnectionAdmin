@@ -1,7 +1,7 @@
 # F0 · Permisos, reglas de negocio y flujos
 
 **Relacionado:** `01-alcance-y-decisiones.md`, `02-modelo-datos.md`  
-**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15 y P-16
+**Estado:** Actualizado con decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15, P-16 y P-18
 
 ## 1. Matriz de permisos
 
@@ -31,6 +31,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 | Reportes | Todos | Su localización exacta, sin costo | Su localización exacta, sin costo | No | Según permiso, sin costo |
 | Exportar PDF/Excel | Todos | Su localización exacta, sin costo | Su localización exacta, sin costo | No | Según permiso, sin costo |
 | "Mis activos" | Sí | Sí | Sí | Sí, solo propios | Sí, solo propios |
+| Ver software instalado de computadores/tablets (P-18) | Sí, todos | Solo los asignados a sí mismo | Solo los asignados a sí mismo | Solo los asignados a sí mismo | Solo los asignados a sí mismo; con flag de admin, todos |
 | Escanear su equipo asignado (ficha técnica, P-15) | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo | Sí, solo los asignados a sí mismo |
 
 ### Reglas de implementación
@@ -48,6 +49,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - El endpoint del agente exige token de dispositivo activo y revocable.
 - El autoescaneo (P-15) no da permisos sobre activos ajenos: el ticket se emite y se valida contra una asignación activa del propio empleado. Ni siquiera un admin puede emitir tickets para equipos que no tiene asignados; para eso usa el agente de P-06.
 - Las denegaciones del autoescaneo se auditan fuera de la transacción de captura, para que el rollback no las borre.
+- El software instalado (P-18) se filtra en servidor: el selector devuelve una lista vacía sin permiso, la pestaña no se dibuja y los nombres de programas se quitan del historial y del PDF técnico. Ver la ficha de un equipo no basta para ver su software.
 
 ## 2. Reglas de negocio por requerimiento
 
@@ -88,6 +90,15 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - Exportable a PDF.
 - No expone costo a perfiles no autorizados.
 
+#### RF-04 · Software instalado (P-18)
+
+- Los dos scripts de Windows, la captura de TI (P-06) y el autoescaneo (P-15), leen el software instalado del registro (claves `Uninstall` de HKLM 64 y 32 bits y de HKCU). Descartan componentes del sistema, parches y duplicados. No se usa `Win32_Product`.
+- Cada captura reemplaza la lista del equipo. Si la captura no trae software o la lectura falla en el equipo, se conserva la lista anterior; una lista vacía la borra.
+- Los textos largos se recortan en vez de rechazar la captura; más de 1500 programas sí la rechaza.
+- **Quién lo ve:** superadmin, admin (también con solo lectura) y `is_staff` ven el software de todos los computadores y tablets. Cualquier otro usuario lo ve solo en el equipo que tiene asignado hoy (asignación sin `returned_at`). Managers y supervisores no ven el software de los equipos de su localización. Al registrar la devolución, el empleado deja de verlo.
+- **Pestaña "Software":** en el detalle de computadores y tablets, entre Technical y History. Muestra el total de programas, la fecha y el origen de la última captura, un buscador por nombre, versión o fabricante y una tabla Name, Version, Publisher e Installed de 10 filas por página.
+- **Historial:** `AssetVersion` y la auditoría guardan solo un resumen (total, agregados y quitados, hasta 50 nombres; `02-modelo-datos.md` §4.7). History y el PDF técnico ocultan ese resumen a quien no puede ver el software; lo guardado no cambia.
+
 ### RF-05 · Captura automática
 
 - La interfaz "Get System Data" muestra el estado del agente o las instrucciones de captura; no ejecuta hardware desde el navegador.
@@ -96,7 +107,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - El token es por usuario/dispositivo, se guarda hasheado y es revocable.
 - Al emitirlo se elige el vencimiento: 7, 30 (por defecto) o 90 días, o `Never`. Un token vencido responde 401 y aparece como `Expired` en Capture devices; para seguir capturando se usa **Renew token** en ese dispositivo (también para uno revocado): genera un token nuevo con el vencimiento elegido, conserva el identificador del equipo e invalida el anterior.
 - Solo un administrador de activos (`can_manage_assets`) puede emitir, renovar o revocar tokens; el servicio lo verifica y audita el intento denegado, aunque se llame fuera de la vista.
-- Payload permitido: `asset_id` opcional, `hostname`, `os_name`, `os_version`, `architecture`, `processor`, `cores`, `threads`, `ram_total_mb`, `disks[]`, `gpu`, `mac_addresses[]`, `serial_number`, `captured_at`, `agent_version`.
+- Payload permitido: `asset_id` opcional, `hostname`, `os_name`, `os_version`, `architecture`, `processor`, `cores`, `threads`, `ram_total_mb`, `disks[]`, `gpu`, `mac_addresses[]`, `serial_number`, `captured_at`, `agent_version` y `software[]` (P-18, ver RF-04).
 - El endpoint no acepta `inventory_number` ni campos de costo.
 - Si `asset_id` existe, actualiza ese activo.
 - Si no hay `asset_id` pero el serial coincide, actualiza el activo existente.
@@ -120,6 +131,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - El activo lo define el ticket: si el payload trae `asset_id` y no coincide, se rechaza.
 - Nunca crea activos ni modifica `inventory_number`, costo, `serial_number`, estado, bodega ni asignación.
 - Los campos vacíos o ausentes del payload no borran los valores existentes de la ficha.
+- También reemplaza la lista de software con las reglas de RF-04 (P-18), con origen `self_scan`. Un escaneo rechazado no la toca.
 - Todo intento consume el ticket, sea exitoso o rechazado. Tras un rechazo el usuario genera otro.
 - Origen de la ficha y de la versión: `self_scan`. Auditoría de emisión, captura y denegación con usuario, activo, IP, fecha y `agent_version`.
 - Los usuarios solo móviles no tienen enlace a My Assets en la app móvil; queda fuera de alcance por ahora.
@@ -182,6 +194,7 @@ La fuente de roles es `Employee`: `is_superAdmin`, `is_admin`, `is_manager`, `is
 - No muestra costo, proveedor ni datos administrativos.
 - No permite editar inventario ni reasignar.
 - Única acción de escritura permitida: el autoescaneo de la ficha técnica de sus propios computadores/tablets asignados (P-15). No modifica inventario, costo, estado ni asignación.
+- En el detalle de sus computadores/tablets asignados ve la pestaña "Software" con el software instalado (P-18). Deja de verla al devolver el equipo.
 - Legible en escritorio y móvil.
 
 ### RF-12 · Roles y costo
@@ -270,6 +283,7 @@ Ficha de activo > "Get System Data"
   -> Devuelve asset_id, created, updated_fields, missing_fields, errors
   -> Usuario revisa, corrige y registra número de inventario
   -> Guarda
+  -> Si trae software: reemplaza la lista del equipo y guarda solo un resumen en la versión (P-18)
   -> Auditoría agent_capture + versión
   -> Si agente no disponible: mensaje y entrada manual
 ```
@@ -397,6 +411,7 @@ My Assets (escritorio) > fila de computador/tablet asignado > "Scan this compute
   -> POST /assets/api/self-scan/ con Bearer <ticket>
   -> Servidor revalida ticket, usuario, asignación y serial; marca el ticket como usado
   -> Si es válido: actualiza ComputerAssetDetail sin borrar campos con valor
+     + reemplaza el software si llegó (P-18)
      + AssetVersion (self_scan) + auditoría self_capture
   -> Si no: rechazo con motivo y código (p. ej. serial_mismatch, P-16) + auditoría denied persistida
   -> La consola muestra el resultado
@@ -470,7 +485,7 @@ Sidebar > Asset Inventory
 +----------------------------------------------------------------------------------+
 | Asset INV-001 · Laptop Dell 5420                         [Edit] [Assign] [More] |
 +----------------------------------------------------------------------------------+
-| General | Technical | Assignment | History | Cost* | Photos                      |
+| General | Technical | Software** | Assignment | History | Cost* | Photos         |
 +----------------------------------------------------------------------------------+
 | Status: Available      Warehouse: Central        Location: Main Office           |
 | Serial: SN123          Inventory: INV-001        Category: Computer              |
@@ -478,6 +493,7 @@ Sidebar > Asset Inventory
 +----------------------------------------------------------------------------------+
 | Technical: OS, CPU, RAM, Disk, GPU, MAC, Capture source/date                     |
 | * Cost tab visible only with is_asset_cost_manager                               |
+| ** Software tab only for admins and the current assignee (P-18)                  |
 +----------------------------------------------------------------------------------+
 ```
 

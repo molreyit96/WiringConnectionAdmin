@@ -4,19 +4,20 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 
 ## Estado actual
 
-- Rama `feature/asset-inventory`, al día con el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
+- Rama `feature/asset-inventory`; los commits de P-18 todavía no están en el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
 - En curso: P-17, que es el alta y traslado de equipos por escaneo y el código de inventario posterior. Las 26 respuestas del cliente están en `docs/assets-inventory/F0/07-p17-respuestas-cliente.md`, todas cerradas.
-- Inventario de software (P-18): pasos 1 a 5 de 7 hechos (modelo, servidor, scripts, permiso de lectura y pestaña "Software"). Sigue el paso 6 (documentación).
+- Inventario de software (P-18): pasos 1 a 6 de 7 hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software" y documentación). Sigue el paso 7 (casos UAT).
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
-- Siguiente: pasos 5 a 7 del software; después, documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
+- Siguiente: paso 7 del software; después, documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
 
 ## Pendientes
 
 - **Claude, software (P-18):**
-  - paso 6: documentación en `docs/contexto/assets.md`, F0 `02`, `03` y `06` (P-18) y las guías de `docs/guias/assets/`; incluir la pestaña "Software" y el filtro del resumen en History y en el PDF;
-  - paso 7: casos UAT nuevos.
+  - paso 7: casos UAT nuevos;
+  - guías: regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software". Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
 - **Prueba manual en Windows:** en la misma sesión, el software con los dos scripts, la pestaña "Software", "Cancel scan" y UAT-45 a UAT-57. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
 - **Claude, P-17:** documentar la decisión en `01` y `06` de F0, ajustar P-15, D-05, la regla de asignación y la matriz de permisos, cerrar P-07 y armar el plan por bloques.
+- **Claude, contexto:** en `docs/contexto/assets.md`, las referencias a `services.py` y `views.py` de las secciones de captura y autoescaneo están corridas unas 40 líneas. Los enlaces a `models.py` ya se corrigieron en el paso 6 de P-18.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
 - **Cliente, no bloqueantes:** P-05, P-08 a P-12 y P-14 en `docs/assets-inventory/F0/06-pendientes-y-aprobacion.md`.
@@ -24,6 +25,22 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-22 · Inventario de software, paso 6 (P-18)
+
+- **Qué se hizo:** documentación del software instalado. No se tocó código.
+  - `docs/contexto/assets.md`: pestaña "Software", modelo `ComputerSoftware`, fila de permisos, campo `software[]` de la captura, `Read-Software`, autoescaneo y riesgos 18 (hereda los riesgos 1, 15 y 16) y 19 (nombres de programas sin filtrar en `AssetAuditLog.after`).
+  - F0 `02`: §4.7 `ComputerSoftware`, notas en §4.3, §4.6 y §8.1, payload de §7.2 y §7.4, migración `0008` y diagrama.
+  - F0 `03`: fila de la matriz, regla de implementación, RF-04 · Software instalado, RF-05, RF-11, flujos 3.2 y 3.11 y wireframe 5.2.
+  - F0 `06`: P-18 como decisión cerrada, HTTPS y acta.
+  - Guías `.md` en español e inglés: subsección "Ver el software instalado" y resumen en History para el administrador; pestaña, escaneo y pregunta frecuente para el empleado; aclaración de visibilidad para supervisor y gerente.
+- **Archivos:** los cuatro de arriba y los 8 `.md` de `docs/guias/assets/`. Proyecto completo: 384 pruebas OK.
+- **Decisiones:**
+  - Solo se actualizaron los `.md` de las guías. Los `.docx` y las capturas quedan pendientes porque necesitan la skill `guia-usuario`.
+  - Se corrigieron los enlaces a `models.py` del contexto, que la `ComputerSoftware` desplazó 24 líneas. Los de `services.py` y `views.py` quedan como pendiente.
+  - En F0 `02` y `03` el estado ahora lista P-15 y P-18; `02` no listaba P-15 aunque ya lo documentaba.
+  - No consta en el repo si P-18 lo pidió el cliente; F0 `06` no dice quién lo decidió.
+- **Siguiente:** paso 7, casos UAT nuevos en F0 `05`.
 
 ## 2026-12-22 · Inventario de software, paso 5 (P-18)
 

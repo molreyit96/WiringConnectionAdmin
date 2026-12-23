@@ -2,7 +2,7 @@
 
 **App:** `assets`  
 **Base de datos:** PostgreSQL  
-**Estado:** Actualizada con decisiones P-01, P-02, P-03, P-04, P-06 y P-13  
+**Estado:** Actualizada con decisiones P-01, P-02, P-03, P-04, P-06, P-13, P-15 y P-18  
 **Relacionado:** `01-alcance-y-decisiones.md`
 
 ## 1. Convenciones
@@ -30,6 +30,7 @@ Warehouse 1---N Asset (bodega actual)
 Warehouse 1---N Warehouse (parent/children; subbodegas)
 Warehouse 1---N WarehouseMovement
 Asset 1---1 ComputerAssetDetail
+Asset 1---N ComputerSoftware (P-18)
 Asset 1---1 VehicleDetail
 Asset 1---1 UniformDetail
 Asset 1---N AssetPhoto
@@ -190,7 +191,7 @@ Ficha técnica de equipo de cómputo o tablet. Es la tabla destino del endpoint 
 | `capture_source` | CharField(20), choices | `manual`, `agent`, `import`, `self_scan` (P-15) |
 | `captured_at` | DateTimeField | Opcional; fecha reportada por el agente |
 | `received_at` | DateTimeField | Opcional; fecha de recepción en el servidor |
-| `raw_payload` | JSONField | Payload original del agente |
+| `raw_payload` | JSONField | Payload original del agente, sin la lista `software` (P-18) |
 | `updated_at` | DateTimeField | Auditoría |
 | `updated_by` | FK `User` | Auditoría |
 
@@ -255,12 +256,35 @@ Historial de versiones de ficha técnica y auditoría de upgrades.
 | `asset` | FK `Asset` | `CASCADE`, obligatorio |
 | `version_number` | PositiveIntegerField | Consecutivo por activo |
 | `snapshot` | JSONField | Copia de la ficha al momento |
-| `changed_fields` | JSONField | Campos modificados |
+| `changed_fields` | JSONField | Campos modificados. En capturas con software, la clave `software` guarda solo un resumen (P-18, ver 4.7) |
 | `source` | CharField(20), choices | `manual`, `agent`, `upgrade`, `import`, `self_scan` (P-15) |
 | `created_at` | DateTimeField | Auditoría |
 | `created_by` | FK `User` | Auditoría |
 
 **Restricción:** `UniqueConstraint(asset, version_number)`.
+
+### 4.7 `ComputerSoftware` (P-18)
+
+Software instalado en un computador o tablet, tal como lo reportó la última captura.
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `asset` | FK `Asset` | `CASCADE`, obligatorio; `related_name='software_items'` |
+| `name` | CharField(255) | Obligatorio |
+| `version` | CharField(100) | Opcional |
+| `publisher` | CharField(255) | Opcional |
+| `install_date` | DateField | Opcional; el agente la envía como `AAAAMMDD` o `AAAA-MM-DD` |
+| `capture_source` | CharField(20), choices | Mismas opciones que `ComputerAssetDetail.capture_source`; en la práctica `agent` o `self_scan` |
+| `captured_at` | DateTimeField | Fecha reportada por la captura |
+
+**Orden:** `name`, `version`, `id`. **Índices:** `(asset, name)` y `name`.
+
+**Reglas:**
+
+- Se usa un modelo propio y no un campo JSON, para poder buscar y reportar por programa.
+- Cada captura que trae `software` reemplaza la lista completa del equipo; una lista vacía la deja vacía. Si la captura no trae el campo, o la lectura falló en el equipo (`null`), se conserva la lista anterior.
+- `AssetVersion.changed_fields.software` y `AssetAuditLog.after.software` guardan solo un resumen: `count`, `added_count`, `removed_count` y hasta 50 nombres agregados y quitados (`added`, `removed`). `before.software_count` guarda el total anterior.
+- Los nombres de programas del historial se ocultan al mostrarlos a quien no puede ver el software (03 · RF-04, P-18); lo guardado no cambia.
 
 ## 5. Asignaciones y movimientos
 
@@ -429,7 +453,8 @@ Token revocable por usuario y dispositivo para el agente externo.
 
 - Endpoint: `POST /assets/api/capture/`.
 - Autenticación: `Authorization: Bearer <token>`; el token se valida contra `CaptureDevice.token_hash`; un token vencido (`expires_at` pasado) responde 401 igual que uno revocado.
-- Payload: `asset_id` opcional, `hostname`, `os_name`, `os_version`, `architecture`, `processor`, `cores`, `threads`, `ram_total_mb`, `disks[]`, `gpu`, `mac_addresses[]`, `serial_number`, `captured_at`, `agent_version`.
+- Payload: `asset_id` opcional, `hostname`, `os_name`, `os_version`, `architecture`, `processor`, `cores`, `threads`, `ram_total_mb`, `disks[]`, `gpu`, `mac_addresses[]`, `serial_number`, `captured_at`, `agent_version` y `software[]` (P-18).
+- `software[]` (P-18): lista de objetos `name`, `version`, `publisher` e `install_date`. Más de 1500 programas rechaza la captura. Los textos largos se recortan al largo del campo en vez de rechazarla; se descartan las entradas sin nombre o que no son objeto, y los duplicados de nombre y versión sin distinguir mayúsculas. Una fecha con otro formato queda vacía. Reemplaza la lista según 4.7.
 - No se acepta `inventory_number` ni campos de costo desde el agente.
 - Si `asset_id` existe, actualiza ese activo.
 - Si no hay `asset_id` pero el `serial_number` coincide con un activo existente, actualiza ese activo.
@@ -471,6 +496,7 @@ Ticket de un solo uso para que el usuario escanee un equipo que tiene asignado.
 - Serial: si el activo tiene `serial_number`, el detectado debe coincidir (normalizado); los seriales genéricos nunca coinciden. Si el activo no tiene serial registrado, se rechaza con `error_code=serial_missing`. Un serial distinto se rechaza con `error_code=serial_mismatch` y un mensaje con ambos seriales; uno genérico, con `error_code=serial_generic` (P-16).
 - Nunca crea activos ni modifica `Asset` (inventario, serial, costo, estado, bodega) ni la asignación.
 - Solo actualiza campos de `ComputerAssetDetail` que lleguen con valor; los vacíos no borran.
+- El software se reemplaza con las reglas de 4.7 y origen `self_scan`; un escaneo rechazado no lo toca (P-18).
 - Respuesta: `asset_id`, `updated_fields`, `missing_fields`, `errors`, `error_code`. Códigos: 200 éxito, 400 payload inválido, 401 ticket inválido/vencido/usado, 403 asignación o serial no válidos, 404 función deshabilitada.
 - Estado para la espera de My Assets: `GET /assets/my-assets/scan-status/<ticket_id>/`, con sesión y solo para tickets del propio usuario (404 en otro caso). Devuelve `status` (`pending`, `captured`, `rejected`, `expired`, `cancelled`), `error_code`, `message`, `updated_fields`, `serials` y `hint` (solo en rechazos por serial) y `expires_at`.
 - Cancelación: `POST /assets/my-assets/scan-status/<ticket_id>/cancel/`, con sesión y CSRF, solo para un ticket pendiente propio (409 `not_pending` si ya terminó).
@@ -488,7 +514,7 @@ Bitácora explícita de operaciones relevantes.
 | `entity_id` | CharField(64) | ID afectado |
 | `action` | CharField(40) | `create`, `update`, `assign`, `unassign`, `return`, `replacement`, `discontinue`, `retire`, `cost_change`, `agent_capture`, `revoke_token`, `denied`, `issue_scan_ticket`, `self_capture` y `cancel_scan_ticket` (P-15) |
 | `before` | JSONField | Valores anteriores |
-| `after` | JSONField | Valores nuevos |
+| `after` | JSONField | Valores nuevos. En capturas con software, solo el resumen de 4.7 (P-18) |
 | `reason` | CharField(250) | Opcional |
 | `user` | FK `User` | `SET_NULL` |
 | `capture_device` | FK `CaptureDevice` | Opcional |
@@ -517,6 +543,7 @@ Bitácora explícita de operaciones relevantes.
 3. `assets.0003_seed_catalogs`: datos semilla de categorías (una por `kind`) y bodegas iniciales (`CENTRAL` y `DISCONTINUED`). La `0002` real añade `ConsumableMovement.direction`.
 
 4. `assets.XXXX_capture_ticket` (P-15): modelo `CaptureTicket`, choice `self_scan` en `ComputerAssetDetail.capture_source` y `AssetVersion.source`, choices de auditoría y FK `AssetAuditLog.capture_ticket`. Solo esquema, sin data migration.
+5. `assets.0008_computersoftware` (P-18): modelo `ComputerSoftware`. Solo esquema, sin data migration. Las migraciones de P-17 empiezan en la `0009`.
 
 No se crean migraciones para `Locations.parent` ni para `Employee.termination_date`.
 

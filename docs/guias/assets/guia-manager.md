@@ -77,6 +77,8 @@ El registro original sigue visible en el historial.
 - **TECHNICAL**: datos técnicos, solo en computadores y tablets.
 - **HISTORY**: versiones y cambios.
 
+En los computadores y tablets asignados a usted aparece además la pestaña **SOFTWARE**, con los programas instalados. En los demás equipos de su localización no aparece.
+
 ![Listado de activos](img/manager/manager-02-asset-list.png)
 
 ![Ficha de un activo disponible](img/manager/manager-03-asset-detail.png)
@@ -433,7 +435,7 @@ El listado **Consumables** también tiene sus propios botones de exportación, p
 
 1. Abra **Asset Inventory** › **People** y haga clic en **My Assets**.
 
-**Resultado esperado:** ve sus activos actuales y anteriores. Si no tiene ninguno, aparece *You have no assigned assets.* Si tiene un computador o tablet asignado, desde aquí puede escanearlo con **Scan this computer**. Ese proceso se explica en la guía del empleado.
+**Resultado esperado:** ve sus activos actuales y anteriores. Si no tiene ninguno, aparece *You have no assigned assets.* Si tiene un computador o tablet asignado, desde aquí puede escanearlo con **Scan this computer**. Ese proceso se explica en la guía del empleado. En la ficha de ese equipo, la pestaña **SOFTWARE** muestra los programas instalados.
 
 ![Mis activos](img/manager/manager-27-my-assets.png)
 

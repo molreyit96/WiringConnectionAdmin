@@ -202,6 +202,26 @@ The **GET SYSTEM DATA / UPDATE DATA** button shows the status of your user's cap
 |---|---|
 | *Enter a valid JSON.* in **Disks** or **Mac addresses** | Write the list with square brackets and quotes, as in the example in step 3 |
 
+### View installed software
+
+**When to use it:** to check which programs are installed on a computer or tablet.
+
+1. Open the computer or tablet record and click the **SOFTWARE** tab, between **TECHNICAL** and **HISTORY**.
+2. At the top you see the number of programs and the date and source of the last capture: **Agent** or **Self scan**.
+3. To find a program, type its name, version or publisher in **Search** and click **FILTER**. **CLEAR** removes the search.
+
+**Expected result:** the table shows **Name**, **Version**, **Publisher** and **Installed**, 10 rows per page.
+
+**Rules:**
+- The list is sent by the IT agent (task 16) and by the scan the user runs from **My Assets**. It cannot be edited by hand.
+- Each capture replaces the whole list. If the computer could not read its programs, the previous list is kept.
+- Only administrators and the employee who has the device assigned see this tab. Managers and supervisors do not see it on the devices at their location.
+
+| Message | What it means | What to do |
+|---|---|---|
+| *No software has been captured yet.* | The device has not been captured since the system started storing software | Capture it with a file downloaded now: the IT agent or **Scan this computer**. Files downloaded earlier do not send the software. |
+| *No programs match "…".* | The search found no programs | Check what you typed or click **CLEAR** |
+
 ---
 
 ## 6. Move an asset between warehouses
@@ -265,6 +285,8 @@ The **GET SYSTEM DATA / UPDATE DATA** button shows the status of your user's cap
 3. On the **HISTORY** tab, **Version history** shows each version of the asset, with the fields that changed and their source: **Manual**, **Self scan** or the agent. The **Current** label marks the latest version.
 
 **Assignment history**, **Warehouse movements** and **Version history** each have their own pages of 10 rows. Changing the page of one does not change the others, and paging the versions keeps the **HISTORY** tab open.
+
+When a capture includes software, the version shows a summary: number of programs, how many were added and removed, and their names (up to 50). Only people who can see the **SOFTWARE** tab see that summary; everyone else does not see that part, in the technical sheet PDF either.
 
 ![Audit trail](img/administrador/admin-25-audit-serial-mismatch.png)
 

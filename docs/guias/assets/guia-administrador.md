@@ -200,6 +200,26 @@ El botón **GET SYSTEM DATA / UPDATE DATA** muestra el estado del agente de capt
 |---|---|
 | *Enter a valid JSON.* en **Disks** o **Mac addresses** | Escriba la lista con corchetes y comillas, como en el ejemplo del paso 3 |
 
+### Ver el software instalado
+
+**Cuándo se usa:** para revisar qué programas tiene instalados un computador o tablet.
+
+1. Abra la ficha del computador o tablet y haga clic en la pestaña **SOFTWARE**, entre **TECHNICAL** y **HISTORY**.
+2. Arriba ve el total de programas y la fecha y el origen de la última captura: **Agent** o **Self scan**.
+3. Para buscar un programa, escriba en **Search** el nombre, la versión o el fabricante y haga clic en **FILTER**. **CLEAR** quita la búsqueda.
+
+**Resultado esperado:** la tabla muestra **Name**, **Version**, **Publisher** e **Installed**, de 10 en 10.
+
+**Reglas:**
+- La lista la envían el agente de TI (tarea 16) y el escaneo que el usuario hace desde **My Assets**. No se edita a mano.
+- Cada captura reemplaza la lista completa. Si el equipo no pudo leer sus programas, se conserva la lista anterior.
+- La pestaña solo la ven los administradores y el empleado que tiene el equipo asignado. Los gerentes y supervisores no la ven en los equipos de su localización.
+
+| Mensaje | Qué significa | Qué hacer |
+|---|---|---|
+| *No software has been captured yet.* | El equipo no se ha capturado desde que el sistema guarda el software | Capture el equipo con un archivo descargado ahora: el agente de TI o **Scan this computer**. Los archivos descargados antes no envían el software. |
+| *No programs match "…".* | La búsqueda no encontró programas | Revise lo que escribió o haga clic en **CLEAR** |
+
 ---
 
 ## 6. Trasladar un activo entre bodegas
@@ -261,6 +281,8 @@ El botón **GET SYSTEM DATA / UPDATE DATA** muestra el estado del agente de capt
    - **Warehouse movements**: movimientos de bodega.
    - **Audit**: todas las acciones, con fecha y usuario. Los intentos rechazados aparecen como **Denied**.
 3. En la pestaña **HISTORY**, **Version history** muestra cada versión del activo, con los campos que cambiaron y su origen: **Manual**, **Self scan** o el agente.
+
+Cuando una captura trae software, la versión muestra un resumen: total de programas, cuántos se agregaron y se quitaron y sus nombres (hasta 50). Ese resumen solo lo ven quienes pueden ver la pestaña **SOFTWARE**; los demás no ven esa parte, tampoco en el PDF de la ficha técnica.
 
 ![Auditoría](img/administrador/admin-25-audit-serial-mismatch.png)
 

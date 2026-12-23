@@ -79,6 +79,8 @@ The original record remains visible in the history.
 - **TECHNICAL**: technical data, for computers and tablets only.
 - **HISTORY**: versions and changes.
 
+Computers and tablets assigned to you also show the **SOFTWARE** tab, with the installed programs. It does not appear on the other devices at your location.
+
 ![Asset list](img/manager/manager-02-asset-list.png)
 
 ![Record of an available asset](img/manager/manager-03-asset-detail.png)
@@ -437,7 +439,7 @@ The **Consumables** list also has its own export buttons, for lot balances.
 
 1. Open **Asset Inventory** › **People** and click **My Assets**.
 
-**Expected result:** you see your current and past assets. If you have none, you see *You have no assigned assets.* If you have a computer or tablet assigned, you can scan it from here with **Scan this computer**. That process is explained in the employee guide.
+**Expected result:** you see your current and past assets. If you have none, you see *You have no assigned assets.* If you have a computer or tablet assigned, you can scan it from here with **Scan this computer**. That process is explained in the employee guide. In that device's record, the **SOFTWARE** tab shows the installed programs.
 
 ![My assets](img/manager/manager-27-my-assets.png)
 

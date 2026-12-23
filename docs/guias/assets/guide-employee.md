@@ -58,6 +58,7 @@ Button, menu and field names are written exactly as they appear on screen. Butto
 **Expected result:** only the assets currently assigned to you appear. The record shows:
 - the **GENERAL** tab, with the asset details;
 - the **TECHNICAL** tab, with the technical data (computers and tablets only);
+- the **SOFTWARE** tab, with the installed programs (computers and tablets only). You can search by name, version or publisher. You stop seeing it when you return the device;
 - the **HISTORY** tab, with the change history.
 
 ![My assets in the list](img/empleado/empleado-07-asset-list.png)
@@ -66,7 +67,7 @@ Button, menu and field names are written exactly as they appear on screen. Butto
 
 ## 3. Scan my computer
 
-**When to use it:** when IT or an administrator asks you to update the technical sheet of your computer or tablet: operating system, processor, memory, disks and network.
+**When to use it:** when IT or an administrator asks you to update the technical sheet of your computer or tablet: operating system, processor, memory, disks, network and installed programs.
 
 **Requirements:**
 - You must be using the computer you are going to scan.
@@ -96,7 +97,7 @@ Button, menu and field names are written exactly as they appear on screen. Butto
 - The file works **only once** and expires after **30 minutes**.
 - There can only be one pending scan per device.
 - You can request up to 10 scans per hour.
-- The scan only updates the technical sheet. It does not change the inventory number, the registered serial number or the assignment, and it does not delete data the computer does not report.
+- The scan only updates the technical sheet and the list of installed programs. It does not change the inventory number, the registered serial number or the assignment, and it does not delete data the computer does not report.
 
 **Common problems**
 
@@ -156,6 +157,9 @@ If the scan is rejected, the **Scan rejected** window appears with the reason. C
 
 **Does the scan install anything on my computer?**
 No. The file only reads the device's technical data, sends it once and closes.
+
+**Who can see the programs installed on my computer?**
+You, while the device is assigned to you, and the administrators. Your manager and your supervisor cannot see them.
 
 **Can I scan a coworker's computer?**
 No. You can only scan the devices assigned to you, and only from that same device.

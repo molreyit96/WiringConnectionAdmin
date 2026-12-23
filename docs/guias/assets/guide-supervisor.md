@@ -59,6 +59,8 @@ Button, menu and field names are written exactly as they appear on screen. Butto
 - **TECHNICAL**: technical data, for computers and tablets only.
 - **HISTORY**: versions and changes.
 
+Computers and tablets assigned to you also show the **SOFTWARE** tab, with the installed programs. It does not appear on the other devices at your location.
+
 The record has no edit or handover buttons, only **CLOSE**.
 
 ![Asset list](img/supervisor/supervisor-02-asset-list.png)
@@ -190,6 +192,7 @@ The **Consumables** and **MOVEMENT REPORT** lists also have **EXPORT CSV**, **EX
 1. Open **Asset Inventory** › **People** and click **My Assets**.
 2. Check your current and past assets.
 3. If you have a computer or tablet assigned, the **Technical sheet** column shows **SCAN THIS COMPUTER**. The full process is explained in the employee guide, in the task "Scan my computer".
+4. In the record of your computer or tablet, the **SOFTWARE** tab shows the installed programs.
 
 ![My assets](img/supervisor/supervisor-10-my-assets.png)
 

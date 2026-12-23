@@ -56,6 +56,8 @@ La pantalla del sistema está en inglés. En esta guía los nombres de botones, 
 - **TECHNICAL**: datos técnicos, solo en computadores y tablets.
 - **HISTORY**: versiones y cambios.
 
+En los computadores y tablets asignados a usted aparece además la pestaña **SOFTWARE**, con los programas instalados. En los demás equipos de su localización no aparece.
+
 La ficha no tiene botones de edición ni de entrega; solo **CLOSE**.
 
 ![Listado de activos](img/supervisor/supervisor-02-asset-list.png)
@@ -187,6 +189,7 @@ Los listados **Consumables** y **MOVEMENT REPORT** también tienen botones **EXP
 1. Abra **Asset Inventory** › **People** y haga clic en **My Assets**.
 2. Revise sus activos actuales y anteriores.
 3. Si tiene un computador o tablet asignado, en la columna **Technical sheet** aparece **SCAN THIS COMPUTER**. El proceso completo se explica en la guía del empleado, en la tarea "Escanear mi computador".
+4. En la ficha de su computador o tablet, la pestaña **SOFTWARE** muestra los programas instalados.
 
 ![Mis activos](img/supervisor/supervisor-10-my-assets.png)
 

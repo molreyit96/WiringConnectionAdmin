@@ -57,6 +57,7 @@ La pantalla del sistema está en inglés. En esta guía los nombres de botones, 
 **Resultado esperado:** solo aparecen los activos que tiene asignados ahora. La ficha muestra:
 - la pestaña **GENERAL**, con los datos del activo;
 - la pestaña **TECHNICAL**, con los datos técnicos (solo en computadores y tablets);
+- la pestaña **SOFTWARE**, con los programas instalados (solo en computadores y tablets). Puede buscar por nombre, versión o fabricante. Deja de verla cuando devuelve el equipo;
 - la pestaña **HISTORY**, con el historial de cambios.
 
 ![Mis activos en el listado](img/empleado/empleado-07-asset-list.png)
@@ -65,7 +66,7 @@ La pantalla del sistema está en inglés. En esta guía los nombres de botones, 
 
 ## 3. Escanear mi computador
 
-**Cuándo se usa:** cuando el área de TI o un administrador le pide actualizar la ficha técnica de su computador o tablet: sistema operativo, procesador, memoria, discos y red.
+**Cuándo se usa:** cuando el área de TI o un administrador le pide actualizar la ficha técnica de su computador o tablet: sistema operativo, procesador, memoria, discos, red y programas instalados.
 
 **Requisitos:**
 - Estar usando el computador que va a escanear.
@@ -95,7 +96,7 @@ La pantalla del sistema está en inglés. En esta guía los nombres de botones, 
 - El archivo sirve **una sola vez** y vence a los **30 minutos**.
 - Solo puede haber un escaneo pendiente por equipo.
 - Puede pedir hasta 10 escaneos por hora.
-- El escaneo solo actualiza la ficha técnica. No cambia el número de inventario, el serial registrado ni la asignación, y no borra datos que el equipo no informe.
+- El escaneo solo actualiza la ficha técnica y la lista de programas instalados. No cambia el número de inventario, el serial registrado ni la asignación, y no borra datos que el equipo no informe.
 
 **Errores comunes**
 
@@ -155,6 +156,9 @@ Si el escaneo se rechaza, aparece la ventana **Scan rejected** con el motivo. Ci
 
 **¿El escaneo instala algo en mi computador?**
 No. El archivo solo lee los datos técnicos del equipo, los envía una vez y se cierra.
+
+**¿Quién ve los programas instalados en mi computador?**
+Usted, mientras tenga el equipo asignado, y los administradores. Su gerente y su supervisor no los ven.
 
 **¿Puedo escanear el computador de un compañero?**
 No. Solo puede escanear los equipos asignados a usted, y desde el mismo equipo.
