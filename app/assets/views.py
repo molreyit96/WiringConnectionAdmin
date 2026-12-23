@@ -561,6 +561,8 @@ def transfer_resolve(request, transfer_id):
         else:
             if resuelto.status == 'reverted':
                 messages.success(request, f'Transfer reverted. The computer is assigned again to {transfer.from_name}.')
+            elif resuelto.status == 'closed':
+                messages.success(request, 'Dispute closed. The computer changed hands after the transfer.')
             else:
                 messages.success(request, f'Transfer confirmed. The computer stays with {transfer.to_name}.')
             return redirect('assets:asset_detail', asset_id=transfer.asset_id)

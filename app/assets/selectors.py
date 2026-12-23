@@ -201,6 +201,10 @@ def transfer_for_resolution(transfer_id):
     if transfer:
         transfer.from_name = _employee_name(transfer.from_assignment.employee)
         transfer.to_name = _employee_name(transfer.to_assignment.employee)
+        transfer.changed_hands = not AssetAssignment.objects.filter(
+            pk=transfer.to_assignment_id,
+            returned_at__isnull=True,
+        ).exists()
     return transfer
 
 

@@ -113,6 +113,8 @@
                         <span class="small text-muted">An administrator confirmed the transfer.</span>
                     {% elif transfer.status == 'reverted' %}
                         <span class="small text-muted">An administrator returned it to you.</span>
+                    {% elif transfer.status == 'closed' %}
+                        <span class="small text-muted">An administrator closed the dispute because the computer changed hands.</span>
                     {% endif %}
                 </li>
                 {% endwith %}

@@ -1393,6 +1393,101 @@ class TransferResolutionServiceTests(TransferResolutionFixtures, TestCase):
         self.assertEqual(traslado.status, 'disputed')
 
 
+
+class DisputedTransferScanTests(TransferResolutionFixtures, TestCase):
+    def scan_as_owner(self, serial='SN-OLD-1'):
+        _, token = self.issue(self.owner_user)
+        return services.register_scan_capture(token, self.payload(serial_number=serial))
+
+    def test_scan_transfer_is_refused_while_dispute_is_open(self):
+        traslado = self.disputed()
+        self.assert_rejected(self.scan_as_owner, 'transfer_disputed', 409)
+        self.assertEqual(self.active_assignment(traslado.asset), traslado.to_assignment)
+        self.assertEqual(AssetTransfer.objects.count(), 1)
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'disputed')
+        ticket = CaptureTicket.objects.filter(user=self.owner_user, purpose='register').latest('pk')
+        self.assertEqual(ticket.result, 'rejected')
+        self.assertEqual(ticket.result_code, 'transfer_disputed')
+        self.assertTrue(
+            AssetAuditLog.objects.filter(action='denied', after__code='transfer_disputed').exists()
+        )
+
+    def test_confirm_is_refused_if_dispute_opened_while_waiting(self):
+        traslado = self.transfer()
+        self.scan_as_owner()
+        ticket = CaptureTicket.objects.filter(user=self.owner_user, purpose='register').latest('pk')
+        self.assertEqual(ticket.result, 'awaiting_confirmation')
+        services.dispute_transfer(self.owner_user, traslado, 'Still mine')
+        self.assert_rejected(
+            lambda: services.confirm_scan_transfer(self.owner_user, ticket), 'transfer_disputed', 409,
+        )
+        self.assertEqual(self.active_assignment(traslado.asset), traslado.to_assignment)
+        self.assertEqual(AssetTransfer.objects.count(), 1)
+
+    def test_holder_can_rescan_own_disputed_computer(self):
+        traslado = self.disputed()
+        outcome, _, _ = self.scan(serial_number='SN-OLD-1')
+        self.assertEqual(outcome, 'updated')
+        self.assertEqual(self.active_assignment(traslado.asset), traslado.to_assignment)
+
+    def changed_hands(self):
+        traslado = self.disputed()
+        actual = self.active_assignment(traslado.asset)
+        actual.returned_at = timezone.now()
+        actual.save(update_fields=('returned_at',))
+        self.assign(traslado.asset, self.owner)
+        return traslado
+
+    def test_close_dispute_when_computer_changed_hands(self):
+        traslado = self.changed_hands()
+        actual = self.active_assignment(traslado.asset)
+        cerrado = services.resolve_transfer(self.admin_user, traslado, 'close', 'Recovered by Ana')
+        self.assertEqual(cerrado.status, 'closed')
+        self.assertEqual(cerrado.resolved_by, self.admin_user)
+        self.assertEqual(cerrado.resolution_note, 'Recovered by Ana')
+        self.assertEqual(self.active_assignment(traslado.asset), actual)
+        log = AssetAuditLog.objects.get(entity_type='transfer', entity_id=str(traslado.pk), action='resolve_transfer')
+        self.assertEqual(log.after['decision'], 'close')
+        self.assertFalse(selectors.asset_list_for_user(self.admin_user, scan_alerts=True).exists())
+
+    def test_confirm_is_refused_when_computer_changed_hands(self):
+        traslado = self.changed_hands()
+        with self.assertRaises(services.AssetValidationError) as ctx:
+            services.resolve_transfer(self.admin_user, traslado, 'confirm')
+        self.assertIn('changed hands', str(ctx.exception))
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'disputed')
+
+    def test_close_is_refused_while_new_holder_keeps_computer(self):
+        traslado = self.disputed()
+        with self.assertRaises(services.AssetValidationError):
+            services.resolve_transfer(self.admin_user, traslado, 'close')
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'disputed')
+        log = AssetAuditLog.objects.get(entity_type='transfer', entity_id=str(traslado.pk), action='denied')
+        self.assertEqual(log.after['code'], 'transfer_not_changed')
+
+    def test_resolve_screen_offers_only_close_when_changed_hands(self):
+        traslado = self.changed_hands()
+        self.client.force_login(self.admin_user)
+        url = reverse('assets:transfer_resolve', args=[traslado.pk])
+        response = self.client.get(url)
+        self.assertContains(response, 'value="close"')
+        self.assertNotContains(response, 'value="confirm"')
+        self.assertNotContains(response, 'value="revert"')
+        response = self.client.post(url, {'decision': 'close'})
+        self.assertRedirects(response, reverse('assets:asset_detail', args=[traslado.asset_id]))
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'closed')
+
+    def test_resolve_screen_hides_close_while_new_holder_keeps_computer(self):
+        traslado = self.disputed()
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:transfer_resolve', args=[traslado.pk]))
+        self.assertNotContains(response, 'value="close"')
+        self.assertContains(response, 'value="confirm"')
+
 class ScanAlertTests(TransferResolutionFixtures, TestCase):
     def alerted(self, serial='SN-RET'):
         self.asset(serial, status='retired', current_warehouse=self.discontinued)

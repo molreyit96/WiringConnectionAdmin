@@ -130,6 +130,9 @@ def resolution_to_holders(transfer, request=None):
     if transfer.status == 'reverted':
         asunto = f'Transfer reverted: {transfer.asset.name}'
         resultado = f'The transfer was reverted. The computer is assigned again to {_employee_name(anterior)}.'
+    elif transfer.status == 'closed':
+        asunto = f'Transfer dispute closed: {transfer.asset.name}'
+        resultado = 'The dispute was closed because the computer changed hands after the transfer.'
     else:
         asunto = f'Transfer confirmed: {transfer.asset.name}'
         resultado = f'The transfer was confirmed. The computer stays with {_employee_name(nuevo)}.'

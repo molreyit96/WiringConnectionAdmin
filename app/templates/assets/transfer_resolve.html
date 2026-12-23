@@ -45,11 +45,18 @@
                 <label class="form-label" for="note">Note (optional)</label>
                 <textarea class="form-control" id="note" name="note" rows="3" maxlength="500">{{ note }}</textarea>
             </div>
+            {% if transfer.changed_hands %}
+            <p class="text-muted small">The computer is no longer with {{ transfer.to_name }}, so this transfer cannot be confirmed or reverted. Close the dispute to take it out of the review list.</p>
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary" type="submit" name="decision" value="close">Close dispute</button>
+            </div>
+            {% else %}
             <p class="text-muted small">Confirm keeps the computer with {{ transfer.to_name }}. Revert returns it to {{ transfer.from_name }}.</p>
             <div class="d-flex gap-2">
                 <button class="btn btn-primary" type="submit" name="decision" value="confirm">Confirm transfer</button>
                 <button class="btn btn-warning" type="submit" name="decision" value="revert">Revert transfer</button>
             </div>
+            {% endif %}
         </form>
     </div>
 </div>

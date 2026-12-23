@@ -2458,6 +2458,16 @@ def _scan_alert(asset, before):
     return None
 
 
+TRANSFER_DISPUTED_MESSAGE = (
+    'This computer has an open transfer dispute. An asset administrator must resolve it before it can change hands.'
+)
+
+
+def _refuse_if_disputed(asset):
+    if AssetTransfer.objects.filter(asset=asset, status='disputed').exists():
+        raise _RegisterRejection('transfer_disputed', TRANSFER_DISPUTED_MESSAGE, 409, {'asset_id': asset.pk})
+
+
 def _register_scan_decision(ticket, values, employee, payload, now, request=None):
     user = ticket.user
     serial = values['serial_number'].strip()
@@ -2486,6 +2496,8 @@ def _register_scan_decision(ticket, values, employee, payload, now, request=None
         ticket.asset = asset
         ticket.assignment = current
         return 'updated', asset, info
+    if asset:
+        _refuse_if_disputed(asset)
     _check_scan_limit(employee)
     if current:
         holder = _employee_name(current.employee)
@@ -2602,6 +2614,7 @@ def _apply_transfer(ticket, user, now, request=None):
             409,
             {'asset_id': asset.pk},
         )
+    _refuse_if_disputed(asset)
     employee = permissions.get_employee(user)
     if not employee or not user.is_active:
         raise _RegisterRejection('no_employee', 'Only active employees can register computers by scan.', 403)
@@ -2778,7 +2791,7 @@ def dispute_transfer(user, transfer, reason, request=None):
     return locked
 
 
-TRANSFER_DECISIONS = ('confirm', 'revert')
+TRANSFER_DECISIONS = {'confirm': 'confirmed', 'revert': 'reverted', 'close': 'closed'}
 
 
 def _resolution_snapshot(transfer):
@@ -2798,6 +2811,18 @@ class _ResolutionRefused(Exception):
         self.status = status
 
 
+TRANSFER_CHANGED_MESSAGE = 'This computer changed hands after the transfer. Close the dispute instead.'
+
+
+def _still_with_new_holder(transfer):
+    Asset.objects.select_for_update().get(pk=transfer.asset_id)
+    actual = AssetAssignment.objects.select_for_update(of=('self',)).filter(
+        asset_id=transfer.asset_id,
+        returned_at__isnull=True,
+    ).first()
+    return bool(actual and actual.pk == transfer.to_assignment_id)
+
+
 def _revert_transfer(transfer, user, now, request=None):
     asset = Asset.objects.select_for_update().get(pk=transfer.asset_id)
     current = asset.assignments.select_for_update(of=('self',)).select_related(
@@ -2806,7 +2831,7 @@ def _revert_transfer(transfer, user, now, request=None):
     if not current or current.pk != transfer.to_assignment_id:
         raise _ResolutionRefused(
             'transfer_changed',
-            'This computer changed hands after the transfer. Reassign it manually.',
+            TRANSFER_CHANGED_MESSAGE,
             transfer.status,
         )
     anterior = transfer.from_assignment.employee
@@ -2868,7 +2893,15 @@ def _apply_resolution(transfer, user, decision, nota, now, request=None):
     devuelta = None
     if decision == 'revert':
         devuelta = _revert_transfer(locked, user, now, request)
-    locked.status = 'reverted' if decision == 'revert' else 'confirmed'
+    elif decision == 'confirm' and not _still_with_new_holder(locked):
+        raise _ResolutionRefused('transfer_changed', TRANSFER_CHANGED_MESSAGE, locked.status)
+    elif decision == 'close' and _still_with_new_holder(locked):
+        raise _ResolutionRefused(
+            'transfer_not_changed',
+            'The computer is still with the new holder. Confirm or revert the transfer.',
+            locked.status,
+        )
+    locked.status = TRANSFER_DECISIONS[decision]
     locked.resolved_at = now
     locked.resolved_by = user
     locked.resolution_note = nota or None
@@ -2903,7 +2936,7 @@ def resolve_transfer(user, transfer, decision, note='', request=None):
             request=request,
         )
     if decision not in TRANSFER_DECISIONS:
-        raise AssetValidationError('Choose whether to confirm or revert the transfer.')
+        raise AssetValidationError('Choose how to resolve the transfer dispute.')
     nota = ' '.join(str(note or '').split())
     if len(nota) > 500:
         raise AssetValidationError('The note must be 500 characters or fewer.')

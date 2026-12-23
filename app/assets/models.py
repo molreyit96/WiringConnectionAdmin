@@ -154,6 +154,7 @@ ASSET_TRANSFER_STATUS_CHOICES = (
     ('disputed', 'Disputed'),
     ('confirmed', 'Confirmed'),
     ('reverted', 'Reverted'),
+    ('closed', 'Closed'),
 )
 
 TRANSFER_DISPUTE_DAYS = 7

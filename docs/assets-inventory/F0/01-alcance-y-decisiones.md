@@ -92,7 +92,7 @@ Quedan fuera del módulo, salvo decisión contraria del cliente:
 | D-16 | La navegación y el diseño reutilizan Bootstrap 5/MDB, DataTables y el layout existente. | Cerrada |
 | D-17 | La baja de empleado usa `is_active=False` y el `termination_date` existente. En reportes se castea de forma segura a fecha; no se ejecuta data migration. | Cerrada por P-13 |
 | D-18 | El token del agente se emite por usuario y dispositivo, se guarda hasheado y es revocable. Cada captura se audita con usuario, dispositivo, IP y fecha. | Cerrada por P-06 |
-| D-19 | El escaneo del usuario puede crear un computador y asignárselo, o trasladarle un equipo asignado a otro usuario. Usa un ticket de un solo uso ligado al usuario y el servidor decide según el serial. El traslado es inmediato, con aviso por correo al responsable anterior y disputa que resuelve un admin. | Cerrada por P-17 |
+| D-19 | El escaneo del usuario puede crear un computador y asignárselo, o trasladarle un equipo asignado a otro usuario. Usa un ticket de un solo uso ligado al usuario y el servidor decide según el serial. El traslado es inmediato, con aviso por correo al responsable anterior y disputa que resuelve un admin. Con una disputa abierta, el equipo no se traslada por escaneo; si cambió de manos por otra vía, la disputa se cierra (`closed`) (2026-12-23). | Cerrada por P-17 |
 | D-20 | La configuración del código de inventario vive en un modelo de base de datos editable por un superadmin, no en una variable de entorno, para que el cliente la cambie sin pedírselo a TI. | Cerrada por P-17 |
 
 ## 6. Supuestos
