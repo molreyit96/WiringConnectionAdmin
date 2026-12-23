@@ -4,15 +4,28 @@
 
 #Docker
 .docker
+Dockerfile
+docker-compose*.yml
+.dockerignore
+
+#Secretos y datos locales
+.env
+.env.*
+!.env.sample
+*.dump
+*.dump.gz
+*.sql.gz
+data/
+
+#Documentacion y herramientas
+docs/
+.claude/
+.superpowers/
+CLAUDE.md
+README.md
 
 #Python
-app/__pycache__/
-app/*/__pycache__/
-app/*/*/__pycache__/
-app/*/*/*/__pycache__/
-.env/
+**/__pycache__/
+**/*.pyc
 .venv/
 venv/
-
-#local mysql data
-data/
