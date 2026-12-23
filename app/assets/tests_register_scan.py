@@ -1575,6 +1575,7 @@ class ScanAlertTests(TransferResolutionFixtures, TestCase):
         self.assertContains(response, 'Scan alert: Retired')
         self.assertContains(response, 'Disputed transfer')
         self.assertContains(response, 'value="scan_alerts" selected')
+        self.assertContains(response, '<div class="col-md-auto">\n                <label class="form-label" for="review">', html=False)
 
     def test_list_view_ignores_filter_for_non_admins(self):
         self.alerted()

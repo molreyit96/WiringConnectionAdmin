@@ -353,9 +353,9 @@
                             <dt class="col-sm-3">Processor</dt><dd class="col-sm-9">{{ computer_detail.processor|default:"—" }}</dd>
                             <dt class="col-sm-3">Cores / Threads</dt><dd class="col-sm-9">{{ computer_detail.cores|default:"—" }} / {{ computer_detail.threads|default:"—" }}</dd>
                             <dt class="col-sm-3">RAM</dt><dd class="col-sm-9">{% if computer_detail.ram_total_mb %}{{ computer_detail.ram_total_mb }} MB{% else %}—{% endif %}</dd>
-                            <dt class="col-sm-3">Disks</dt><dd class="col-sm-9">{{ computer_detail.disks|default:"—" }}</dd>
+                            <dt class="col-sm-3">Disks</dt><dd class="col-sm-9">{% for disco in computer_detail.disk_labels %}{{ disco }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</dd>
                             <dt class="col-sm-3">GPU</dt><dd class="col-sm-9">{{ computer_detail.gpu|default:"—" }}</dd>
-                            <dt class="col-sm-3">MAC addresses</dt><dd class="col-sm-9">{{ computer_detail.mac_addresses|default:"—" }}</dd>
+                            <dt class="col-sm-3">MAC addresses</dt><dd class="col-sm-9">{{ computer_detail.mac_addresses_text|default:"—" }}</dd>
                             <dt class="col-sm-3">Detected serial</dt><dd class="col-sm-9">{{ computer_detail.detected_serial_number|default:"—" }}</dd>
                         </dl>
                     {% endif %}

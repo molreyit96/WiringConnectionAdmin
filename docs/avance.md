@@ -17,7 +17,6 @@ Bitácora para continuar entre sesiones. Entradas archivadas: [archivo 01](avanc
 ## Pendientes
 
 - **Paulo, guías `.docx`:** abrir las 8 en Word y revisarlas (no se vieron renderizadas porque no hay LibreOffice; Word pide actualizar el índice al abrir). El script que las genera no está en el repo (`docx` de npm en el scratchpad); si se quiere repetir, hay que decidir si se guarda.
-- **Por revisar (vistas en las capturas):** en la ficha técnica, **Disks** y **MAC addresses** se muestran como lista de Python (`[{'model': …}]`); en el listado de Assets, el filtro **Review** corta "Scan alerts" ("Scan al").
 - **Prueba manual en Windows y en el navegador (P-15, P-17 y P-18):** una sola sesión con UAT-45 a UAT-86 de `docs/assets-inventory/F5/uat-checklist.csv`, incluidos "Cancel scan", el software (UAT-63 a UAT-68) y el escaneo de P-17 de punta a punta desde el botón de My Assets (no a mano), con la confirmación del traslado y la disputa con dos usuarios. Usar archivos `.cmd` descargados de nuevo (`self-scan-1.2`, `register-scan-1.1`, `it-capture-1.2`). La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop. De P17-5 falta ver en el navegador el filtro "Scan alerts", "Mark reviewed" y la pantalla de resolución, y comprobar que los correos llegan por Brevo (las pruebas lo simulan). De P17-6 falta ver en el navegador la pantalla "Inventory Codes", el botón o campo del código en la ficha y el selector de ubicación pendiente. De la revisión visual del 2026-12-23 falta ver los botones "Close" de consumibles, los badges "Closed" y "Pending location" y el pie de los modales de My Assets.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
@@ -26,6 +25,17 @@ Bitácora para continuar entre sesiones. Entradas archivadas: [archivo 01](avanc
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · Ficha técnica legible y filtro Review completo
+
+- **Paso:** dos defectos vistos en las capturas de las guías, que también veían los usuarios.
+- **Qué se hizo:**
+  - En la ficha técnica de solo lectura y en su PDF, **Disks** muestra cada disco como "Modelo (N GB)" y **MAC addresses** las separa por comas, en vez de la lista guardada (`ComputerAssetDetail.disk_labels()` y `mac_addresses_text()`). El formulario del administrador sigue mostrando el JSON, que es lo que se edita.
+  - En el listado de Assets, el filtro **Review** toma el ancho de su opción más larga (`col-md-auto`), como **Status**.
+  - Pruebas: 3 nuevas (ficha, PDF y filtro) que fallaban antes del cambio. Proyecto completo, 571 OK.
+  - Capturas otra vez: `empleado-06`, `empleado-07`, `manager-02`, `supervisor-02` y `supervisor-04`; `.docx` regenerados del empleado, gerente y supervisor.
+- **Archivos:** `app/assets/models.py`, `reports.py`, `tests_brand_model.py`, `tests_register_scan.py`; `app/templates/assets/asset_detail.html`, `asset_list.html`; las 5 capturas y 6 `.docx` de `docs/guias/assets/`; este archivo.
+- **Siguiente:** prueba manual (UAT-45 a UAT-86).
 
 ## 2026-12-23 · Las 8 guías del inventario y sus capturas (P-17, P-18)
 

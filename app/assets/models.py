@@ -379,6 +379,20 @@ class ComputerAssetDetail(models.Model):
     def __str__(self):
         return f'{self.asset} technical detail'
 
+    def disk_labels(self):
+        etiquetas = []
+        for disco in self.disks or []:
+            if isinstance(disco, dict):
+                modelo = str(disco.get('model') or '').strip() or 'Disk'
+                tamano = disco.get('size_gb')
+                etiquetas.append(f'{modelo} ({tamano} GB)' if tamano not in (None, '') else modelo)
+            elif str(disco).strip():
+                etiquetas.append(str(disco).strip())
+        return etiquetas
+
+    def mac_addresses_text(self):
+        return ', '.join(str(mac).strip() for mac in self.mac_addresses or [] if str(mac).strip())
+
 
 class ComputerSoftware(models.Model):
     asset = models.ForeignKey(

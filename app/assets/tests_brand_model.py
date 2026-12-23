@@ -179,6 +179,30 @@ class TechnicalSheetDeviceTypeViewTests(SoftwareCaptureFixtures, TestCase):
         ComputerAssetDetail.objects.filter(asset=self.asset).update(peripherals=[], device_type=None)
         self.assertIn('No peripherals detected', self.pdf_text())
 
+    def set_disks_and_macs(self):
+        ComputerAssetDetail.objects.filter(asset=self.asset).update(
+            disks=[{'model': 'NVMe SSD', 'size_gb': 1024}, {'model': 'USB Disk', 'size_gb': None}, 'Old disk'],
+            mac_addresses=['00:11:22:33:44:55', 'AA:BB:CC:DD:EE:FF'],
+        )
+
+    def test_detail_shows_disks_and_macs_as_text(self):
+        self.set_disks_and_macs()
+        self.client.force_login(self.user)
+        response = self.client.get(self.url)
+        self.assertContains(response, 'NVMe SSD (1024 GB)')
+        self.assertContains(response, 'USB Disk')
+        self.assertContains(response, 'Old disk')
+        self.assertContains(response, '00:11:22:33:44:55, AA:BB:CC:DD:EE:FF')
+        self.assertNotContains(response, 'size_gb')
+        self.assertNotContains(response, '[&#x27;00:11')
+
+    def test_pdf_shows_disks_and_macs_as_text(self):
+        self.set_disks_and_macs()
+        texto = self.pdf_text()
+        self.assertIn('NVMe SSD \\(1024 GB\\)', texto)
+        self.assertIn('00:11:22:33:44:55, AA:BB:CC:DD:EE:FF', texto)
+        self.assertNotIn('size_gb', texto)
+
 
 class BrandModelScriptTests(SimpleTestCase):
     def test_scripts_send_brand_and_model(self):
