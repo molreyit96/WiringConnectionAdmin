@@ -928,8 +928,11 @@ class AssetTransfer(models.Model):
     def dispute_deadline(self):
         return self.transferred_at + timedelta(days=TRANSFER_DISPUTE_DAYS)
 
+    def changed_hands(self):
+        return self.to_assignment.returned_at is not None
+
     def can_be_disputed(self, now):
-        return self.status == 'completed' and now < self.dispute_deadline()
+        return self.status == 'completed' and now < self.dispute_deadline() and not self.changed_hands()
 
     def __str__(self):
         return f'{self.asset} transfer ({self.status})'

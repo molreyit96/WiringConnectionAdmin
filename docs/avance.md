@@ -9,7 +9,7 @@ Bitácora para continuar entre sesiones. Entradas archivadas: [archivo 01](avanc
 - Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows y regenerar las guías `.docx`.
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
 - Las migraciones `0011` y `0012` (estado `closed` de los traslados) ya están aplicadas en la base local.
-- Con una disputa abierta, el equipo ya no cambia de manos por escaneo, y las disputas de equipos que cambiaron de manos se cierran con "Close dispute" (entrada del 2026-12-23).
+- Con una disputa abierta, el equipo ya no cambia de manos por escaneo, y las disputas de equipos que cambiaron de manos se cierran con "Close dispute". Un traslado cuyo equipo ya cambió de manos no se puede disputar (entradas del 2026-12-23).
 - La captura envía marca y modelo (solo llenan campos vacíos) y la ficha y su PDF muestran tipo de equipo y periféricos (entrada del 2026-12-23).
 - Los 5 modales de My Assets tienen el formato estándar del sistema y se revisó la consistencia visual de los 33 templates de `assets` (entradas del 2026-12-23).
 - Siguiente: prueba manual en Windows de P-15, P-17 y P-18 con el checklist (UAT-45 a UAT-86), y después regenerar las guías `.docx`.
@@ -25,6 +25,17 @@ Bitácora para continuar entre sesiones. Entradas archivadas: [archivo 01](avanc
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · P-17: no disputar un traslado cuyo equipo ya cambió de manos
+
+- **Paso:** en la prueba de Paulo, A recuperó el equipo con un escaneo y My Assets le seguía ofreciendo "Dispute transfer" sobre el traslado a B. No había disputa abierta (los dos traslados estaban `completed`); la opción de disputar se confundía con una disputa.
+- **Qué se hizo:**
+  - `AssetTransfer.changed_hands()` y `can_be_disputed` exige que la asignación de destino siga abierta. `dispute_transfer` bloquea esa asignación y rechaza con `transfer_changed`, auditado como `denied`.
+  - `transfers_from_employee` ya no lista los traslados `completed` cuyo equipo cambió de manos; si no queda ninguno, My Assets oculta "Transferred from you". Los disputados o resueltos se siguen listando con su resultado. `transfer_for_resolution` usa el método del modelo en vez de su propio cálculo.
+  - Pruebas: 4 nuevas en `DisputedTransferScanTests` (2 fallaban antes del cambio). Proyecto completo, 569 OK.
+- **Decisiones (Paulo):** "Computer not in your list?" se queda siempre visible (es la entrada de P-17); el traslado sin acción ni resultado no se muestra.
+- **Archivos:** `app/assets/models.py`, `services.py`, `selectors.py`, `tests_register_scan.py`; `app/templates/assets/my_assets.html`; F0 `03`; `docs/contexto/assets.md`; UAT-86 en `F5/uat-checklist.csv`; este archivo.
+- **Siguiente:** repetir el escenario en el navegador (UAT-86).
 
 ## 2026-12-23 · P-17: escaneo con disputa abierta
 

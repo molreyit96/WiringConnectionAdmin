@@ -2754,6 +2754,9 @@ def dispute_transfer(user, transfer, reason, request=None):
     now = timezone.now()
     with transaction.atomic():
         locked = AssetTransfer.objects.select_for_update().get(pk=transfer.pk)
+        locked.to_assignment = AssetAssignment.objects.select_for_update(of=('self',)).get(
+            pk=locked.to_assignment_id,
+        )
         abierto = locked.can_be_disputed(now)
         if abierto:
             before = _transfer_snapshot(locked)
@@ -2774,8 +2777,12 @@ def dispute_transfer(user, transfer, reason, request=None):
             )
             notifications.dispute_to_managers(locked, request)
     if not abierto:
+        codigo = 'dispute_closed'
         if locked.status != 'completed':
             mensaje = 'This transfer was already disputed or resolved.'
+        elif locked.changed_hands():
+            codigo = 'transfer_changed'
+            mensaje = 'This computer changed hands after the transfer, so it can no longer be disputed.'
         else:
             mensaje = f'The {TRANSFER_DISPUTE_DAYS}-day window to dispute this transfer has ended.'
         write_audit(
@@ -2783,7 +2790,7 @@ def dispute_transfer(user, transfer, reason, request=None):
             entity_id=locked.pk,
             action='denied',
             user=user,
-            after={'code': 'dispute_closed', 'status': locked.status},
+            after={'code': codigo, 'status': locked.status},
             reason=mensaje,
             request=request,
         )

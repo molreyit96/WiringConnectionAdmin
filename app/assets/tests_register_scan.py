@@ -1488,6 +1488,46 @@ class DisputedTransferScanTests(TransferResolutionFixtures, TestCase):
         self.assertNotContains(response, 'value="close"')
         self.assertContains(response, 'value="confirm"')
 
+    def taken_back(self):
+        traslado = self.transfer()
+        self.scan_as_owner()
+        ticket = CaptureTicket.objects.filter(user=self.owner_user, purpose='register').latest('pk')
+        services.confirm_scan_transfer(self.owner_user, ticket)
+        traslado.refresh_from_db()
+        return traslado
+
+    def test_previous_holder_cannot_dispute_after_taking_computer_back(self):
+        traslado = self.taken_back()
+        with self.assertRaises(services.AssetValidationError) as ctx:
+            services.dispute_transfer(self.owner_user, traslado, 'Still mine')
+        self.assertIn('changed hands', str(ctx.exception))
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'completed')
+        log = AssetAuditLog.objects.get(entity_type='transfer', entity_id=str(traslado.pk), action='denied')
+        self.assertEqual(log.after['code'], 'transfer_changed')
+
+    def test_my_assets_hides_transfer_after_computer_changed_hands(self):
+        traslado = self.taken_back()
+        self.assertFalse(traslado.can_be_disputed(timezone.now()))
+        self.assertEqual(selectors.transfers_from_employee(self.owner), [])
+        self.client.force_login(self.owner_user)
+        response = self.client.get(reverse('assets:my_assets'))
+        self.assertNotContains(response, 'Transferred from you')
+        self.assertNotContains(response, f'disputeModal{traslado.pk}')
+
+    def test_my_assets_keeps_resolved_transfer_after_computer_changed_hands(self):
+        traslado = self.changed_hands()
+        services.resolve_transfer(self.admin_user, traslado, 'close')
+        filas = selectors.transfers_from_employee(self.owner)
+        self.assertEqual([fila['transfer'] for fila in filas], [traslado])
+
+    def test_new_previous_holder_can_still_dispute_return(self):
+        traslado = self.taken_back()
+        filas = selectors.transfers_from_employee(self.employee)
+        self.assertEqual(len(filas), 1)
+        self.assertNotEqual(filas[0]['transfer'], traslado)
+        self.assertTrue(filas[0]['can_dispute'])
+
 class ScanAlertTests(TransferResolutionFixtures, TestCase):
     def alerted(self, serial='SN-RET'):
         self.asset(serial, status='retired', current_warehouse=self.discontinued)
