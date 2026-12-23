@@ -6,17 +6,18 @@ Bitácora para continuar entre sesiones. Entradas archivadas: [archivo 01](avanc
 
 - Rama `feature/asset-inventory`; 19 commits (P-17, P-18 y la revisión visual) todavía no están en el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
 - En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`), P17-2 (servicio de escaneo y migración `0010`), P17-3 (endpoint, vista de descarga y script `register-scan-1.0`) y P17-4 (My Assets: "Scan a computer", confirmación del traslado y "Dispute transfer"), P17-5 (correos, filtro "Scan alerts" y resolución de disputas, migración `0011`), P17-6 (configuración y asignación del código de inventario y ubicación pendiente, sin migración) y P17-7 (documentación y UAT) están hechos. P-17 queda completa en código y documentación; falta la prueba en Windows y en el navegador.
-- Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows y regenerar las guías `.docx`.
+- Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows.
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
 - Las migraciones `0011` y `0012` (estado `closed` de los traslados) ya están aplicadas en la base local.
 - Con una disputa abierta, el equipo ya no cambia de manos por escaneo, y las disputas de equipos que cambiaron de manos se cierran con "Close dispute". Un traslado cuyo equipo ya cambió de manos no se puede disputar (entradas del 2026-12-23).
 - La captura envía marca y modelo (solo llenan campos vacíos) y la ficha y su PDF muestran tipo de equipo y periféricos (entrada del 2026-12-23).
 - Los 5 modales de My Assets tienen el formato estándar del sistema y se revisó la consistencia visual de los 33 templates de `assets` (entradas del 2026-12-23).
-- Siguiente: prueba manual en Windows de P-15, P-17 y P-18 con el checklist (UAT-45 a UAT-86), y después regenerar las guías `.docx`.
+- Siguiente: prueba manual en Windows de P-15, P-17 y P-18 con el checklist (UAT-45 a UAT-86). Las 8 guías `.docx` ya están regeneradas con capturas nuevas.
 
 ## Pendientes
 
-- **Claude, guías `.docx` (P-17 y P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software" y de las pantallas de P-17 (tarjeta "Scan a computer", confirmación, "Transferred from you", resolución de disputas, "Inventory Codes"). Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
+- **Paulo, guías `.docx`:** abrir las 8 en Word y revisarlas (no se vieron renderizadas porque no hay LibreOffice; Word pide actualizar el índice al abrir). El script que las genera no está en el repo (`docx` de npm en el scratchpad); si se quiere repetir, hay que decidir si se guarda.
+- **Por revisar (vistas en las capturas):** en la ficha técnica, **Disks** y **MAC addresses** se muestran como lista de Python (`[{'model': …}]`); en el listado de Assets, el filtro **Review** corta "Scan alerts" ("Scan al").
 - **Prueba manual en Windows y en el navegador (P-15, P-17 y P-18):** una sola sesión con UAT-45 a UAT-86 de `docs/assets-inventory/F5/uat-checklist.csv`, incluidos "Cancel scan", el software (UAT-63 a UAT-68) y el escaneo de P-17 de punta a punta desde el botón de My Assets (no a mano), con la confirmación del traslado y la disputa con dos usuarios. Usar archivos `.cmd` descargados de nuevo (`self-scan-1.2`, `register-scan-1.1`, `it-capture-1.2`). La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop. De P17-5 falta ver en el navegador el filtro "Scan alerts", "Mark reviewed" y la pantalla de resolución, y comprobar que los correos llegan por Brevo (las pruebas lo simulan). De P17-6 falta ver en el navegador la pantalla "Inventory Codes", el botón o campo del código en la ficha y el selector de ubicación pendiente. De la revisión visual del 2026-12-23 falta ver los botones "Close" de consumibles, los badges "Closed" y "Pending location" y el pie de los modales de My Assets.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
@@ -25,6 +26,20 @@ Bitácora para continuar entre sesiones. Entradas archivadas: [archivo 01](avanc
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · Las 8 guías del inventario y sus capturas (P-17, P-18)
+
+- **Paso:** guías al día con las reglas de disputa y el software, todas las capturas tomadas otra vez y los 8 `.docx` regenerados (empleado, administrador, gerente y supervisor; español e inglés).
+- **Qué se hizo:**
+  - `.md`: empleado, tarea 5 (error *This computer has an open transfer dispute…*) y tarea 6 (traslado que cambió de manos, escaneo bloqueado con la disputa abierta, disputa cerrada); administrador, tarea 23 (**CLOSE DISPUTE**, reglas y tabla de errores).
+  - Capturas a 1440 × 900 con usuarios y activos UAT: las 7 del empleado otra vez y 5 nuevas (08 a 12: "Scan a computer", confirmación, "Transferred from you", disputa y disputa enviada); del administrador, el dashboard otra vez y 5 nuevas (29 a 33: "Scan alerts", aviso en la ficha, resolución, traslado revertido e "Inventory Codes"). En las del empleado se ocultaron las filas del equipo de prueba PAULO, que tiene nombres reales.
+  - Para las capturas se simuló el escaneo con los servicios (tickets y envíos de `uat.user` y `uat.supervisor`) y se dejó todo como estaba: la tableta de UAT Supervisor no se trasladó ("Decline") y la laptop de UAT Final User volvió a su dueño con "Revert transfer". Quedan en la base local los tickets, el traslado revertido y su auditoría.
+  - Segunda vuelta: todas las capturas otra vez a 1440 × 900 (empleado 01 a 14, administrador 01 a 36, gerente 01 a 04 y 06 a 27, supervisor 01 a 10). Nuevas y enlazadas: `empleado-13-software`, `empleado-14-dispute-closed`, `admin-34-close-dispute`, `admin-35-dispute-closed` y `admin-36-software`. Los tokens de "Capture devices" salen tapados.
+  - `.md` de gerente y supervisor: en "My Assets", cómo disputar un traslado desde **Transferred from you**, con referencia a la guía del empleado.
+  - Datos locales cambiados para las capturas (solo UAT): traslado 4 creado y cerrado con "Close dispute" (la laptop de UAT Final User sigue con él); dispositivos de captura 10 y 11 creados y revocados, y el 9 renovado y revocado de nuevo; la laptop 21 y el vehículo 32 se entregaron y devolvieron (quedan Available en Central Warehouse); el activo 41 se marcó como borrador y se restauró. No se registraron recepciones, consumos ni ajustes de consumibles: esos formularios solo se llenaron.
+  - `.docx` nuevos con portada, índice (Word pide actualizar los campos al abrir), encabezado, "Página X de Y", tablas y capturas con pie. Pasan la validación del formato; no se vieron renderizados porque no hay LibreOffice.
+- **Archivos:** los 8 `.md` y `.docx` de `docs/guias/assets/` e `img/empleado/` (14), `img/administrador/` (36), `img/manager/` (26) e `img/supervisor/` (10); este archivo.
+- **Siguiente:** abrir los `.docx` en Word para revisarlos; luego la prueba manual (UAT-45 a UAT-86).
 
 ## 2026-12-23 · P-17: no disputar un traslado cuyo equipo ya cambió de manos
 

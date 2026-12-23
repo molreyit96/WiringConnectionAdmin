@@ -65,6 +65,8 @@ La pantalla del sistema está en inglés. En esta guía los nombres de botones, 
 
 ![Mis activos en el listado](img/empleado/empleado-07-asset-list.png)
 
+![Pestaña de software](img/empleado/empleado-13-software.png)
+
 ---
 
 ## 3. Escanear mi computador
@@ -147,6 +149,8 @@ Si el escaneo se rechaza, aparece la ventana **Scan rejected** con el motivo. Ci
 2. En la tarjeta **Computer not in your list?**, haga clic en **SCAN A COMPUTER**.
 3. En la ventana, marque *By scanning, you confirm that this computer is company property.* y haga clic en **DOWNLOAD SCAN FILE**.
    Sin marcar la casilla, el botón no descarga nada.
+
+![Escanear un computador](img/empleado/empleado-08-scan-a-computer.png)
 4. Se descarga `register-scan.cmd` y el botón cambia a **WAITING FOR SCAN…**. Abra el archivo.
    Si Windows muestra "Windows protegió su PC", haga clic en **Más información** y luego en **Ejecutar de todas formas**.
 5. La ventana negra repite la advertencia, muestra el serial, la marca y el modelo, y envía los datos. Ciérrela con cualquier tecla.
@@ -166,6 +170,8 @@ Si el escaneo se rechaza, aparece la ventana **Scan rejected** con el motivo. Ci
 - **DECLINE** lo deja como estaba.
 - Si no hace nada en 30 minutos, el traslado vence y nada cambia: *The transfer confirmation expired. Scan the computer again.*
 
+![Confirmar el traslado](img/empleado/empleado-09-confirm-transfer.png)
+
 **Reglas:**
 - El archivo sirve **una sola vez** y vence a los **30 minutos**. Mientras espera, **CANCEL SCAN** lo anula.
 - Puede tener asignados hasta **3** computadores o tablets en total.
@@ -182,6 +188,7 @@ Si el escaneo se rechaza, aparece la ventana **Scan rejected** con el motivo. Ci
 | *The serial number … belongs to an asset that is not a computer or tablet…* | El serial corresponde a otro tipo de activo | Informe a un administrador |
 | *A computer scan is already waiting…* | Ya tiene un archivo pendiente | Ejecute ese archivo, o haga clic en **CANCEL SCAN** y pida otro |
 | **Scan expired** | Pasaron más de 30 minutos | Haga clic en **SCAN A COMPUTER** de nuevo |
+| *This computer has an open transfer dispute…* | Alguien disputó el último traslado de ese computador | Espere a que un administrador resuelva la disputa y vuelva a escanearlo |
 
 ---
 
@@ -190,13 +197,24 @@ Si el escaneo se rechaza, aparece la ventana **Scan rejected** con el motivo. Ci
 **Cuándo se usa:** cuando otra persona escaneó un computador que estaba a su nombre, se lo trasladó y usted no está de acuerdo.
 
 1. Abra **My Assets**. En **Transferred from you** aparece *… was transferred to … on …* y la fecha límite para disputarlo.
+
+![Traslados que le hicieron](img/empleado/empleado-10-transferred-from-you.png)
 2. Haga clic en **DISPUTE TRANSFER**.
 3. Escriba el motivo en **Reason** (hasta 500 caracteres) y haga clic en **DISPUTE TRANSFER**.
 
+![Disputar el traslado](img/empleado/empleado-11-dispute-transfer.png)
+
 **Resultado esperado:** aparece *Transfer disputed. An administrator will review it.* y la fila dice *Disputed on …, waiting for an administrator.* Mientras tanto, el equipo sigue con la otra persona. Cuando un administrador decida, recibirá un correo y la fila dirá *An administrator confirmed the transfer.* o *An administrator returned it to you.*
+
+![Traslado disputado](img/empleado/empleado-12-transfer-disputed.png)
 
 **Reglas:**
 - Solo puede disputar durante **7 días** desde el traslado, y una sola vez. Después, el botón ya no aparece.
+- Si el computador cambió de manos después del traslado (por ejemplo, usted lo recuperó escaneándolo), el traslado deja de aparecer en **Transferred from you** y ya no se puede disputar.
+- Mientras la disputa esté abierta, nadie puede trasladarse ese computador escaneándolo, ni siquiera usted.
+- Si un administrador cierra la disputa porque el equipo cambió de manos, la fila dice *An administrator closed the dispute because the computer changed hands.*
+
+![Disputa cerrada](img/empleado/empleado-14-dispute-closed.png)
 - Al confirmarse el traslado también le llega un correo con el aviso.
 
 ---

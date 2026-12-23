@@ -436,7 +436,7 @@ El listado **Consumables** también tiene sus propios botones de exportación, p
 
 1. Abra **Asset Inventory** › **People** y haga clic en **My Assets**.
 
-**Resultado esperado:** ve sus activos actuales y anteriores. Si no tiene ninguno, aparece *You have no assigned assets.* Si tiene un computador o tablet asignado, desde aquí puede escanearlo con **Scan this computer**. Si usa un computador de la empresa que no aparece en la lista, regístrelo con **SCAN A COMPUTER**. Los dos procesos se explican en la guía del empleado. En la ficha de ese equipo, la pestaña **SOFTWARE** muestra los programas instalados.
+**Resultado esperado:** ve sus activos actuales y anteriores. Si no tiene ninguno, aparece *You have no assigned assets.* Si tiene un computador o tablet asignado, desde aquí puede escanearlo con **Scan this computer**. Si usa un computador de la empresa que no aparece en la lista, regístrelo con **SCAN A COMPUTER**. Los dos procesos se explican en la guía del empleado. Si alguien se trasladó un equipo suyo escaneándolo, aparece en **Transferred from you** y puede disputarlo durante 7 días mientras el equipo siga con esa persona; se explica en la guía del empleado, en la tarea "Disputar un traslado". En la ficha de ese equipo, la pestaña **SOFTWARE** muestra los programas instalados.
 
 ![Mis activos](img/manager/manager-27-my-assets.png)
 

@@ -66,6 +66,8 @@ Button, menu and field names are written exactly as they appear on screen. Butto
 
 ![My assets in the list](img/empleado/empleado-07-asset-list.png)
 
+![Software tab](img/empleado/empleado-13-software.png)
+
 ---
 
 ## 3. Scan my computer
@@ -148,6 +150,8 @@ If the scan is rejected, the **Scan rejected** window appears with the reason. C
 2. In the **Computer not in your list?** card, click **SCAN A COMPUTER**.
 3. In the window, check *By scanning, you confirm that this computer is company property.* and click **DOWNLOAD SCAN FILE**.
    The button does not download anything until you check the box.
+
+![Scan a computer](img/empleado/empleado-08-scan-a-computer.png)
 4. `register-scan.cmd` downloads and the button changes to **WAITING FOR SCAN…**. Open the file.
    If Windows shows "Windows protected your PC", click **More info** and then **Run anyway**.
 5. The black window repeats the warning, shows the serial number, brand and model, and sends the data. Close it with any key.
@@ -167,6 +171,8 @@ If the scan is rejected, the **Scan rejected** window appears with the reason. C
 - **DECLINE** leaves it as it was.
 - If you do nothing for 30 minutes, the transfer expires and nothing changes: *The transfer confirmation expired. Scan the computer again.*
 
+![Confirm the transfer](img/empleado/empleado-09-confirm-transfer.png)
+
 **Rules:**
 - The file works **only once** and expires after **30 minutes**. While you wait, **CANCEL SCAN** voids it.
 - You can have up to **3** computers or tablets assigned in total.
@@ -183,6 +189,7 @@ If the scan is rejected, the **Scan rejected** window appears with the reason. C
 | *The serial number … belongs to an asset that is not a computer or tablet…* | The serial number belongs to another type of asset | Tell an administrator |
 | *A computer scan is already waiting…* | You already have a pending file | Run that file, or click **CANCEL SCAN** and request another one |
 | **Scan expired** | More than 30 minutes passed | Click **SCAN A COMPUTER** again |
+| *This computer has an open transfer dispute…* | Someone disputed the last transfer of that computer | Wait until an administrator resolves the dispute, then scan it again |
 
 ---
 
@@ -191,13 +198,24 @@ If the scan is rejected, the **Scan rejected** window appears with the reason. C
 **When to use it:** when someone else scanned a computer that was assigned to you, it was transferred to them, and you do not agree.
 
 1. Open **My Assets**. Under **Transferred from you** you see *… was transferred to … on …* and the deadline to dispute it.
+
+![Transfers from you](img/empleado/empleado-10-transferred-from-you.png)
 2. Click **DISPUTE TRANSFER**.
 3. Write the reason in **Reason** (up to 500 characters) and click **DISPUTE TRANSFER**.
 
+![Dispute the transfer](img/empleado/empleado-11-dispute-transfer.png)
+
 **Expected result:** you see *Transfer disputed. An administrator will review it.* and the row says *Disputed on …, waiting for an administrator.* Meanwhile, the device stays with the other person. When an administrator decides, you get an email and the row says *An administrator confirmed the transfer.* or *An administrator returned it to you.*
+
+![Transfer disputed](img/empleado/empleado-12-transfer-disputed.png)
 
 **Rules:**
 - You can dispute only within **7 days** of the transfer, and only once. After that, the button no longer appears.
+- If the computer changed hands after the transfer (for example, you got it back by scanning it), the transfer no longer appears under **Transferred from you** and can no longer be disputed.
+- While the dispute is open, nobody can transfer that computer to themselves by scanning it, not even you.
+- If an administrator closes the dispute because the device changed hands, the row says *An administrator closed the dispute because the computer changed hands.*
+
+![Dispute closed](img/empleado/empleado-14-dispute-closed.png)
 - You also get an email when the transfer is confirmed.
 
 ---

@@ -194,6 +194,7 @@ The **Consumables** and **MOVEMENT REPORT** lists also have **EXPORT CSV**, **EX
 3. If you have a computer or tablet assigned, the **Technical sheet** column shows **SCAN THIS COMPUTER**. The full process is explained in the employee guide, in the task "Scan my computer".
 4. In the record of your computer or tablet, the **SOFTWARE** tab shows the installed programs.
 5. If you use a company computer that is not in the list, register it with **SCAN A COMPUTER**, in the **Computer not in your list?** card. It is explained in the employee guide, in the task "Scan a computer that is not in my list".
+6. If someone transferred one of your devices to themselves by scanning it, it appears under **Transferred from you**. You can dispute it for 7 days while the device stays with that person. It is explained in the employee guide, in the task "Dispute a transfer".
 
 ![My assets](img/supervisor/supervisor-10-my-assets.png)
 

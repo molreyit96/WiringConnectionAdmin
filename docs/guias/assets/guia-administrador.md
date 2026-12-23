@@ -218,6 +218,8 @@ El botón **GET SYSTEM DATA / UPDATE DATA** muestra el estado del agente de capt
 
 **Resultado esperado:** la tabla muestra **Name**, **Version**, **Publisher** e **Installed**, de 10 en 10.
 
+![Pestaña de software](img/administrador/admin-36-software.png)
+
 **Reglas:**
 - La lista la envían el agente de TI (tarea 16) y el escaneo que el usuario hace desde **My Assets**. No se edita a mano.
 - Cada captura reemplaza la lista completa. Si el equipo no pudo leer sus programas, se conserva la lista anterior.
@@ -600,6 +602,8 @@ El panel muestra hasta tres avisos, cada uno con su enlace:
 
 También puede abrir **Assets** y elegir en **Review** la opción **Pending review**, **Scan alerts** o **Pending location**. Los dos últimos filtros solo los ven los administradores.
 
+![Filtro de avisos de escaneo](img/administrador/admin-29-scan-alerts.png)
+
 Además, el sistema le envía un correo cuando un escaneo asigna un equipo retirado, descontinuado o en mantenimiento, y cuando alguien disputa un traslado.
 
 ---
@@ -617,15 +621,35 @@ Además, el sistema le envía un correo cuando un escaneo asigna un equipo retir
 **Disputa de un traslado**
 
 1. Abra la ficha desde **Review** › **Scan alerts**. Arriba aparece *… disputed the transfer to …* Haga clic en **RESOLVE DISPUTE**.
+
+![Disputa en la ficha](img/administrador/admin-30-dispute-banner.png)
 2. Revise **From**, **To**, **Transferred**, **Disputed** y **Reason**.
 3. Si quiere, escriba una nota en **Note (optional)**. La reciben las dos personas.
 4. Haga clic en una de las opciones:
    - **CONFIRM TRANSFER**: el equipo se queda con quien lo escaneó.
    - **REVERT TRANSFER**: el equipo vuelve a la persona anterior, en su localización anterior.
+   - **CLOSE DISPUTE**: es la única opción cuando el equipo ya no está con quien lo escaneó (por ejemplo, porque se reasignó a mano). Cierra la disputa sin cambiar la asignación.
 
-**Resultado esperado:** aparece *Transfer confirmed. The computer stays with …* o *Transfer reverted. The computer is assigned again to …* Las dos personas reciben un correo con el resultado y la disputa sale del filtro.
+![Resolver la disputa](img/administrador/admin-31-resolve-dispute.png)
 
-**Errores comunes:** no se puede revertir si el equipo cambió de manos después del traslado o si la persona anterior ya no está activa. En ese caso, haga la entrega a mano (tarea 9).
+**Resultado esperado:** aparece *Transfer confirmed. The computer stays with …*, *Transfer reverted. The computer is assigned again to …* o *Dispute closed. The computer changed hands after the transfer.* Las dos personas reciben un correo con el resultado y la disputa sale del filtro.
+
+![Traslado revertido](img/administrador/admin-32-transfer-reverted.png)
+
+![Cerrar la disputa de un equipo que cambió de manos](img/administrador/admin-34-close-dispute.png)
+
+![Disputa cerrada](img/administrador/admin-35-dispute-closed.png)
+
+**Reglas:**
+- Mientras la disputa esté abierta, nadie puede trasladarse el equipo escaneándolo. Quien lo tiene sí puede escanearlo para actualizar la ficha técnica.
+- Un traslado cuyo equipo ya cambió de manos no se puede disputar.
+
+**Errores comunes**
+
+| Mensaje | Causa | Solución |
+|---|---|---|
+| *This computer changed hands after the transfer. Close the dispute instead.* | El equipo cambió de manos mientras revisaba la disputa | Vuelva a abrir **RESOLVE DISPUTE** y use **CLOSE DISPUTE** |
+| *The previous holder is no longer active. Reassign the computer manually.* | La persona anterior ya no está activa | Haga la entrega a mano (tarea 9) |
 
 ---
 
@@ -671,6 +695,8 @@ Además, el sistema le envía un correo cuando un escaneo asigna un equipo retir
 3. Haga clic en **SAVE**.
 
 **Resultado esperado:** aparece *Inventory code settings saved.* En **Current settings**, **Next code** muestra el próximo código, por ejemplo `WC-00001`, y **Pending review** cuántos equipos esperan número.
+
+![Configuración del código de inventario](img/administrador/admin-33-inventory-code-settings.png)
 
 ---
 

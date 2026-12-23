@@ -191,6 +191,7 @@ Los listados **Consumables** y **MOVEMENT REPORT** también tienen botones **EXP
 3. Si tiene un computador o tablet asignado, en la columna **Technical sheet** aparece **SCAN THIS COMPUTER**. El proceso completo se explica en la guía del empleado, en la tarea "Escanear mi computador".
 4. En la ficha de su computador o tablet, la pestaña **SOFTWARE** muestra los programas instalados.
 5. Si usa un computador de la empresa que no aparece en la lista, regístrelo con **SCAN A COMPUTER**, en la tarjeta **Computer not in your list?**. Se explica en la guía del empleado, en la tarea "Escanear un computador que no está en mi lista".
+6. Si alguien se trasladó un equipo suyo escaneándolo, aparece en **Transferred from you**. Puede disputarlo durante 7 días mientras el equipo siga con esa persona. Se explica en la guía del empleado, en la tarea "Disputar un traslado".
 
 ![Mis activos](img/supervisor/supervisor-10-my-assets.png)
 

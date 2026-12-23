@@ -220,6 +220,8 @@ The **GET SYSTEM DATA / UPDATE DATA** button shows the status of your user's cap
 
 **Expected result:** the table shows **Name**, **Version**, **Publisher** and **Installed**, 10 rows per page.
 
+![Software tab](img/administrador/admin-36-software.png)
+
 **Rules:**
 - The list is sent by the IT agent (task 16) and by the scan the user runs from **My Assets**. It cannot be edited by hand.
 - Each capture replaces the whole list. If the computer could not read its programs, the previous list is kept.
@@ -608,6 +610,8 @@ The dashboard shows up to three notices, each with its link:
 
 You can also open **Assets** and choose **Pending review**, **Scan alerts** or **Pending location** in **Review**. Only administrators see the last two filters.
 
+![Scan alerts filter](img/administrador/admin-29-scan-alerts.png)
+
 The system also emails you when a scan assigns a retired, discontinued or in-maintenance device, and when someone disputes a transfer.
 
 ---
@@ -625,15 +629,35 @@ The system also emails you when a scan assigns a retired, discontinued or in-mai
 **Transfer dispute**
 
 1. Open the record from **Review** › **Scan alerts**. At the top you see *… disputed the transfer to …* Click **RESOLVE DISPUTE**.
+
+![Dispute on the record](img/administrador/admin-30-dispute-banner.png)
 2. Check **From**, **To**, **Transferred**, **Disputed** and **Reason**.
 3. Optionally, write a note in **Note (optional)**. Both people receive it.
 4. Click one of the options:
    - **CONFIRM TRANSFER**: the device stays with the person who scanned it.
    - **REVERT TRANSFER**: the device goes back to the previous person, in their previous location.
+   - **CLOSE DISPUTE**: the only option when the device is no longer with the person who scanned it (for example, because it was reassigned by hand). It closes the dispute without changing the assignment.
 
-**Expected result:** you see *Transfer confirmed. The computer stays with …* or *Transfer reverted. The computer is assigned again to …* Both people get an email with the result and the dispute leaves the filter.
+![Resolve the dispute](img/administrador/admin-31-resolve-dispute.png)
 
-**Common errors:** you cannot revert if the device changed hands after the transfer or if the previous person is no longer active. In that case, record the handover by hand (task 9).
+**Expected result:** you see *Transfer confirmed. The computer stays with …*, *Transfer reverted. The computer is assigned again to …* or *Dispute closed. The computer changed hands after the transfer.* Both people get an email with the result and the dispute leaves the filter.
+
+![Transfer reverted](img/administrador/admin-32-transfer-reverted.png)
+
+![Close the dispute of a device that changed hands](img/administrador/admin-34-close-dispute.png)
+
+![Dispute closed](img/administrador/admin-35-dispute-closed.png)
+
+**Rules:**
+- While the dispute is open, nobody can transfer the device to themselves by scanning it. The current holder can still scan it to update the technical sheet.
+- A transfer whose device already changed hands cannot be disputed.
+
+**Common errors**
+
+| Message | Cause | Solution |
+|---|---|---|
+| *This computer changed hands after the transfer. Close the dispute instead.* | The device changed hands while you were reviewing the dispute | Open **RESOLVE DISPUTE** again and use **CLOSE DISPUTE** |
+| *The previous holder is no longer active. Reassign the computer manually.* | The previous person is no longer active | Record the handover by hand (task 9) |
 
 ---
 
@@ -679,6 +703,8 @@ The system also emails you when a scan assigns a retired, discontinued or in-mai
 3. Click **SAVE**.
 
 **Expected result:** you see *Inventory code settings saved.* Under **Current settings**, **Next code** shows the next code, for example `WC-00001`, and **Pending review** how many devices are waiting for a number.
+
+![Inventory code settings](img/administrador/admin-33-inventory-code-settings.png)
 
 ---
 

@@ -440,7 +440,7 @@ The **Consumables** list also has its own export buttons, for lot balances.
 
 1. Open **Asset Inventory** › **People** and click **My Assets**.
 
-**Expected result:** you see your current and past assets. If you have none, you see *You have no assigned assets.* If you have a computer or tablet assigned, you can scan it from here with **Scan this computer**. If you use a company computer that is not in the list, register it with **SCAN A COMPUTER**. Both processes are explained in the employee guide. In that device's record, the **SOFTWARE** tab shows the installed programs.
+**Expected result:** you see your current and past assets. If you have none, you see *You have no assigned assets.* If you have a computer or tablet assigned, you can scan it from here with **Scan this computer**. If you use a company computer that is not in the list, register it with **SCAN A COMPUTER**. Both processes are explained in the employee guide. If someone transferred one of your devices to themselves by scanning it, it appears under **Transferred from you** and you can dispute it for 7 days while the device stays with that person; see the employee guide, task "Dispute a transfer". In that device's record, the **SOFTWARE** tab shows the installed programs.
 
 ![My assets](img/manager/manager-27-my-assets.png)
 
