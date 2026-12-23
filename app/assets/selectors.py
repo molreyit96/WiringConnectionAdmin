@@ -103,8 +103,20 @@ def asset_list_for_user(
     search=None,
     needs_review=None,
     scan_alerts=False,
+    pending_location=False,
 ):
     queryset = _visible_asset_queryset(user)
+    queryset = queryset.annotate(
+        has_pending_location=Exists(
+            AssetAssignment.objects.filter(
+                asset=OuterRef('pk'),
+                returned_at__isnull=True,
+                location__isnull=True,
+            )
+        )
+    )
+    if pending_location:
+        queryset = queryset.filter(has_pending_location=True)
     if scan_alerts:
         queryset = _scan_alerts(queryset)
     else:
@@ -135,6 +147,24 @@ def asset_list_for_user(
 
 def _pending_review(queryset):
     return queryset.filter(needs_review=True, is_active=True).exclude(status__in=('retired', 'discontinued'))
+
+
+def _pending_location(queryset):
+    return queryset.filter(
+        Exists(
+            AssetAssignment.objects.filter(
+                asset=OuterRef('pk'),
+                returned_at__isnull=True,
+                location__isnull=True,
+            )
+        )
+    )
+
+
+def pending_location_count(user):
+    if not permissions.is_admin(user):
+        return 0
+    return _pending_location(_visible_asset_queryset(user)).count()
 
 
 def _open_disputes():

@@ -5,7 +5,7 @@ from assets import permissions
 MENU_GROUPS = {
     'inventory': {
         'asset_list', 'asset_create', 'asset_detail', 'asset_update', 'asset_move',
-        'asset_discontinue', 'asset_photo_add', 'assign_asset',
+        'asset_discontinue', 'asset_photo_add', 'assign_asset', 'asset_inventory_code',
         'uniform_list', 'uniform_create', 'uniform_replace',
         'vehicle_list', 'vehicle_create', 'vehicle_update', 'vehicle_assign', 'vehicle_return',
         'consumable_lot_list', 'consumable_lot_detail', 'consumable_receive', 'consumable_consume',
@@ -23,6 +23,7 @@ MENU_GROUPS = {
         'warehouse_list', 'warehouse_create', 'warehouse_update', 'warehouse_toggle',
         'category_list', 'category_create', 'category_update', 'category_toggle',
         'capture_device_list', 'capture_device_revoke', 'capture_device_renew',
+        'inventory_code_settings',
     },
 }
 
@@ -44,6 +45,7 @@ def _asset_nav(request):
         'group': menu_group(getattr(request, 'resolver_match', None)),
         'can_manage': permissions.can_manage_assets(user),
         'can_manage_catalog': permissions.can_manage_catalog(user),
+        'can_configure_inventory_code': permissions.can_configure_inventory_code(user),
         'can_view_consumables': permissions.can_view_consumables(user),
         'can_view_reports': permissions.can_view_reports(user),
     }

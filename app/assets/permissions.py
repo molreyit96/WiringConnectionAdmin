@@ -128,3 +128,24 @@ def can_self_scan(employee, assignment):
         and asset.status == 'assigned'
         and asset.category.kind in SELF_SCAN_KINDS
     )
+
+
+def can_configure_inventory_code(user):
+    employee = get_employee(user)
+    return bool(employee and employee.is_superAdmin and not employee.is_read_only)
+
+
+def can_assign_inventory_code(user, asset):
+    if can_manage_assets(user):
+        return True
+    employee = get_employee(user)
+    return bool(
+        employee
+        and employee.is_manager
+        and not employee.is_read_only
+        and employee.Location_id
+        and asset.assignments.filter(
+            returned_at__isnull=True,
+            location_id=employee.Location_id,
+        ).exists()
+    )

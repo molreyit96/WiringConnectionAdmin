@@ -15,6 +15,7 @@ from assets.models import (
     AssetPhoto,
     ComputerAssetDetail,
     ConsumableMaterial,
+    InventoryCodeSettings,
     Provider,
     UniformDetail,
     VehicleDetail,
@@ -336,6 +337,39 @@ CAPTURE_EXPIRY_CHOICES = (('7', '7 days'), ('30', '30 days'), ('90', '90 days'),
 
 def expiry_days(value):
     return None if value == 'never' else int(value)
+
+
+class InventoryCodeSettingsForm(AssetFormMixin, forms.ModelForm):
+    class Meta:
+        model = InventoryCodeSettings
+        fields = ('enabled', 'prefix', 'number_length', 'next_number')
+        labels = {
+            'enabled': 'Generate inventory numbers automatically',
+            'number_length': 'Number length',
+            'next_number': 'Next number',
+        }
+        help_texts = {
+            'prefix': 'Optional, for example WC-.',
+            'number_length': 'Digits of the consecutive number, padded with zeros.',
+            'next_number': 'The next generated code uses this number.',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['number_length'].widget.attrs.update({'min': 1, 'max': 12})
+        self.fields['next_number'].widget.attrs['min'] = 1
+        self.style_fields()
+
+
+class PendingLocationForm(AssetFormMixin, forms.Form):
+    location = forms.ModelChoiceField(
+        queryset=Locations.objects.filter(is_active=True).order_by('name'),
+        empty_label='Choose a location',
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.style_fields()
 
 
 class CaptureDeviceRenewForm(forms.Form):

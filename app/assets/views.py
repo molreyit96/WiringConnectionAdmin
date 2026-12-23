@@ -36,6 +36,7 @@ from assets.models import (
     ConsumableLot,
     ConsumableMaterial,
     ConsumableMovement,
+    InventoryCodeSettings,
     Provider,
     Warehouse,
 )
@@ -98,6 +99,9 @@ def dashboard(request):
     )
     context['scan_alert_count'] = (
         selectors.scan_alert_count(request.user) if context['can_manage'] else 0
+    )
+    context['pending_location_count'] = (
+        selectors.pending_location_count(request.user) if context['can_manage'] else 0
     )
     return render(request, 'assets/dashboard.html', context)
 
@@ -226,7 +230,9 @@ def asset_list(request):
     search = request.GET.get('search') or None
     can_manage = permissions.can_manage_assets(request.user)
     review = request.GET.get('review') or ''
-    if review not in ('pending', 'scan_alerts') or (review == 'scan_alerts' and not can_manage):
+    if review not in ('pending', 'scan_alerts', 'pending_location') or (
+        review in ('scan_alerts', 'pending_location') and not can_manage
+    ):
         review = ''
     assets = _paginate(
         request,
@@ -238,6 +244,7 @@ def asset_list(request):
             search=search,
             needs_review=True if review == 'pending' else None,
             scan_alerts=review == 'scan_alerts',
+            pending_location=review == 'pending_location',
         ),
     )
     context = _base_context(request)
@@ -387,6 +394,13 @@ def asset_detail(request, asset_id):
             selectors.software_for_asset(request.user, asset, search=software_search),
             param='software_page',
         )
+    can_assign_code = bool(
+        not asset.inventory_number and permissions.can_assign_inventory_code(request.user, asset)
+    )
+    codigo_config = InventoryCodeSettings.load() if can_assign_code else None
+    pending_location_form = None
+    if can_manage and active_assignment and active_assignment.location_id is None:
+        pending_location_form = forms.PendingLocationForm()
     software_active = bool(
         can_view_software
         and not technical_active
@@ -434,6 +448,9 @@ def asset_detail(request, asset_id):
             'current_version': versions.first(),
             'capture_devices': selectors.capture_devices_for_user(request.user) if can_manage else [],
             'open_dispute': selectors.open_dispute_for_asset(asset) if can_manage else None,
+            'can_assign_code': can_assign_code,
+            'code_generation_enabled': bool(codigo_config and codigo_config.enabled),
+            'pending_location_form': pending_location_form,
         }
     )
     return render(request, 'assets/asset_detail.html', context)
@@ -451,6 +468,80 @@ def asset_scan_alert_review(request, asset_id):
     else:
         messages.success(request, 'Scan alert marked as reviewed.')
     return redirect('assets:asset_detail', asset_id=asset.pk)
+
+
+@login_required(login_url='/home/')
+@require_POST
+def asset_inventory_code(request, asset_id):
+    asset = selectors.asset_detail_for_user(request.user, asset_id)
+    if not asset:
+        if Asset.objects.filter(pk=asset_id).exists():
+            raise PermissionDenied('You do not have permission to view this asset.')
+        raise Http404('Asset not found.')
+    try:
+        actualizado = services.assign_inventory_code(
+            request.user,
+            asset,
+            request.POST.get('inventory_number', ''),
+            request=request,
+        )
+    except services.AssetPermissionDenied as exc:
+        raise PermissionDenied(str(exc))
+    except services.AssetValidationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f'Inventory number {actualizado.inventory_number} assigned.')
+    return redirect('assets:asset_detail', asset_id=asset.pk)
+
+
+@login_required(login_url='/home/')
+@require_POST
+def assignment_location(request, assignment_id):
+    _require_manage(request)
+    assignment = get_object_or_404(AssetAssignment, pk=assignment_id)
+    form = forms.PendingLocationForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'Choose an active location.')
+    else:
+        try:
+            services.set_assignment_location(
+                request.user,
+                assignment,
+                form.cleaned_data['location'],
+                request=request,
+            )
+        except services.AssetValidationError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f'Location set to {form.cleaned_data["location"].name}.')
+    return redirect('assets:asset_detail', asset_id=assignment.asset_id)
+
+
+@login_required(login_url='/home/')
+def inventory_code_settings(request):
+    if not permissions.can_configure_inventory_code(request.user):
+        raise PermissionDenied('Only a super admin can configure inventory codes.')
+    configuracion = InventoryCodeSettings.load()
+    form = forms.InventoryCodeSettingsForm(request.POST or None, instance=configuracion)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.update_inventory_code_settings(request.user, form.cleaned_data, request=request)
+        except services.AssetValidationError as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(request, 'Inventory code settings saved.')
+            return redirect('assets:inventory_code_settings')
+    configuracion = InventoryCodeSettings.load()
+    context = _base_context(request)
+    context.update(
+        {
+            'form': form,
+            'settings_record': configuracion,
+            'next_code': configuracion.format_code(configuracion.next_number),
+            'pending_review_count': selectors.pending_review_count(request.user),
+        }
+    )
+    return render(request, 'assets/inventory_code_settings.html', context)
 
 
 @login_required(login_url='/home/')

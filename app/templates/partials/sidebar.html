@@ -107,6 +107,9 @@
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:warehouse_list' %}"><i class="icon ion-md-home"></i> Warehouses</a></li>
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:category_list' %}"><i class="icon ion-md-pricetags"></i> Categories</a></li>
                 <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:capture_device_list' %}"><i class="icon ion-md-finger-print"></i> Capture Devices</a></li>
+                {% if asset_nav.can_configure_inventory_code %}
+                <li><a aria-current="page" class="d-block text-light p-2" href="{% url 'assets:inventory_code_settings' %}"><i class="icon ion-md-barcode"></i> Inventory Codes</a></li>
+                {% endif %}
               </ul>
             </li>
             {% endif %}

@@ -79,11 +79,30 @@
                     <div class="card-header card-header-wc">General information</div>
                     <div class="card-body">
                         <dl class="row mb-0">
-                            <dt class="col-sm-3">Inventory number</dt><dd class="col-sm-9">{{ asset.inventory_number|default:"—" }}</dd>
+                            <dt class="col-sm-3">Inventory number</dt>
+                            <dd class="col-sm-9">
+                                {% if asset.inventory_number %}
+                                    {{ asset.inventory_number }}
+                                {% elif can_assign_code %}
+                                    <form method="post" action="{% url 'assets:asset_inventory_code' asset.pk %}" class="d-flex flex-wrap align-items-center gap-2">
+                                        {% csrf_token %}
+                                        {% if code_generation_enabled %}
+                                            <span class="text-muted">—</span>
+                                            <button class="btn btn-sm btn-primary" type="submit">Generate inventory number</button>
+                                        {% else %}
+                                            <label class="visually-hidden" for="inventory_number">Inventory number</label>
+                                            <input class="form-control form-control-sm w-auto" id="inventory_number" name="inventory_number" maxlength="80" required placeholder="Inventory number">
+                                            <button class="btn btn-sm btn-primary" type="submit">Assign</button>
+                                        {% endif %}
+                                    </form>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </dd>
                             <dt class="col-sm-3">Serial number</dt><dd class="col-sm-9">{{ asset.serial_number|default:"—" }}</dd>
                             <dt class="col-sm-3">Brand / Model</dt><dd class="col-sm-9">{{ asset.brand|default:"—" }} / {{ asset.model|default:"—" }}</dd>
                             <dt class="col-sm-3">Description</dt><dd class="col-sm-9">{{ asset.description|default:"—"|linebreaksbr }}</dd>
-                            <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><span class="badge assets-status-{{ asset.status }}">{{ asset.get_status_display }}</span>{% if asset.needs_review %} <span class="badge bg-warning text-dark">Pending review</span> <span class="text-muted small">Created by the capture agent. Complete the inventory number before assigning it.</span>{% endif %}</dd>
+                            <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><span class="badge assets-status-{{ asset.status }}">{{ asset.get_status_display }}</span>{% if asset.needs_review %} <span class="badge bg-warning text-dark">Pending review</span> <span class="text-muted small">{% if active_assignment %}Assigned by scan without an inventory number. Assign one to clear the review.{% else %}Created without an inventory number. Complete it before assigning the asset.{% endif %}</span>{% endif %}</dd>
                             <dt class="col-sm-3">Created</dt><dd class="col-sm-9">{{ asset.created_at|date:"Y-m-d H:i" }}{% if asset.created_by %} by {{ asset.created_by.username }}{% endif %}</dd>
                             <dt class="col-sm-3">Updated</dt><dd class="col-sm-9">{{ asset.updated_at|date:"Y-m-d H:i" }}{% if asset.updated_by %} by {{ asset.updated_by.username }}{% endif %}</dd>
                         </dl>
@@ -223,7 +242,19 @@
                     <div class="card-body">
                         {% if active_assignment %}
                             <p class="mb-1"><strong>{{ active_assignment.employee.first_name }} {{ active_assignment.employee.last_name }}</strong></p>
-                            <p class="mb-1 text-muted">{{ active_assignment.location.name }}</p>
+                            {% if active_assignment.location %}
+                                <p class="mb-1 text-muted">{{ active_assignment.location.name }}</p>
+                            {% else %}
+                                <p class="mb-1"><span class="badge bg-warning text-dark">Pending location</span></p>
+                                {% if pending_location_form %}
+                                    <form method="post" action="{% url 'assets:assignment_location' active_assignment.pk %}" class="d-flex gap-2 mb-2">
+                                        {% csrf_token %}
+                                        <label class="visually-hidden" for="{{ pending_location_form.location.id_for_label }}">Location</label>
+                                        {{ pending_location_form.location }}
+                                        <button class="btn btn-sm btn-primary" type="submit">Set</button>
+                                    </form>
+                                {% endif %}
+                            {% endif %}
                             <p class="mb-0 text-muted">{{ active_assignment.assigned_at|date:"Y-m-d H:i" }}</p>
                         {% else %}
                             <p class="text-muted mb-0">Not assigned.</p>

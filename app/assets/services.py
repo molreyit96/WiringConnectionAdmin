@@ -32,6 +32,7 @@ from assets.models import (
     ConsumableLot,
     ConsumableMaterial,
     ConsumableMovement,
+    InventoryCodeSettings,
     Provider,
     UniformDetail,
     VehicleDetail,
@@ -2883,6 +2884,174 @@ def clear_scan_alert(user, asset, request=None):
             before=before,
             after={'scan_alert': ''},
             reason=f'Scan alert "{before["scan_alert"]}" reviewed',
+            request=request,
+        )
+    return locked
+
+
+INVENTORY_CODE_MAX_NUMBER_LENGTH = 12
+
+
+def _inventory_code_snapshot(configuracion):
+    return {
+        'enabled': configuracion.enabled,
+        'prefix': configuracion.prefix,
+        'number_length': configuracion.number_length,
+        'next_number': configuracion.next_number,
+    }
+
+
+def _inventory_code_int(value, label, minimo, maximo=None):
+    try:
+        numero = int(value)
+    except (TypeError, ValueError):
+        raise AssetValidationError(f'{label} must be a whole number.')
+    if numero < minimo or (maximo is not None and numero > maximo):
+        rango = f'between {minimo} and {maximo}' if maximo is not None else f'{minimo} or more'
+        raise AssetValidationError(f'{label} must be {rango}.')
+    return numero
+
+
+def update_inventory_code_settings(user, data, request=None):
+    if not permissions.can_configure_inventory_code(user):
+        _deny(
+            user,
+            'inventory_code_settings',
+            1,
+            'update',
+            'Only a super admin can configure inventory codes.',
+            request=request,
+        )
+    prefijo = (data.get('prefix') or '').strip()
+    if len(prefijo) > 20:
+        raise AssetValidationError('The prefix must be 20 characters or fewer.')
+    largo = _inventory_code_int(
+        data.get('number_length'), 'Number length', 1, INVENTORY_CODE_MAX_NUMBER_LENGTH
+    )
+    siguiente = _inventory_code_int(data.get('next_number'), 'Next number', 1)
+    InventoryCodeSettings.load()
+    with transaction.atomic():
+        configuracion = InventoryCodeSettings.objects.select_for_update().get(pk=1)
+        before = _inventory_code_snapshot(configuracion)
+        configuracion.enabled = bool(data.get('enabled'))
+        configuracion.prefix = prefijo
+        configuracion.number_length = largo
+        configuracion.next_number = siguiente
+        if len(configuracion.format_code(siguiente)) > 80:
+            raise AssetValidationError('The generated code would be longer than 80 characters.')
+        configuracion.updated_by = user if getattr(user, 'is_authenticated', False) else None
+        _clean(configuracion)
+        configuracion.save()
+        write_audit(
+            entity_type='inventory_code_settings',
+            entity_id=configuracion.pk,
+            action='update',
+            user=user,
+            before=before,
+            after=_inventory_code_snapshot(configuracion),
+            reason='Inventory code settings updated',
+            request=request,
+        )
+    return configuracion
+
+
+def _next_free_inventory_code(configuracion):
+    numero = configuracion.next_number
+    codigo = configuracion.format_code(numero)
+    while Asset.objects.filter(inventory_number=codigo).exists():
+        numero += 1
+        codigo = configuracion.format_code(numero)
+    configuracion.next_number = numero + 1
+    configuracion.save(update_fields=('next_number', 'updated_at'))
+    return codigo
+
+
+def assign_inventory_code(user, asset, code='', request=None):
+    if not permissions.can_assign_inventory_code(user, asset):
+        if permissions.is_manager(user) and not permissions.is_read_only(user):
+            motivo = 'You can only assign inventory codes to assets assigned in your location.'
+        else:
+            motivo = 'You do not have permission to assign inventory codes.'
+        _deny(user, 'asset', asset.pk, 'assign_inventory_code', motivo, request=request)
+    digitado = (code or '').strip()
+    InventoryCodeSettings.load()
+    try:
+        with transaction.atomic():
+            locked = Asset.objects.select_for_update().select_related('category').get(pk=asset.pk)
+            if locked.inventory_number:
+                raise AssetValidationError('This asset already has an inventory number.')
+            configuracion = InventoryCodeSettings.objects.select_for_update().get(pk=1)
+            if configuracion.enabled:
+                codigo = _next_free_inventory_code(configuracion)
+            else:
+                if not digitado:
+                    raise AssetValidationError('Enter the inventory number.')
+                if len(digitado) > 80:
+                    raise AssetValidationError('The inventory number must be 80 characters or fewer.')
+                if Asset.objects.filter(inventory_number=digitado).exclude(pk=locked.pk).exists():
+                    raise AssetValidationError('Another asset already uses this inventory number.')
+                codigo = digitado
+            before = _asset_snapshot(locked)
+            locked.inventory_number = codigo
+            locked.needs_review = False
+            locked.updated_by = user
+            locked.save(update_fields=('inventory_number', 'needs_review', 'updated_by', 'updated_at'))
+            after = _asset_snapshot(locked)
+            _create_version(
+                locked,
+                user,
+                source='manual',
+                changed_fields={
+                    campo: {'before': before[campo], 'after': after[campo]}
+                    for campo in ('inventory_number', 'needs_review')
+                    if before[campo] != after[campo]
+                },
+            )
+            origen = 'generated' if configuracion.enabled else 'entered'
+            write_audit(
+                entity_type='asset',
+                entity_id=locked.pk,
+                action='assign_inventory_code',
+                user=user,
+                before=before,
+                after=after,
+                reason=f'Inventory number {codigo} assigned ({origen})',
+                request=request,
+            )
+    except IntegrityError as exc:
+        _handle_integrity_error(exc, 'Another asset already uses this inventory number.')
+    return locked
+
+
+def set_assignment_location(user, assignment, location, request=None):
+    if not permissions.can_manage_assets(user):
+        _deny(
+            user,
+            'assignment',
+            assignment.pk,
+            'update',
+            'Only asset administrators can complete a pending location.',
+            request=request,
+        )
+    if not location or not location.is_active:
+        raise AssetValidationError('Choose an active location.')
+    with transaction.atomic():
+        locked = AssetAssignment.objects.select_for_update().get(pk=assignment.pk)
+        if locked.returned_at is not None:
+            raise AssetValidationError('This assignment is no longer active.')
+        if locked.location_id is not None:
+            raise AssetValidationError('This assignment already has a location.')
+        before = _assignment_snapshot(locked)
+        locked.location = location
+        locked.save(update_fields=('location',))
+        write_audit(
+            entity_type='assignment',
+            entity_id=locked.pk,
+            action='update',
+            user=user,
+            before=before,
+            after=_assignment_snapshot(locked),
+            reason=f'Pending location set to {location.name}',
             request=request,
         )
     return locked

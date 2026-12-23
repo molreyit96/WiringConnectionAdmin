@@ -1,0 +1,46 @@
+{% extends 'assets/base_assets.html' %}
+
+{% block assets_title %}Inventory code settings{% endblock %}
+{% block assets_subtitle %}<p class="mb-3 assets-page-lead">How inventory numbers are assigned to computers that are pending review.</p>{% endblock %}
+
+{% block assets_content %}
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                    {% endif %}
+                    {% include 'assets/_form_fields.html' %}
+                    <div class="d-flex gap-2 mt-3">
+                        <button class="btn btn-primary" type="submit">Save</button>
+                        <a class="btn btn-danger" href="{% url 'assets:dashboard' %}">Close</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header card-header-wc">Current settings</div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-6">Mode</dt>
+                    <dd class="col-sm-6">{% if settings_record.enabled %}Generated{% else %}Entered by hand{% endif %}</dd>
+                    {% if settings_record.enabled %}
+                        <dt class="col-sm-6">Next code</dt>
+                        <dd class="col-sm-6"><code>{{ next_code }}</code></dd>
+                    {% endif %}
+                    <dt class="col-sm-6">Pending review</dt>
+                    <dd class="col-sm-6"><a href="{% url 'assets:asset_list' %}?review=pending">{{ pending_review_count }}</a></dd>
+                    <dt class="col-sm-6">Updated</dt>
+                    <dd class="col-sm-6">{{ settings_record.updated_at|date:"Y-m-d H:i" }}{% if settings_record.updated_by %} by {{ settings_record.updated_by.username }}{% endif %}</dd>
+                </dl>
+                <p class="text-muted small mt-3 mb-0">When generation is on, the next free code is used and codes already in use are skipped. When it is off, admins and managers type the inventory number.</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

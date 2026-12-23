@@ -552,6 +552,8 @@ Configuración del código de inventario, editable solo por un superadmin (D-20)
 
 **Formato:** `format_code(n)` devuelve el prefijo y el número con ceros a la izquierda hasta `number_length`, p. ej. `WC-00001`. Un número más largo no se recorta.
 
+**Uso (P17-6):** la pantalla `/assets/inventory-code/settings/` (solo `is_superAdmin` sin `is_read_only`) guarda los cuatro campos con `services.update_inventory_code_settings`; `number_length` va de 1 a 12 y el código resultante no pasa de 80 caracteres. `services.assign_inventory_code` bloquea el activo y este registro con `select_for_update`: habilitado, toma `next_number`, salta los códigos que ya usa otro activo y deja `next_number` en el siguiente; apagado, exige el código digitado y único. Solo actúa si el activo no tiene número, quita `needs_review`, crea una `AssetVersion` y audita `assign_inventory_code`. La ubicación pendiente la completa un admin con `services.set_assignment_location` (cualquier localización activa; auditoría `update` sobre `assignment`).
+
 ## 8. Auditoría
 
 ### 8.1 `AssetAuditLog`
