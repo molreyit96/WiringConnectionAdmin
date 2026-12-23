@@ -330,6 +330,30 @@ class ComputerAssetDetail(models.Model):
         return f'{self.asset} technical detail'
 
 
+class ComputerSoftware(models.Model):
+    asset = models.ForeignKey(
+        Asset,
+        on_delete=models.CASCADE,
+        related_name='software_items',
+    )
+    name = models.CharField(max_length=255)
+    version = models.CharField(max_length=100, blank=True, null=True)
+    publisher = models.CharField(max_length=255, blank=True, null=True)
+    install_date = models.DateField(blank=True, null=True)
+    capture_source = models.CharField(max_length=20, choices=CAPTURE_SOURCE_CHOICES)
+    captured_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ('name', 'version', 'id')
+        indexes = [
+            models.Index(fields=('asset', 'name')),
+            models.Index(fields=('name',)),
+        ]
+
+    def __str__(self):
+        return f'{self.name} {self.version}' if self.version else self.name
+
+
 class VehicleDetail(models.Model):
     asset = models.OneToOneField(
         Asset,

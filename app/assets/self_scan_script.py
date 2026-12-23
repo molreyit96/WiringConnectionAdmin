@@ -1,6 +1,6 @@
 import re
 
-AGENT_VERSION = 'self-scan-1.0'
+AGENT_VERSION = 'self-scan-1.1'
 TOKEN_PATTERN = re.compile(r'^[A-Za-z0-9_-]+$')
 
 BATCH_LINES = (
@@ -16,6 +16,40 @@ BATCH_LINES = (
 )
 
 READ_COMPUTER_LINES = (
+    'function Read-Software {',
+    '  $paths = @(',
+    "    'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',",
+    "    'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',",
+    "    'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'",
+    '  )',
+    '  try {',
+    '    $seen = @{}',
+    '    $items = New-Object System.Collections.ArrayList',
+    '    foreach ($path in $paths) {',
+    '      foreach ($entry in @(Get-ItemProperty -Path $path -ErrorAction SilentlyContinue)) {',
+    '        $name = "$($entry.DisplayName)".Trim()',
+    '        if (-not $name) { continue }',
+    '        if ($entry.SystemComponent -eq 1) { continue }',
+    '        if ($entry.ParentKeyName) { continue }',
+    "        if (@('Update', 'Hotfix', 'Security Update') -contains \"$($entry.ReleaseType)\") { continue }",
+    '        $version = "$($entry.DisplayVersion)".Trim()',
+    '        $key = "$name|$version".ToLowerInvariant()',
+    '        if ($seen.ContainsKey($key)) { continue }',
+    '        $seen[$key] = $true',
+    '        [void]$items.Add(@{',
+    '          name = $name',
+    '          version = $version',
+    '          publisher = "$($entry.Publisher)".Trim()',
+    '          install_date = "$($entry.InstallDate)".Trim()',
+    '        })',
+    '      }',
+    '    }',
+    '    return ,$items.ToArray()',
+    '  } catch {',
+    '    return $null',
+    '  }',
+    '}',
+    '',
     'function Read-Computer {',
     '  $cs = Get-CimInstance Win32_ComputerSystem',
     '  $os = Get-CimInstance Win32_OperatingSystem',
@@ -35,6 +69,7 @@ READ_COMPUTER_LINES = (
     '    ram_total_mb = [int]($cs.TotalPhysicalMemory / 1MB)',
     '    disks = @(Get-CimInstance Win32_DiskDrive | ForEach-Object { @{ model = "$($_.Model)".Trim(); size_gb = [int][math]::Round($_.Size / 1GB) } })',
     "    gpu = ($gpus -join ', ')",
+    '    software = Read-Software',
     '    mac_addresses = @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=True" | ForEach-Object { $_.MACAddress } | Where-Object { $_ })',
     '    agent_version = $agentVersion',
     "    captured_at = (Get-Date).ToUniversalTime().ToString('o')",
@@ -54,6 +89,7 @@ SEND_SCAN_LINES = (
     '  }',
     '  Write-Host "Serial number: $($data.serial_number)"',
     '  Write-Host "Computer name: $($data.hostname)"',
+    '  if ($null -ne $data.software) { Write-Host "Installed programs: $($data.software.Count)" }',
     '  $json = ConvertTo-Json -InputObject $data -Depth 4',
     "  Write-Host 'Sending...'",
     '  try {',

@@ -24,6 +24,7 @@ from assets.models import (
     CaptureDevice,
     CaptureTicket,
     ComputerAssetDetail,
+    ComputerSoftware,
     ConsumableLot,
     ConsumableMaterial,
     ConsumableMovement,
@@ -1107,7 +1108,10 @@ CAPTURE_ALLOWED_FIELDS = {
     'mac_addresses',
     'agent_version',
     'captured_at',
+    'software',
 }
+SOFTWARE_MAX_ITEMS = 1500
+SOFTWARE_SUMMARY_LIMIT = 50
 CAPTURE_FORBIDDEN_FIELDS = {
     'inventory_number',
     'acquisition_cost',
@@ -1173,6 +1177,87 @@ def _capture_datetime(value, field_name):
     return parsed
 
 
+def _software_text(value, max_length):
+    if value is None or isinstance(value, (list, dict, bool)):
+        return None
+    texto = str(value).strip()
+    return texto[:max_length] or None
+
+
+def _software_date(value):
+    texto = _software_text(value, 20)
+    if not texto:
+        return None
+    for formato in ('%Y%m%d', '%Y-%m-%d'):
+        try:
+            return datetime.strptime(texto, formato).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _capture_software(value):
+    if value is None:
+        return None
+    if not isinstance(value, list):
+        raise AssetValidationError('software must be a list.')
+    if len(value) > SOFTWARE_MAX_ITEMS:
+        raise AssetValidationError(f'software must have at most {SOFTWARE_MAX_ITEMS} programs.')
+    programas = {}
+    for entrada in value:
+        if not isinstance(entrada, dict):
+            continue
+        nombre = _software_text(entrada.get('name'), 255)
+        if not nombre:
+            continue
+        version = _software_text(entrada.get('version'), 100)
+        clave = (nombre.lower(), (version or '').lower())
+        if clave in programas:
+            continue
+        programas[clave] = {
+            'name': nombre,
+            'version': version,
+            'publisher': _software_text(entrada.get('publisher'), 255),
+            'install_date': _software_date(entrada.get('install_date')),
+        }
+    return list(programas.values())
+
+
+def _software_label(name, version):
+    return f'{name} {version}' if version else name
+
+
+def _replace_computer_software(asset, programas, source, captured_at):
+    if programas is None:
+        return None, None
+    anteriores = {
+        _software_label(nombre, version)
+        for nombre, version in asset.software_items.values_list('name', 'version')
+    }
+    asset.software_items.all().delete()
+    ComputerSoftware.objects.bulk_create(
+        [
+            ComputerSoftware(asset=asset, capture_source=source, captured_at=captured_at, **programa)
+            for programa in programas
+        ]
+    )
+    actuales = {_software_label(programa['name'], programa['version']) for programa in programas}
+    agregados = sorted(actuales - anteriores)
+    quitados = sorted(anteriores - actuales)
+    resumen = {
+        'count': len(programas),
+        'added_count': len(agregados),
+        'removed_count': len(quitados),
+        'added': agregados[:SOFTWARE_SUMMARY_LIMIT],
+        'removed': quitados[:SOFTWARE_SUMMARY_LIMIT],
+    }
+    return resumen, len(anteriores)
+
+
+def _capture_raw_payload(payload):
+    return {campo: valor for campo, valor in payload.items() if campo != 'software'}
+
+
 def _capture_payload_values(payload):
     if not isinstance(payload, dict):
         raise AssetValidationError('The capture payload must be a JSON object.')
@@ -1204,6 +1289,7 @@ def _capture_payload_values(payload):
         'mac_addresses': _capture_list(payload.get('mac_addresses'), 'mac_addresses'),
         'agent_version': _capture_text(payload.get('agent_version'), 'agent_version', 50),
         'captured_at': _capture_datetime(payload.get('captured_at'), 'captured_at'),
+        'software': _capture_software(payload.get('software')),
     }
 
 
@@ -1536,9 +1622,15 @@ def capture_asset(device, payload, request=None):
         detail.capture_source = 'agent'
         detail.captured_at = values['captured_at']
         detail.received_at = now
-        detail.raw_payload = payload
+        detail.raw_payload = _capture_raw_payload(payload)
         detail.updated_by = device.user
         detail.save()
+        software, software_anterior = _replace_computer_software(
+            asset,
+            values['software'],
+            'agent',
+            values['captured_at'],
+        )
 
         after_detail = _computer_detail_snapshot(detail)
         audit_before = dict(before_detail)
@@ -1554,6 +1646,10 @@ def capture_asset(device, payload, request=None):
         }
         if registered_serial:
             changed_fields['serial_number'] = registered_serial[1]
+        if software:
+            changed_fields['software'] = software
+            audit_before['software_count'] = software_anterior
+            audit_after['software'] = software
         _create_version(
             asset,
             device.user,
@@ -1583,6 +1679,8 @@ def capture_asset(device, payload, request=None):
                 for field in COMPUTER_TECHNICAL_FIELDS
                 if before_detail.get(field) != after_detail.get(field)
             ]
+        if software and (software['added_count'] or software['removed_count']):
+            updated_fields.append('software')
         missing_fields = [
             field
             for field in COMPUTER_TECHNICAL_FIELDS
@@ -1901,9 +1999,15 @@ def self_scan_capture(token, payload, request=None):
         detail.capture_source = 'self_scan'
         detail.captured_at = values['captured_at']
         detail.received_at = now
-        detail.raw_payload = payload
+        detail.raw_payload = _capture_raw_payload(payload)
         detail.updated_by = ticket.user
         detail.save()
+        software, software_anterior = _replace_computer_software(
+            asset,
+            values['software'],
+            'self_scan',
+            values['captured_at'],
+        )
         after = _computer_detail_snapshot(detail)
         updated_fields = [
             field for field in COMPUTER_TECHNICAL_FIELDS if before.get(field) != after.get(field)
@@ -1911,23 +2015,32 @@ def self_scan_capture(token, payload, request=None):
         missing_fields = [
             field for field in COMPUTER_TECHNICAL_FIELDS if after.get(field) in (None, '', [], {})
         ]
+        changed_fields = {
+            'self_scan': True,
+            'ticket_id': ticket.pk,
+            'technical': {field: after.get(field) for field in updated_fields},
+        }
+        audit_before = dict(before)
+        audit_after = dict(after)
+        if software:
+            changed_fields['software'] = software
+            audit_before['software_count'] = software_anterior
+            audit_after['software'] = software
+            if software['added_count'] or software['removed_count']:
+                updated_fields.append('software')
         _create_version(
             asset,
             ticket.user,
             source='self_scan',
-            changed_fields={
-                'self_scan': True,
-                'ticket_id': ticket.pk,
-                'technical': {field: after.get(field) for field in updated_fields},
-            },
+            changed_fields=changed_fields,
         )
         write_audit(
             entity_type='asset',
             entity_id=asset.pk,
             action='self_capture',
             user=ticket.user,
-            before=before,
-            after=after,
+            before=audit_before,
+            after=audit_after,
             reason='Self-scan received',
             request=request,
             capture_ticket=ticket,

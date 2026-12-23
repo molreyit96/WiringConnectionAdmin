@@ -1,0 +1,312 @@
+from datetime import date
+
+from django.contrib.auth.models import User
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+
+from assets import capture_script, self_scan_script, services
+from assets.models import (
+    Asset,
+    AssetAssignment,
+    AssetAuditLog,
+    AssetCategory,
+    AssetVersion,
+    ComputerAssetDetail,
+    ComputerSoftware,
+    Warehouse,
+)
+from assets.tests import reset_seeded_catalogs
+from workOrder.models import Employee, Locations
+
+
+class ComputerSoftwareModelTests(TestCase):
+    def setUp(self):
+        reset_seeded_catalogs()
+        categoria = AssetCategory.objects.create(
+            code='soft-computer',
+            name='Software Computer',
+            kind='computer',
+        )
+        bodega = Warehouse.objects.create(
+            code='soft-central',
+            name='Software Central',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.asset = Asset.objects.create(
+            category=categoria,
+            name='Laptop',
+            serial_number='SN-SOFT-1',
+            current_warehouse=bodega,
+        )
+
+    def _software(self, name, **extra):
+        valores = {
+            'asset': self.asset,
+            'name': name,
+            'captured_at': timezone.now(),
+            'capture_source': 'agent',
+        }
+        valores.update(extra)
+        return ComputerSoftware.objects.create(**valores)
+
+    def test_stores_program_fields(self):
+        programa = self._software(
+            'Microsoft Office',
+            version='16.0.1',
+            publisher='Microsoft Corporation',
+            install_date=date(2026, 3, 1),
+        )
+        programa.refresh_from_db()
+        self.assertEqual(programa.version, '16.0.1')
+        self.assertEqual(programa.publisher, 'Microsoft Corporation')
+        self.assertEqual(programa.install_date, date(2026, 3, 1))
+        self.assertEqual(str(programa), 'Microsoft Office 16.0.1')
+
+    def test_version_and_publisher_are_optional(self):
+        programa = self._software('7-Zip')
+        self.assertIsNone(programa.version)
+        self.assertIsNone(programa.install_date)
+        self.assertEqual(str(programa), '7-Zip')
+
+    def test_lists_programs_by_name(self):
+        self._software('Zoom')
+        self._software('Adobe Reader')
+        nombres = list(self.asset.software_items.values_list('name', flat=True))
+        self.assertEqual(nombres, ['Adobe Reader', 'Zoom'])
+
+    def test_deleting_asset_deletes_its_software(self):
+        self._software('Zoom')
+        self.asset.delete()
+        self.assertFalse(ComputerSoftware.objects.exists())
+
+
+SIN_SOFTWARE = object()
+
+
+class SoftwareCaptureFixtures:
+    def setUp(self):
+        reset_seeded_catalogs()
+        self.location = Locations.objects.create(LocationID=9301, name='Software Office')
+        self.admin_user = User.objects.create_user(username='soft-admin', password='test')
+        Employee.objects.create(
+            employeeID=9301,
+            first_name='Soft',
+            last_name='Admin',
+            Location=self.location,
+            user=self.admin_user,
+            is_admin=True,
+        )
+        self.user = User.objects.create_user(username='soft-user', password='test')
+        self.employee = Employee.objects.create(
+            employeeID=9302,
+            first_name='Soft',
+            last_name='User',
+            Location=self.location,
+            user=self.user,
+        )
+        categoria = AssetCategory.objects.create(code='soft-cap-computer', name='Computers', kind='computer')
+        bodega = Warehouse.objects.create(
+            code='soft-cap-central',
+            name='Central',
+            warehouse_type='central',
+            is_central=True,
+        )
+        self.asset = Asset.objects.create(
+            category=categoria,
+            name='Laptop',
+            serial_number='SN-SOFT-CAP',
+            inventory_number='INV-SOFT-1',
+            status='assigned',
+            current_warehouse=bodega,
+        )
+        self.assignment = AssetAssignment.objects.create(
+            asset=self.asset,
+            employee=self.employee,
+            location=self.location,
+            assigned_at=timezone.now(),
+        )
+        self.device, _token = services.issue_capture_device(
+            self.admin_user,
+            'IT workstation',
+            'it-workstation-soft',
+            created_by=self.admin_user,
+        )
+
+    def payload(self, **overrides):
+        valores = {
+            'asset_id': self.asset.pk,
+            'serial_number': 'SN-SOFT-CAP',
+            'hostname': 'WC-SOFT-01',
+            'os_name': 'Windows 11 Pro',
+            'agent_version': 'it-capture-1.1',
+            'captured_at': '2026-12-20T10:00:00Z',
+        }
+        valores.update(overrides)
+        return valores
+
+    def capture(self, software=SIN_SOFTWARE, **overrides):
+        payload = self.payload(**overrides)
+        if software is not SIN_SOFTWARE:
+            payload['software'] = software
+        return services.capture_asset(self.device, payload)
+
+    def nombres(self):
+        return list(self.asset.software_items.values_list('name', flat=True))
+
+
+class SoftwareCaptureServiceTests(SoftwareCaptureFixtures, TestCase):
+    def test_capture_stores_installed_software(self):
+        self.capture([
+            {'name': 'Zoom', 'version': '5.17.1', 'publisher': 'Zoom Video', 'install_date': '20260315'},
+            {'name': 'Microsoft Office', 'version': '16.0', 'publisher': 'Microsoft', 'install_date': '2026-01-02'},
+        ])
+        programas = list(ComputerSoftware.objects.filter(asset=self.asset))
+        self.assertEqual([p.name for p in programas], ['Microsoft Office', 'Zoom'])
+        zoom = programas[1]
+        self.assertEqual(zoom.version, '5.17.1')
+        self.assertEqual(zoom.publisher, 'Zoom Video')
+        self.assertEqual(zoom.install_date, date(2026, 3, 15))
+        self.assertEqual(zoom.capture_source, 'agent')
+        self.assertEqual(zoom.captured_at.isoformat(), '2026-12-20T10:00:00+00:00')
+        self.assertEqual(programas[0].install_date, date(2026, 1, 2))
+
+    def test_capture_cleans_messy_entries(self):
+        self.capture([
+            {'name': '  Zoom  ', 'version': ' 5.1 '},
+            {'name': 'zoom', 'version': '5.1'},
+            {'name': ''},
+            {'version': '1.0'},
+            'not an object',
+            {'name': 'Bad Date', 'install_date': '2026-13-45'},
+            {'name': 'X' * 400, 'version': '9' * 150, 'publisher': 'P' * 400},
+            {'name': 'Nested', 'version': ['1']},
+        ])
+        programas = {p.name: p for p in ComputerSoftware.objects.filter(asset=self.asset)}
+        self.assertEqual(len(programas), 4)
+        self.assertEqual(programas['Zoom'].version, '5.1')
+        self.assertIsNone(programas['Bad Date'].install_date)
+        self.assertIsNone(programas['Nested'].version)
+        largo = programas['X' * 255]
+        self.assertEqual(len(largo.version), 100)
+        self.assertEqual(len(largo.publisher), 255)
+
+    def test_capture_replaces_previous_list(self):
+        self.capture([{'name': 'Zoom'}, {'name': 'Skype'}])
+        self.capture([{'name': 'Zoom'}, {'name': 'Teams'}])
+        self.assertEqual(self.nombres(), ['Teams', 'Zoom'])
+
+    def test_capture_without_software_keeps_previous_list(self):
+        self.capture([{'name': 'Zoom'}])
+        self.capture()
+        self.capture(None)
+        self.assertEqual(self.nombres(), ['Zoom'])
+
+    def test_capture_with_empty_list_clears_software(self):
+        self.capture([{'name': 'Zoom'}])
+        self.capture([])
+        self.assertEqual(self.nombres(), [])
+
+    def test_capture_rejects_software_that_is_not_a_list(self):
+        with self.assertRaises(services.AssetValidationError):
+            self.capture({'name': 'Zoom'})
+        self.assertFalse(ComputerSoftware.objects.exists())
+
+    def test_capture_rejects_too_many_programs(self):
+        self.capture([{'name': 'Zoom'}])
+        demasiados = [{'name': f'App {numero}'} for numero in range(services.SOFTWARE_MAX_ITEMS + 1)]
+        with self.assertRaises(services.AssetValidationError):
+            self.capture(demasiados)
+        self.assertEqual(self.nombres(), ['Zoom'])
+
+    def test_capture_history_keeps_only_a_summary(self):
+        self.capture([{'name': 'Zoom', 'version': '5.1'}, {'name': 'Skype'}])
+        _asset, _created, resultado = self.capture([{'name': 'Zoom', 'version': '5.2'}, {'name': 'Teams'}])
+        self.assertIn('software', resultado['updated_fields'])
+        detalle = ComputerAssetDetail.objects.get(asset=self.asset)
+        self.assertNotIn('software', detalle.raw_payload)
+        version = AssetVersion.objects.filter(asset=self.asset).latest('version_number')
+        self.assertEqual(
+            version.changed_fields['software'],
+            {
+                'count': 2,
+                'added_count': 2,
+                'removed_count': 2,
+                'added': ['Teams', 'Zoom 5.2'],
+                'removed': ['Skype', 'Zoom 5.1'],
+            },
+        )
+        auditoria = AssetAuditLog.objects.filter(action='agent_capture').latest('id')
+        self.assertEqual(auditoria.before['software_count'], 2)
+        self.assertEqual(auditoria.after['software']['count'], 2)
+
+    def test_capture_summary_caps_listed_changes(self):
+        muchos = [{'name': f'App {numero:03d}'} for numero in range(80)]
+        self.capture(muchos)
+        version = AssetVersion.objects.filter(asset=self.asset).latest('version_number')
+        resumen = version.changed_fields['software']
+        self.assertEqual(resumen['added_count'], 80)
+        self.assertEqual(len(resumen['added']), services.SOFTWARE_SUMMARY_LIMIT)
+
+    def test_unchanged_software_is_not_reported_as_updated(self):
+        self.capture([{'name': 'Zoom'}])
+        _asset, _created, resultado = self.capture([{'name': 'Zoom'}])
+        self.assertNotIn('software', resultado['updated_fields'])
+
+    def test_capture_without_software_has_no_software_summary(self):
+        self.capture()
+        version = AssetVersion.objects.filter(asset=self.asset).latest('version_number')
+        self.assertNotIn('software', version.changed_fields)
+
+
+class SoftwareSelfScanServiceTests(SoftwareCaptureFixtures, TestCase):
+    def test_self_scan_stores_software(self):
+        _ticket, token = services.issue_scan_ticket(self.user, self.assignment)
+        _asset, resultado = services.self_scan_capture(
+            token,
+            self.payload(software=[{'name': 'Zoom', 'version': '5.1'}]),
+        )
+        programa = ComputerSoftware.objects.get(asset=self.asset)
+        self.assertEqual(programa.name, 'Zoom')
+        self.assertEqual(programa.capture_source, 'self_scan')
+        self.assertIn('software', resultado['updated_fields'])
+        detalle = ComputerAssetDetail.objects.get(asset=self.asset)
+        self.assertNotIn('software', detalle.raw_payload)
+        version = AssetVersion.objects.filter(asset=self.asset).latest('version_number')
+        self.assertEqual(version.changed_fields['software']['count'], 1)
+
+    def test_rejected_self_scan_keeps_previous_software(self):
+        self.capture([{'name': 'Zoom'}])
+        _ticket, token = services.issue_scan_ticket(self.user, self.assignment)
+        with self.assertRaises(services.SelfScanError):
+            services.self_scan_capture(
+                token,
+                self.payload(serial_number='OTHER-SN', software=[{'name': 'Teams'}]),
+            )
+        self.assertEqual(self.nombres(), ['Zoom'])
+
+
+class SoftwareScriptTests(SimpleTestCase):
+    def scripts(self):
+        return {
+            'self-scan': self_scan_script.build_scan_script('http://x/assets/api/self-scan/', 'abc_123', 7),
+            'capture': capture_script.build_capture_script('http://x/assets/api/capture/'),
+        }
+
+    def test_scripts_read_installed_software_from_registry(self):
+        for nombre, script in self.scripts().items():
+            cuerpo = script.decode('ascii')
+            with self.subTest(nombre):
+                self.assertIn('function Read-Software {', cuerpo)
+                self.assertIn('HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', cuerpo)
+                self.assertIn('HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', cuerpo)
+                self.assertIn('HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', cuerpo)
+                self.assertIn('SystemComponent', cuerpo)
+                self.assertIn('ParentKeyName', cuerpo)
+                self.assertIn('software = Read-Software', cuerpo)
+                self.assertIn('Installed programs:', cuerpo)
+                self.assertNotIn('Win32_Product', cuerpo)
+
+    def test_agent_versions_are_bumped(self):
+        self.assertEqual(self_scan_script.AGENT_VERSION, 'self-scan-1.1')
+        self.assertEqual(capture_script.CAPTURE_AGENT_VERSION, 'it-capture-1.1')

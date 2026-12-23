@@ -6,15 +6,18 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 
 - Rama `feature/asset-inventory`, al día con el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
 - En curso: P-17, que es el alta y traslado de equipos por escaneo y el código de inventario posterior. Las 26 respuestas del cliente están en `docs/assets-inventory/F0/07-p17-respuestas-cliente.md`, todas cerradas.
-- El inventario de software se trabaja en otra sesión.
-- Siguiente: documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
+- Inventario de software (P-18): pasos 1 a 3 de 7 hechos (modelo, servidor y scripts). Siguen el paso 4 (permiso de lectura) y el 5 (pestaña "Software").
+- Siguiente: pasos 4 a 7 del software; después, documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
 
 ## Pendientes
 
-- **Usuario:** definiciones del inventario de software (en otra sesión).
+- **Claude, software (P-18):**
+  - paso 4: `can_view_software` en `permissions.py` y el selector, solo para admins (incluidos los de solo lectura) y para el empleado con asignación activa;
+  - paso 5: pestaña "Software" en `asset_detail.html` con buscador y 10 filas por página;
+  - paso 6: documentación en `docs/contexto/assets.md`, F0 `02`, `03` y `06` (P-18) y las guías de `docs/guias/assets/`;
+  - paso 7: casos UAT nuevos.
+- **Prueba manual en Windows:** en la misma sesión, el software con los dos scripts, "Cancel scan" y UAT-45 a UAT-57.
 - **Claude, P-17:** documentar la decisión en `01` y `06` de F0, ajustar P-15, D-05, la regla de asignación y la matriz de permisos, cerrar P-07 y armar el plan por bloques.
-- **Prueba manual:** flujo "Cancel scan" del autoescaneo en Windows.
-- **UAT en staging:** UAT-45 a UAT-57 (autoescaneo).
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
 - **Cliente, no bloqueantes:** P-05, P-08 a P-12 y P-14 en `docs/assets-inventory/F0/06-pendientes-y-aprobacion.md`.
@@ -22,6 +25,25 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-22 · Inventario de software, pasos 1 a 3 (P-18)
+
+- **Qué se hizo:** los dos scripts de Windows, el autoescaneo y la captura de TI, leen el software instalado del registro y el servidor lo guarda por equipo. La pantalla todavía no lo muestra.
+  - **Paso 1:** modelo `ComputerSoftware` (equipo, nombre, versión, fabricante, fecha de instalación, origen, fecha de captura) y migración `0008`.
+  - **Paso 2:** `services.py` acepta `software` en `capture_asset` y `self_scan_capture`.
+  - **Paso 3:** `Read-Software` en `READ_COMPUTER_LINES`; versiones `self-scan-1.1` e `it-capture-1.1`. Probado en un Windows real: 27 programas, JSON de 8 KB, todos aceptados por el servidor.
+- **Archivos:** `app/assets/models.py`, `migrations/0008_computersoftware.py`, `services.py`, `self_scan_script.py`, `capture_script.py` y `tests_software.py` (19 pruebas). Proyecto completo: 361 pruebas OK.
+- **Decisiones:**
+  - **Modelo propio**, no un campo JSON, para poder buscar y reportar por programa.
+  - **Alcance:** se lee en los dos scripts. Lo ven solo los admins y el empleado que tiene el equipo asignado hoy.
+  - **Lectura en Windows:** se leen las claves `Uninstall` de HKLM 64 y 32 bits y de HKCU. Se descartan componentes del sistema, parches y duplicados. No se usa `Win32_Product`.
+  - **Reemplazo de la lista:** cada captura reemplaza la lista. Sin el campo `software`, o si la lectura falla, se conserva la anterior; una lista vacía la borra.
+  - **Validación:** los textos se recortan en vez de rechazar la captura; más de 1500 programas sí se rechaza.
+  - **Historial:** `AssetVersion` y la auditoría guardan solo un resumen (conteo, agregados y quitados, hasta 50 nombres). `raw_payload` ya no guarda la lista.
+  - **Migraciones:** el software va antes que P-17 y ocupa la `0008`; P-17 empieza en la `0009`.
+  - **Riesgos heredados:** los riesgos 1 y 16 de `docs/contexto/assets.md` y la falta de HTTPS también aplican a la lista de software.
+- **Nota técnica:** `makemigrations` dentro del contenedor necesita `--user "$(id -u):$(id -g)"` para poder escribir en `app/`.
+- **Siguiente:** paso 4 en una sesión nueva.
 
 ## 2026-12-22 · Respuestas del cliente a P-17
 

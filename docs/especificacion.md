@@ -33,12 +33,12 @@ Cómo se conectan los módulos y los riesgos prioritarios: [contexto/README.md](
 
 - Núcleo: `workOrder`, `Daily`, `DailyEmployee`, `DailyItem`, `period`, `payroll`, `item`, `itemPrice`, `Locations`, `Employee`, `woEstimate`, `woInvoice`.
 - Móvil: `DailyMob` y su auditoría de estado `DailyMobStatusAudit`.
-- Activos: `Asset`, `AssetAssignment`, `Warehouse`, `WarehouseMovement`, `ComputerAssetDetail`, `CaptureDevice`, `CaptureTicket`, `AssetAuditLog`. Diccionario de datos: [assets-inventory/F0/02-modelo-datos.md](assets-inventory/F0/02-modelo-datos.md).
+- Activos: `Asset`, `AssetAssignment`, `Warehouse`, `WarehouseMovement`, `ComputerAssetDetail`, `ComputerSoftware` (software instalado por equipo), `CaptureDevice`, `CaptureTicket`, `AssetAuditLog`. Diccionario de datos: [assets-inventory/F0/02-modelo-datos.md](assets-inventory/F0/02-modelo-datos.md).
 
 ## Integraciones
 
 - Correo por la API HTTP de Brevo: [contexto/utils.md](contexto/utils.md).
-- Captura de equipos: agente Windows externo (`POST /assets/api/capture/`) y autoescaneo desde My Assets (`POST /assets/api/self-scan/`): [contexto/assets.md](contexto/assets.md).
+- Captura de equipos: agente Windows externo (`POST /assets/api/capture/`) y autoescaneo desde My Assets (`POST /assets/api/self-scan/`): [contexto/assets.md](contexto/assets.md). Desde `self-scan-1.1` e `it-capture-1.1`, ambos scripts envían también el software instalado (campo `software`).
 - PDF con xhtml2pdf y reportlab; Excel con xlwt.
 
 ## Decisiones
@@ -47,6 +47,7 @@ Cómo se conectan los módulos y los riesgos prioritarios: [contexto/README.md](
 - Decisiones transversales (fecha, decisión y razón):
   - 2026-12-22: `CLAUDE.md` y `.claude/` se quedan fuera de git; otra persona trabaja en el repo con sus propias reglas.
   - 2026-12-22: los commits van en inglés con Conventional Commits y el push siempre se confirma antes.
+  - 2026-12-22: inventario de software (P-18). Se guarda en el modelo propio `ComputerSoftware`, para poder buscar y reportar por programa. Lo leen los dos scripts, y lo ven solo los admins y el empleado con el equipo asignado hoy, porque es información interna del equipo. Detalle en `docs/avance.md`.
 
 ## Por confirmar
 
