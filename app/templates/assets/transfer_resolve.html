@@ -1,0 +1,57 @@
+{% extends 'assets/base_assets.html' %}
+
+{% block assets_title %}Resolve transfer dispute{% endblock %}
+{% block assets_subtitle %}<p class="mb-3 assets-page-lead">{{ transfer.asset.name }} · {{ transfer.asset.serial_number|default:"No serial" }} · {{ transfer.asset.inventory_number|default:"No inventory number" }}</p>{% endblock %}
+{% block assets_actions %}
+    <a class="btn btn-danger" href="{% url 'assets:asset_detail' transfer.asset_id %}">Close</a>
+{% endblock %}
+
+{% block assets_content %}
+<div class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-3">Status</dt>
+            <dd class="col-sm-9">{{ transfer.get_status_display }}</dd>
+            <dt class="col-sm-3">Transferred</dt>
+            <dd class="col-sm-9">{{ transfer.transferred_at|date:"Y-m-d H:i" }}</dd>
+            <dt class="col-sm-3">From</dt>
+            <dd class="col-sm-9">{{ transfer.from_name }} · {{ transfer.from_assignment.location.name|default:"Pending location" }}</dd>
+            <dt class="col-sm-3">To</dt>
+            <dd class="col-sm-9">{{ transfer.to_name }} · {{ transfer.to_assignment.location.name|default:"Pending location" }}</dd>
+            {% if transfer.disputed_at %}
+                <dt class="col-sm-3">Disputed</dt>
+                <dd class="col-sm-9">{{ transfer.disputed_at|date:"Y-m-d H:i" }}</dd>
+                <dt class="col-sm-3">Reason</dt>
+                <dd class="col-sm-9">{{ transfer.dispute_reason }}</dd>
+            {% endif %}
+            {% if transfer.resolved_at %}
+                <dt class="col-sm-3">Resolved</dt>
+                <dd class="col-sm-9">{{ transfer.resolved_at|date:"Y-m-d H:i" }} by {{ transfer.resolved_by.get_full_name|default:transfer.resolved_by.username }}</dd>
+                {% if transfer.resolution_note %}
+                    <dt class="col-sm-3">Note</dt>
+                    <dd class="col-sm-9">{{ transfer.resolution_note }}</dd>
+                {% endif %}
+            {% endif %}
+        </dl>
+    </div>
+</div>
+
+{% if transfer.status == 'disputed' %}
+<div class="card">
+    <div class="card-body">
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <div class="mb-3">
+                <label class="form-label" for="note">Note (optional)</label>
+                <textarea class="form-control" id="note" name="note" rows="3" maxlength="500">{{ note }}</textarea>
+            </div>
+            <p class="text-muted small">Confirm keeps the computer with {{ transfer.to_name }}. Revert returns it to {{ transfer.from_name }}.</p>
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary" type="submit" name="decision" value="confirm">Confirm transfer</button>
+                <button class="btn btn-warning" type="submit" name="decision" value="revert">Revert transfer</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -5,17 +5,18 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 ## Estado actual
 
 - Rama `feature/asset-inventory`; los commits de P-18 todavía no están en el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
-- En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`), P17-2 (servicio de escaneo y migración `0010`), P17-3 (endpoint, vista de descarga y script `register-scan-1.0`) y P17-4 (My Assets: "Scan a computer", confirmación del traslado y "Dispute transfer") están hechos. Faltan los avisos por correo y la resolución de disputas (P17-5).
+- En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`), P17-2 (servicio de escaneo y migración `0010`), P17-3 (endpoint, vista de descarga y script `register-scan-1.0`) y P17-4 (My Assets: "Scan a computer", confirmación del traslado y "Dispute transfer") y P17-5 (correos, filtro "Scan alerts" y resolución de disputas, migración `0011`) están hechos. Faltan P17-6 y P17-7.
 - Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows y regenerar las guías `.docx`.
 - Base local: se borró el equipo DEMO-PC (activo 20, serial B5DFP93) con todo su historial, para probar más adelante el alta por escaneo de P-17.
-- Siguiente: bloque P17-5, correos (Brevo) a A y a `can_manage_assets`, filtro "Scan alerts" en el listado y pantalla para resolver la disputa.
+- La migración `0011` no se ha aplicado a la base local; se aplica con el próximo `docker compose up`.
+- Siguiente: bloque P17-6, pantalla de configuración del código de inventario (superadmin), asignación del código (admin y manager de su localización) y completar la ubicación pendiente (admin).
 
 ## Pendientes
 
 - **Claude, guías de software (P-18):** regenerar los 8 `.docx` de `docs/guias/assets/` y tomar capturas de la pestaña "Software". Hace falta instalar la skill `guia-usuario` del zip; los `.md` ya están al día.
 - **Prueba manual en Windows:** en la misma sesión, "Cancel scan", UAT-45 a UAT-57 y el software con UAT-63 a UAT-68. Paulo prefiere esperar a que P-17 esté listo para probar el escaneo de un equipo no registrado.
-- **Claude, P-17:** implementar los bloques P17-5 a P17-7 de F0 `04` §4, uno por vez y con visto bueno entre bloques. F0 `02` (modelo de datos) se actualiza al implementar.
-- **Prueba en Windows de P-17:** el botón de P17-4 ya está; Paulo correrá el escaneo de punta a punta desde ahí (no a mano), incluida la confirmación del traslado y la disputa con dos usuarios. La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop.
+- **Claude, P-17:** implementar los bloques P17-6 y P17-7 de F0 `04` §4, uno por vez y con visto bueno entre bloques. F0 `02` (modelo de datos) se actualiza al implementar.
+- **Prueba en Windows de P-17:** el botón de P17-4 ya está; Paulo correrá el escaneo de punta a punta desde ahí (no a mano), incluida la confirmación del traslado y la disputa con dos usuarios. La pantalla de P17-4 no se ha visto en un navegador: las pruebas no ejecutan el JavaScript (solo se revisó su sintaxis). Falta probar el envío al servidor y la detección de máquina virtual en una VM real; la lectura en seco ya se probó en su laptop. De P17-5 falta ver en el navegador el filtro "Scan alerts", "Mark reviewed" y la pantalla de resolución, y comprobar que los correos llegan por Brevo (las pruebas lo simulan).
 - **Claude, contexto:** en `docs/contexto/assets.md`, las referencias a `services.py` y `views.py` de las secciones de captura y autoescaneo están corridas unas 40 líneas. Los enlaces a `models.py` ya se corrigieron en el paso 6 de P-18.
 - **Por decidir:** qué hacer con `claude-code-skills-diseno-manual.zip` (contiene las skills `guia-usuario` y `revisar-diseno`; no va a git).
 - **Por revisar:** `docker-compose-deploy copy.yml` está en git y parece una copia suelta.
@@ -24,6 +25,22 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · P-17, bloque P17-5 (avisos y disputas)
+
+- **Qué se hizo:**
+  - Modelo: `Asset.scan_alert` (`retired`, `discontinued`, `maintenance`, `inactive`) y choice de auditoría `review_scan_alert`; migración `0011_p17_scan_alert`.
+  - `assets/notifications.py` (nuevo): correos por Brevo después del commit. A A al confirmarse el traslado; a los admins por aviso de escaneo y por disputa abierta; a A y a quien escaneó al resolver la disputa. Sin `BREVO_API_KEY` no envía; un fallo solo queda en el log.
+  - Servicios: el escaneo guarda `scan_alert`; `clear_scan_alert` ("Mark reviewed"); `resolve_transfer` con `confirm`/`revert`. Los rechazos se auditan como `denied` fuera de la transacción, para que no se pierdan con el rollback.
+  - Selectores y vistas: filtro `review=scan_alerts` (solo admins), `scan_alert_count`, `open_dispute_for_asset`, `transfer_for_resolution`; `POST assets/<id>/scan-alert/review/` y `transfers/<id>/resolve/`.
+  - Pantallas: opción "Scan alerts" y badges en el listado, aviso con conteo en el dashboard, avisos con "Mark reviewed" y "Resolve dispute" en la ficha, y la pantalla nueva `transfer_resolve.html`.
+  - Pruebas: clases nuevas `ScanNotificationTests`, `TransferResolutionServiceTests`, `ScanAlertTests` y `TransferResolveScreenTests` (38 pruebas). Proyecto completo: 518 pruebas OK.
+- **Archivos:** `app/assets/models.py`, `migrations/0011_p17_scan_alert.py`, `notifications.py`, `services.py`, `selectors.py`, `views.py`, `urls.py`, `tests_register_scan.py`; `app/templates/assets/asset_list.html`, `asset_detail.html`, `dashboard.html`, `transfer_resolve.html`; F0 `02`, `03` y `04`, `docs/especificacion.md` y este archivo.
+- **Decisiones:**
+  - Paulo: el aviso de escaneo queda en un campo y lo limpia un admin con "Mark reviewed", en vez de deducirlo de la auditoría.
+  - Paulo: al resolver una disputa se avisa por correo a los dos usuarios.
+  - Por defecto (Claude): el correo no bloquea la operación; los destinatarios admin son los `is_superAdmin`/`is_admin` activos sin `is_read_only` y los `is_staff`; "Revert" devuelve el equipo a la localización anterior de A sin el tope de 3, y se rechaza si el equipo cambió de manos o A está inactivo; la nota es opcional.
+- **Siguiente:** bloque P17-6, código de inventario y ubicación pendiente.
 
 ## 2026-12-23 · P-17, bloque P17-4 (My Assets)
 

@@ -96,6 +96,9 @@ def dashboard(request):
     context['pending_review_count'] = (
         selectors.pending_review_count(request.user) if context['can_manage'] else 0
     )
+    context['scan_alert_count'] = (
+        selectors.scan_alert_count(request.user) if context['can_manage'] else 0
+    )
     return render(request, 'assets/dashboard.html', context)
 
 
@@ -221,7 +224,10 @@ def asset_list(request):
     status = request.GET.get('status') or None
     warehouse_id = request.GET.get('warehouse') or None
     search = request.GET.get('search') or None
-    review = 'pending' if request.GET.get('review') == 'pending' else ''
+    can_manage = permissions.can_manage_assets(request.user)
+    review = request.GET.get('review') or ''
+    if review not in ('pending', 'scan_alerts') or (review == 'scan_alerts' and not can_manage):
+        review = ''
     assets = _paginate(
         request,
         selectors.asset_list_for_user(
@@ -230,7 +236,8 @@ def asset_list(request):
             status=status,
             warehouse=warehouse_id,
             search=search,
-            needs_review=True if review else None,
+            needs_review=True if review == 'pending' else None,
+            scan_alerts=review == 'scan_alerts',
         ),
     )
     context = _base_context(request)
@@ -247,7 +254,7 @@ def asset_list(request):
             'selected_warehouse': warehouse_id,
             'search': search or '',
             'selected_review': review,
-            'can_manage': permissions.can_manage_assets(request.user),
+            'can_manage': can_manage,
             'can_view_cost': permissions.can_view_cost(request.user),
         }
     )
@@ -426,9 +433,50 @@ def asset_detail(request, asset_id):
             'software_active': software_active,
             'current_version': versions.first(),
             'capture_devices': selectors.capture_devices_for_user(request.user) if can_manage else [],
+            'open_dispute': selectors.open_dispute_for_asset(asset) if can_manage else None,
         }
     )
     return render(request, 'assets/asset_detail.html', context)
+
+
+@login_required(login_url='/home/')
+@require_POST
+def asset_scan_alert_review(request, asset_id):
+    _require_manage(request)
+    asset = get_object_or_404(Asset, pk=asset_id)
+    try:
+        services.clear_scan_alert(request.user, asset, request=request)
+    except services.AssetValidationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, 'Scan alert marked as reviewed.')
+    return redirect('assets:asset_detail', asset_id=asset.pk)
+
+
+@login_required(login_url='/home/')
+def transfer_resolve(request, transfer_id):
+    _require_manage(request)
+    transfer = selectors.transfer_for_resolution(transfer_id)
+    if not transfer:
+        raise Http404('Transfer not found.')
+    note = ''
+    if request.method == 'POST':
+        note = request.POST.get('note', '')
+        decision = request.POST.get('decision')
+        try:
+            resuelto = services.resolve_transfer(request.user, transfer, decision, note, request=request)
+        except services.AssetValidationError as exc:
+            messages.error(request, str(exc))
+        else:
+            if resuelto.status == 'reverted':
+                messages.success(request, f'Transfer reverted. The computer is assigned again to {transfer.from_name}.')
+            else:
+                messages.success(request, f'Transfer confirmed. The computer stays with {transfer.to_name}.')
+            return redirect('assets:asset_detail', asset_id=transfer.asset_id)
+        transfer = selectors.transfer_for_resolution(transfer_id)
+    context = _base_context(request)
+    context.update({'transfer': transfer, 'note': note})
+    return render(request, 'assets/transfer_resolve.html', context)
 
 
 @login_required(login_url='/home/')

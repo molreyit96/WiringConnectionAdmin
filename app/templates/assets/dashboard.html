@@ -21,6 +21,13 @@
     <a class="alert-link ms-auto" href="{% url 'assets:asset_list' %}?review=pending">Review drafts</a>
 </div>
 {% endif %}
+{% if scan_alert_count %}
+<div class="alert alert-danger d-flex flex-wrap align-items-center gap-2 py-2 mb-3" role="status">
+    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+    <span>{{ scan_alert_count }} asset{{ scan_alert_count|pluralize }} with scan alerts: computers assigned by scan while retired, discontinued or in maintenance, or transfers in dispute.</span>
+    <a class="alert-link ms-auto" href="{% url 'assets:asset_list' %}?review=scan_alerts">Review scan alerts</a>
+</div>
+{% endif %}
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-2">
         <a class="assets-kpi-link" href="{% url 'assets:asset_list' %}"><div class="card h-100 assets-kpi"><div class="card-body">

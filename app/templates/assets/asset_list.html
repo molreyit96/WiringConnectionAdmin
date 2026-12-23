@@ -44,6 +44,9 @@
                 <select class="form-select" id="review" name="review">
                     <option value="">All</option>
                     <option value="pending" {% if selected_review == 'pending' %}selected{% endif %}>Pending review</option>
+                    {% if can_manage %}
+                        <option value="scan_alerts" {% if selected_review == 'scan_alerts' %}selected{% endif %}>Scan alerts</option>
+                    {% endif %}
                 </select>
             </div>
             <div class="col-md-3">
@@ -80,7 +83,7 @@
                         <td>{{ asset.category.name }}</td>
                         <td>{{ asset.current_warehouse.name }}</td>
                         <td class="assets-table-code">{{ asset.serial_number|default:"—" }}</td>
-                        <td><span class="badge assets-status-{{ asset.status }}">{{ asset.get_status_display }}</span>{% if asset.needs_review %} <span class="badge bg-warning text-dark">Pending review</span>{% endif %}</td>
+                        <td><span class="badge assets-status-{{ asset.status }}">{{ asset.get_status_display }}</span>{% if asset.needs_review %} <span class="badge bg-warning text-dark">Pending review</span>{% endif %}{% if can_manage and asset.scan_alert %} <span class="badge bg-danger">Scan alert: {{ asset.get_scan_alert_display }}</span>{% endif %}{% if can_manage and asset.has_open_dispute %} <span class="badge bg-danger">Disputed transfer</span>{% endif %}</td>
                         {% if can_view_cost %}<td>{{ asset.acquisition_cost|default:"—" }}</td>{% endif %}
                         <td class="text-end text-nowrap">
                             <a class="btn btn-sm btn-primary" href="{% url 'assets:asset_detail' asset.pk %}" title="View" aria-label="View {{ asset.name }}"><i class="fa-solid fa-eye" aria-hidden="true"></i></a>

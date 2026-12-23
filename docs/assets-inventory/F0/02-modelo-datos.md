@@ -127,6 +127,7 @@ Activo fijo controlado por unidad.
 | `inventory_number` | CharField(80) | Único cuando no está vacío; manual; obligatoriedad según categoría |
 | `status` | CharField(20), choices | `available`, `assigned`, `discontinued`, `retired`, `maintenance` |
 | `needs_review` | BooleanField | Default `False`; `True` en borradores creados por el agente de captura hasta que tengan número de inventario |
+| `scan_alert` | CharField(20), choices | P-17. Vacío por defecto; `retired`, `discontinued`, `maintenance` o `inactive` cuando el escaneo asigna un equipo en ese estado. Lo limpia un admin con "Mark reviewed" (auditoría `review_scan_alert`) |
 | `current_warehouse` | FK `Warehouse` | `PROTECT`, obligatorio |
 | `is_active` | BooleanField | Default `True` |
 | `acquisition_cost` | DecimalField(12,2) | Restringido, opcional |
@@ -535,7 +536,7 @@ Traslado por escaneo de un equipo asignado a otro usuario (A) hacia quien escane
 | `disputed_at`, `disputed_by`, `dispute_reason` | DateTimeField, FK `User`, CharField(500) | Opcionales; los llena la disputa de A |
 | `resolved_at`, `resolved_by`, `resolution_note` | DateTimeField, FK `User`, CharField(500) | Opcionales; los llena el admin al confirmar o revertir |
 
-**Reglas:** A puede disputar mientras `status = completed` y no hayan pasado 7 días desde `transferred_at` (`TRANSFER_DISPUTE_DAYS`; el plazo se calcula y no se guarda). **Índices:** `status`, `transferred_at`.
+**Reglas:** A puede disputar mientras `status = completed` y no hayan pasado 7 días desde `transferred_at` (`TRANSFER_DISPUTE_DAYS`; el plazo se calcula y no se guarda). Solo un admin (`can_manage_assets`) resuelve, y solo con `status = disputed` (P17-5, `services.resolve_transfer`): `confirm` deja `confirmed`; `revert` cierra la asignación de quien escaneó y crea una nueva para A en la localización de `from_assignment`, sin el tope de 3, y deja `reverted`. Se rechaza, con auditoría `denied`, si el equipo cambió de manos desde el traslado o si A ya no está activo. **Índices:** `status`, `transferred_at`.
 
 ### 7.6 `InventoryCodeSettings` (P-17)
 
@@ -561,7 +562,7 @@ Bitácora explícita de operaciones relevantes.
 |---|---|---|
 | `entity_type` | CharField(30), choices | `asset`, `assignment`, `warehouse`, `uniform`, `provider`, `consumable`, `cost`, `capture_device`, `capture_ticket` (P-15), `transfer` e `inventory_code_settings` (P-17) |
 | `entity_id` | CharField(64) | ID afectado |
-| `action` | CharField(40) | `create`, `update`, `assign`, `unassign`, `return`, `replacement`, `discontinue`, `retire`, `cost_change`, `agent_capture`, `revoke_token`, `denied`, `issue_scan_ticket`, `self_capture` y `cancel_scan_ticket` (P-15); `transfer`, `scan_alert`, `dispute_transfer`, `resolve_transfer` y `assign_inventory_code` (P-17, migración `0010`) |
+| `action` | CharField(40) | `create`, `update`, `assign`, `unassign`, `return`, `replacement`, `discontinue`, `retire`, `cost_change`, `agent_capture`, `revoke_token`, `denied`, `issue_scan_ticket`, `self_capture` y `cancel_scan_ticket` (P-15); `transfer`, `scan_alert`, `dispute_transfer`, `resolve_transfer` y `assign_inventory_code` (P-17, migración `0010`); `review_scan_alert` (P-17, migración `0011`) |
 | `before` | JSONField | Valores anteriores |
 | `after` | JSONField | Valores nuevos. En capturas con software, solo el resumen de 4.7 (P-18) |
 | `reason` | CharField(250) | Opcional |
@@ -594,6 +595,8 @@ Bitácora explícita de operaciones relevantes.
 4. `assets.XXXX_capture_ticket` (P-15): modelo `CaptureTicket`, choice `self_scan` en `ComputerAssetDetail.capture_source` y `AssetVersion.source`, choices de auditoría y FK `AssetAuditLog.capture_ticket`. Solo esquema, sin data migration.
 5. `assets.0008_computersoftware` (P-18): modelo `ComputerSoftware`. Solo esquema, sin data migration. 
 6. `assets.0009_p17_register_scan_models` (P-17): `device_type` y `peripherals` en la ficha, `AssetAssignment.location` opcional, `purpose`, `pending_payload` y FK opcionales en `CaptureTicket` (`result` pasa a 30 caracteres), modelos `AssetTransfer` e `InventoryCodeSettings` y choices de auditoría. Solo esquema, sin data migration.
+7. `assets.0010_p17_audit_actions` (P-17): choices de auditoría del escaneo. Solo esquema.
+8. `assets.0011_p17_scan_alert` (P-17, P17-5): campo `Asset.scan_alert` y choice de auditoría `review_scan_alert`. Solo esquema, sin data migration.
 
 No se crean migraciones para `Locations.parent` ni para `Employee.termination_date`.
 

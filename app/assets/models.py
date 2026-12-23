@@ -107,6 +107,7 @@ AUDIT_ACTION_CHOICES = (
     ('dispute_transfer', 'Dispute transfer'),
     ('resolve_transfer', 'Resolve transfer'),
     ('assign_inventory_code', 'Assign inventory code'),
+    ('review_scan_alert', 'Review scan alert'),
 )
 
 COMPUTER_TECHNICAL_FIELDS = (
@@ -156,6 +157,13 @@ ASSET_TRANSFER_STATUS_CHOICES = (
 )
 
 TRANSFER_DISPUTE_DAYS = 7
+
+SCAN_ALERT_CHOICES = (
+    ('retired', 'Retired'),
+    ('discontinued', 'Discontinued'),
+    ('maintenance', 'Maintenance'),
+    ('inactive', 'Inactive'),
+)
 
 
 class AssetCategory(models.Model):
@@ -223,6 +231,7 @@ class Asset(models.Model):
     current_warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT)
     is_active = models.BooleanField(default=True)
     needs_review = models.BooleanField(default=False)
+    scan_alert = models.CharField(max_length=20, choices=SCAN_ALERT_CHOICES, blank=True, default='')
     acquisition_cost = models.DecimalField(
         max_digits=12,
         decimal_places=2,

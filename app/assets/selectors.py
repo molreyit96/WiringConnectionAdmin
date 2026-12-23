@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from django.db.models import DecimalField, F, Q, Sum, Value
+from django.db.models import DecimalField, Exists, F, OuterRef, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -102,8 +102,13 @@ def asset_list_for_user(
     warehouse=None,
     search=None,
     needs_review=None,
+    scan_alerts=False,
 ):
     queryset = _visible_asset_queryset(user)
+    if scan_alerts:
+        queryset = _scan_alerts(queryset)
+    else:
+        queryset = queryset.annotate(has_open_dispute=Exists(_open_disputes()))
     if needs_review:
         queryset = _pending_review(queryset)
     elif needs_review is not None:
@@ -130,6 +135,43 @@ def asset_list_for_user(
 
 def _pending_review(queryset):
     return queryset.filter(needs_review=True, is_active=True).exclude(status__in=('retired', 'discontinued'))
+
+
+def _open_disputes():
+    return AssetTransfer.objects.filter(asset=OuterRef('pk'), status='disputed')
+
+
+def _scan_alerts(queryset):
+    return queryset.annotate(has_open_dispute=Exists(_open_disputes())).filter(
+        Q(scan_alert__gt='') | Q(has_open_dispute=True)
+    )
+
+
+def scan_alert_count(user):
+    return _scan_alerts(_visible_asset_queryset(user)).count()
+
+
+def open_dispute_for_asset(asset):
+    return AssetTransfer.objects.select_related(
+        'from_assignment__employee',
+        'to_assignment__employee',
+    ).filter(asset=asset, status='disputed').order_by('-disputed_at', '-id').first()
+
+
+def transfer_for_resolution(transfer_id):
+    transfer = AssetTransfer.objects.select_related(
+        'asset__category',
+        'from_assignment__employee',
+        'from_assignment__location',
+        'to_assignment__employee',
+        'to_assignment__location',
+        'disputed_by',
+        'resolved_by',
+    ).filter(pk=transfer_id).first()
+    if transfer:
+        transfer.from_name = _employee_name(transfer.from_assignment.employee)
+        transfer.to_name = _employee_name(transfer.to_assignment.employee)
+    return transfer
 
 
 def pending_review_count(user):

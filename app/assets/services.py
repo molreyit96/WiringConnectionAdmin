@@ -12,7 +12,7 @@ from django.utils.dateparse import parse_datetime
 
 from workOrder.models import Employee, Locations, employeeLocation
 
-from assets import permissions, selectors
+from assets import notifications, permissions, selectors
 from assets.models import (
     COMPUTER_DEVICE_TYPE_CHOICES,
     COMPUTER_TECHNICAL_FIELDS,
@@ -186,6 +186,7 @@ def _asset_snapshot(asset):
         'current_warehouse_id': asset.current_warehouse_id,
         'is_active': asset.is_active,
         'needs_review': asset.needs_review,
+        'scan_alert': asset.scan_alert,
     }
     detail = ComputerAssetDetail.objects.filter(asset=asset).first()
     if detail:
@@ -2464,6 +2465,8 @@ def _register_scan_decision(ticket, values, employee, payload, now, request=None
         asset = _create_scanned_asset(values, user, request)
     assignment = _assign_by_scan(asset, employee, user, now, request)
     if info['alert']:
+        asset.scan_alert = info['alert']
+        asset.save(update_fields=('scan_alert', 'updated_at'))
         write_audit(
             entity_type='asset',
             entity_id=asset.pk,
@@ -2475,6 +2478,7 @@ def _register_scan_decision(ticket, values, employee, payload, now, request=None
             request=request,
             capture_ticket=ticket,
         )
+        notifications.scan_alert_to_managers(asset, info['alert'], employee, request)
     info['updated_fields'], info['missing_fields'] = _apply_scan_detail(
         asset, values, payload, user, ticket, now, request, REGISTER_SCAN_DETAIL_FIELDS,
     )
@@ -2606,6 +2610,7 @@ def _apply_transfer(ticket, user, now, request=None):
         request=request,
         capture_ticket=ticket,
     )
+    notifications.transfer_to_previous_holder(transfer, request)
     updated_fields, _ = _apply_scan_detail(
         asset, values, payload, user, ticket, now, request, REGISTER_SCAN_DETAIL_FIELDS,
     )
@@ -2695,6 +2700,7 @@ def dispute_transfer(user, transfer, reason, request=None):
                 reason=motivo[:250],
                 request=request,
             )
+            notifications.dispute_to_managers(locked, request)
     if not abierto:
         if locked.status != 'completed':
             mensaje = 'This transfer was already disputed or resolved.'
@@ -2710,6 +2716,175 @@ def dispute_transfer(user, transfer, reason, request=None):
             request=request,
         )
         raise AssetValidationError(mensaje)
+    return locked
+
+
+TRANSFER_DECISIONS = ('confirm', 'revert')
+
+
+def _resolution_snapshot(transfer):
+    return dict(
+        _transfer_snapshot(transfer),
+        resolved_at=transfer.resolved_at,
+        resolved_by_id=transfer.resolved_by_id,
+        resolution_note=transfer.resolution_note,
+    )
+
+
+class _ResolutionRefused(Exception):
+    def __init__(self, code, message, status):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status = status
+
+
+def _revert_transfer(transfer, user, now, request=None):
+    asset = Asset.objects.select_for_update().get(pk=transfer.asset_id)
+    current = asset.assignments.select_for_update(of=('self',)).select_related(
+        'employee',
+    ).filter(returned_at__isnull=True).first()
+    if not current or current.pk != transfer.to_assignment_id:
+        raise _ResolutionRefused(
+            'transfer_changed',
+            'This computer changed hands after the transfer. Reassign it manually.',
+            transfer.status,
+        )
+    anterior = transfer.from_assignment.employee
+    if not anterior.is_active:
+        raise _ResolutionRefused(
+            'previous_holder_inactive',
+            'The previous holder is no longer active. Reassign the computer manually.',
+            transfer.status,
+        )
+    before = _assignment_snapshot(current)
+    current.returned_at = now
+    current.returned_by = user
+    current.return_reason = 'Transfer reverted after a dispute'
+    current.final_status = 'assigned'
+    current.save()
+    write_audit(
+        entity_type='assignment',
+        entity_id=current.pk,
+        action='unassign',
+        user=user,
+        before=before,
+        after=_assignment_snapshot(current),
+        reason=f'Transfer reverted to {anterior}',
+        request=request,
+    )
+    devuelta = AssetAssignment.objects.create(
+        asset=asset,
+        employee=anterior,
+        location=transfer.from_assignment.location,
+        assigned_at=now,
+        assigned_by=user,
+    )
+    write_audit(
+        entity_type='assignment',
+        entity_id=devuelta.pk,
+        action='assign',
+        user=user,
+        after=_assignment_snapshot(devuelta),
+        reason=f'Transfer reverted from {current.employee}',
+        request=request,
+    )
+    return devuelta
+
+
+def _apply_resolution(transfer, user, decision, nota, now, request=None):
+    locked = AssetTransfer.objects.select_for_update(of=('self',)).select_related(
+        'asset',
+        'from_assignment__employee',
+        'from_assignment__location',
+        'to_assignment__employee',
+    ).get(pk=transfer.pk)
+    if locked.status != 'disputed':
+        raise _ResolutionRefused(
+            'not_disputed',
+            'This transfer is not waiting for a resolution.',
+            locked.status,
+        )
+    before = _resolution_snapshot(locked)
+    devuelta = None
+    if decision == 'revert':
+        devuelta = _revert_transfer(locked, user, now, request)
+    locked.status = 'reverted' if decision == 'revert' else 'confirmed'
+    locked.resolved_at = now
+    locked.resolved_by = user
+    locked.resolution_note = nota or None
+    locked.save(update_fields=('status', 'resolved_at', 'resolved_by', 'resolution_note'))
+    write_audit(
+        entity_type='transfer',
+        entity_id=locked.pk,
+        action='resolve_transfer',
+        user=user,
+        before=before,
+        after=dict(
+            _resolution_snapshot(locked),
+            asset_id=locked.asset_id,
+            decision=decision,
+            returned_assignment_id=devuelta.pk if devuelta else None,
+        ),
+        reason=nota[:250] or f'Transfer {locked.get_status_display().lower()}',
+        request=request,
+    )
+    notifications.resolution_to_holders(locked, request)
+    return locked
+
+
+def resolve_transfer(user, transfer, decision, note='', request=None):
+    if not permissions.can_manage_assets(user):
+        _deny(
+            user,
+            'transfer',
+            transfer.pk,
+            'resolve_transfer',
+            'Only asset administrators can resolve transfer disputes.',
+            request=request,
+        )
+    if decision not in TRANSFER_DECISIONS:
+        raise AssetValidationError('Choose whether to confirm or revert the transfer.')
+    nota = ' '.join(str(note or '').split())
+    if len(nota) > 500:
+        raise AssetValidationError('The note must be 500 characters or fewer.')
+    now = timezone.now()
+    try:
+        with transaction.atomic():
+            return _apply_resolution(transfer, user, decision, nota, now, request)
+    except _ResolutionRefused as rechazo:
+        write_audit(
+            entity_type='transfer',
+            entity_id=transfer.pk,
+            action='denied',
+            user=user,
+            after={'code': rechazo.code, 'status': rechazo.status, 'decision': decision},
+            reason=rechazo.message,
+            request=request,
+        )
+        raise AssetValidationError(rechazo.message)
+
+
+def clear_scan_alert(user, asset, request=None):
+    _assert_manage_assets(user, request=request, entity_id=asset.pk)
+    with transaction.atomic():
+        locked = Asset.objects.select_for_update().select_related('category').get(pk=asset.pk)
+        if not locked.scan_alert:
+            raise AssetValidationError('This asset has no scan alert to review.')
+        before = {'scan_alert': locked.scan_alert}
+        locked.scan_alert = ''
+        locked.updated_by = user
+        locked.save(update_fields=('scan_alert', 'updated_by', 'updated_at'))
+        write_audit(
+            entity_type='asset',
+            entity_id=locked.pk,
+            action='review_scan_alert',
+            user=user,
+            before=before,
+            after={'scan_alert': ''},
+            reason=f'Scan alert "{before["scan_alert"]}" reviewed',
+            request=request,
+        )
     return locked
 
 

@@ -33,6 +33,23 @@
 {% endblock %}
 
 {% block assets_content %}
+{% if can_manage and asset.scan_alert %}
+<div class="alert alert-danger d-flex flex-wrap align-items-center gap-2 py-2 mb-3" role="status">
+    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+    <span>Scan alert: this computer was {{ asset.get_scan_alert_display|lower }} when it was assigned by scan. Check its state and mark the alert as reviewed.</span>
+    <form method="post" action="{% url 'assets:asset_scan_alert_review' asset.pk %}" class="ms-auto">
+        {% csrf_token %}
+        <button class="btn btn-sm btn-outline-danger" type="submit">Mark reviewed</button>
+    </form>
+</div>
+{% endif %}
+{% if open_dispute %}
+<div class="alert alert-danger d-flex flex-wrap align-items-center gap-2 py-2 mb-3" role="status">
+    <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
+    <span>{{ open_dispute.from_assignment.employee.first_name }} {{ open_dispute.from_assignment.employee.last_name }} disputed the transfer to {{ open_dispute.to_assignment.employee.first_name }} {{ open_dispute.to_assignment.employee.last_name }}.</span>
+    <a class="btn btn-sm btn-danger ms-auto" href="{% url 'assets:transfer_resolve' open_dispute.pk %}">Resolve dispute</a>
+</div>
+{% endif %}
 <ul class="nav nav-tabs mb-3" role="tablist">
     <li class="nav-item" role="presentation">
         <button class="nav-link {% if not technical_active and not history_active and not software_active %}active{% endif %}" id="general-tab" data-bs-toggle="tab" data-bs-target="#general-pane" type="button" role="tab" aria-controls="general-pane" aria-selected="{% if not technical_active and not history_active and not software_active %}true{% else %}false{% endif %}">General</button>

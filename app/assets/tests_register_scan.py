@@ -1,7 +1,9 @@
 import hashlib
 import json
+import os
 import re
 from datetime import timedelta
+from unittest import mock
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
@@ -1113,3 +1115,423 @@ class RegisterScanScreenTests(TransferDisputeFixtures, TestCase):
         self.client.force_login(self.owner_user)
         url = reverse('assets:my_asset_transfer_dispute', args=[traslado.pk])
         self.assertEqual(self.client.get(url).status_code, 405)
+
+
+@mock.patch.dict(os.environ, {'BREVO_API_KEY': 'test-key'})
+@mock.patch('assets.notifications.send_email_via_brevo', return_value=(True, ''))
+class ScanNotificationTests(TransferDisputeFixtures, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.owner.email = 'ana.owner@example.com'
+        self.owner.save(update_fields=('email',))
+        self.admin_user = User.objects.create_user(username='scan-admin', password='test')
+        Employee.objects.create(
+            employeeID=9413,
+            first_name='Ada',
+            last_name='Admin',
+            email='ada.admin@example.com',
+            is_admin=True,
+            Location=self.location,
+            user=self.admin_user,
+        )
+        lector = User.objects.create_user(username='scan-reader', password='test')
+        Employee.objects.create(
+            employeeID=9414,
+            first_name='Rex',
+            last_name='Reader',
+            email='rex.reader@example.com',
+            is_admin=True,
+            is_read_only=True,
+            Location=self.location,
+            user=lector,
+        )
+
+    def test_confirmed_transfer_emails_previous_holder(self, send):
+        with self.captureOnCommitCallbacks(execute=True):
+            traslado = self.transfer()
+        send.assert_called_once()
+        subject, message, recipients = send.call_args[0]
+        self.assertEqual(recipients, ['ana.owner@example.com'])
+        self.assertIn('Bea Scanner', subject)
+        self.assertIn(traslado.asset.serial_number, message)
+        self.assertIn('Dispute transfer', message)
+
+    def test_previous_holder_without_email_gets_nothing(self, send):
+        self.owner.email = ''
+        self.owner.save(update_fields=('email',))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.transfer()
+        send.assert_not_called()
+
+    def test_waiting_for_confirmation_sends_nothing(self, send):
+        self.assign(self.asset(), self.owner)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.scan(serial_number='SN-OLD-1')
+        send.assert_not_called()
+
+    def test_scan_alert_marks_asset_and_emails_managers(self, send):
+        self.asset('SN-RET', status='retired', current_warehouse=self.discontinued)
+        with self.captureOnCommitCallbacks(execute=True):
+            _, asset, _ = self.scan(serial_number='SN-RET')
+        asset.refresh_from_db()
+        self.assertEqual(asset.scan_alert, 'retired')
+        log = AssetAuditLog.objects.get(entity_id=str(asset.pk), action='scan_alert')
+        self.assertEqual(log.after['scan_alert'], 'retired')
+        send.assert_called_once()
+        subject, message, recipients = send.call_args[0]
+        self.assertEqual(recipients, ['ada.admin@example.com'])
+        self.assertIn('retired', subject)
+        self.assertIn(reverse('assets:asset_detail', args=[asset.pk]), message)
+
+    def test_regular_scan_sets_no_alert(self, send):
+        with self.captureOnCommitCallbacks(execute=True):
+            _, asset, _ = self.scan()
+        asset.refresh_from_db()
+        self.assertEqual(asset.scan_alert, '')
+        send.assert_not_called()
+
+    def test_dispute_emails_managers(self, send):
+        with self.captureOnCommitCallbacks(execute=True):
+            traslado = self.transfer()
+        send.reset_mock()
+        with self.captureOnCommitCallbacks(execute=True):
+            services.dispute_transfer(self.owner_user, traslado, 'It is on my desk')
+        send.assert_called_once()
+        subject, message, recipients = send.call_args[0]
+        self.assertEqual(recipients, ['ada.admin@example.com'])
+        self.assertIn('It is on my desk', message)
+        self.assertIn(reverse('assets:transfer_resolve', args=[traslado.pk]), message)
+
+    def test_refused_dispute_sends_nothing(self, send):
+        traslado = self.transfer()
+        with self.captureOnCommitCallbacks(execute=True):
+            with self.assertRaises(services.AssetPermissionDenied):
+                services.dispute_transfer(self.user, traslado, 'Not mine')
+        send.assert_not_called()
+
+    def test_brevo_failure_does_not_undo_transfer(self, send):
+        send.return_value = (False, 'Brevo API error 401')
+        with self.captureOnCommitCallbacks(execute=True):
+            traslado = self.transfer()
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'completed')
+        self.assertEqual(self.active_assignment(traslado.asset).employee, self.employee)
+
+    def resolve(self, decision, note=''):
+        traslado = self.transfer()
+        traslado = services.dispute_transfer(self.owner_user, traslado, 'Still mine')
+        self.employee.email = 'bea.scanner@example.com'
+        self.employee.save(update_fields=('email',))
+        with self.captureOnCommitCallbacks(execute=True):
+            services.resolve_transfer(self.admin_user, traslado, decision, note)
+        return traslado
+
+    def test_confirmed_resolution_emails_both_holders(self, send):
+        self.resolve('confirm', 'Checked with IT')
+        self.assertEqual(send.call_count, 2)
+        destinatarios = [llamada[0][2] for llamada in send.call_args_list]
+        self.assertEqual(destinatarios, [['ana.owner@example.com'], ['bea.scanner@example.com']])
+        subject, message, _ = send.call_args_list[0][0]
+        self.assertIn('Transfer confirmed', subject)
+        self.assertIn('stays with Bea Scanner', message)
+        self.assertIn('Checked with IT', message)
+
+    def test_reverted_resolution_emails_both_holders(self, send):
+        self.resolve('revert')
+        self.assertEqual(send.call_count, 2)
+        subject, message, _ = send.call_args_list[1][0]
+        self.assertIn('Transfer reverted', subject)
+        self.assertIn('assigned again to Ana Owner', message)
+
+    def test_resolution_skips_holder_without_email(self, send):
+        self.owner.email = ''
+        self.owner.save(update_fields=('email',))
+        self.resolve('confirm')
+        send.assert_called_once()
+        self.assertEqual(send.call_args[0][2], ['bea.scanner@example.com'])
+
+    def test_refused_resolution_sends_nothing(self, send):
+        traslado = self.transfer()
+        with self.captureOnCommitCallbacks(execute=True):
+            with self.assertRaises(services.AssetValidationError):
+                services.resolve_transfer(self.admin_user, traslado, 'confirm')
+        send.assert_not_called()
+
+    def test_missing_api_key_skips_sending(self, send):
+        with mock.patch.dict(os.environ, {'BREVO_API_KEY': ''}):
+            with self.captureOnCommitCallbacks(execute=True):
+                self.transfer()
+        send.assert_not_called()
+
+
+class TransferResolutionFixtures(TransferDisputeFixtures):
+    def setUp(self):
+        super().setUp()
+        self.admin_user = User.objects.create_user(username='resolve-admin', password='test')
+        Employee.objects.create(
+            employeeID=9415,
+            first_name='Ada',
+            last_name='Admin',
+            is_admin=True,
+            Location=self.location,
+            user=self.admin_user,
+        )
+        self.manager_user = User.objects.create_user(username='resolve-manager', password='test')
+        Employee.objects.create(
+            employeeID=9416,
+            first_name='Max',
+            last_name='Manager',
+            is_manager=True,
+            Location=self.location,
+            user=self.manager_user,
+        )
+
+    def disputed(self, serial='SN-OLD-1'):
+        traslado = self.transfer(serial)
+        return services.dispute_transfer(self.owner_user, traslado, 'Still mine')
+
+
+class TransferResolutionServiceTests(TransferResolutionFixtures, TestCase):
+    def test_confirm_keeps_new_holder(self):
+        traslado = self.disputed()
+        resuelto = services.resolve_transfer(self.admin_user, traslado, 'confirm', '  Checked with   IT ')
+        self.assertEqual(resuelto.status, 'confirmed')
+        self.assertEqual(resuelto.resolved_by, self.admin_user)
+        self.assertEqual(resuelto.resolution_note, 'Checked with IT')
+        self.assertEqual(self.active_assignment(traslado.asset), traslado.to_assignment)
+        log = AssetAuditLog.objects.get(entity_type='transfer', entity_id=str(traslado.pk), action='resolve_transfer')
+        self.assertEqual(log.before['status'], 'disputed')
+        self.assertEqual(log.after['decision'], 'confirm')
+        self.assertIsNone(log.after['returned_assignment_id'])
+
+    def test_revert_returns_computer_to_previous_holder(self):
+        traslado = self.disputed()
+        resuelto = services.resolve_transfer(self.admin_user, traslado, 'revert')
+        self.assertEqual(resuelto.status, 'reverted')
+        self.assertIsNone(resuelto.resolution_note)
+        anterior = AssetAssignment.objects.get(pk=traslado.to_assignment_id)
+        self.assertIsNotNone(anterior.returned_at)
+        self.assertEqual(anterior.returned_by, self.admin_user)
+        actual = self.active_assignment(traslado.asset)
+        self.assertEqual(actual.employee, self.owner)
+        self.assertEqual(actual.location, self.other_location)
+        self.assertEqual(actual.assigned_by, self.admin_user)
+        traslado.asset.refresh_from_db()
+        self.assertEqual(traslado.asset.status, 'assigned')
+        log = AssetAuditLog.objects.get(entity_type='transfer', entity_id=str(traslado.pk), action='resolve_transfer')
+        self.assertEqual(log.after['returned_assignment_id'], actual.pk)
+        self.assertTrue(
+            AssetAuditLog.objects.filter(entity_type='assignment', entity_id=str(actual.pk), action='assign').exists()
+        )
+
+    def test_revert_ignores_scan_limit_of_previous_holder(self):
+        traslado = self.disputed()
+        for numero in range(3):
+            self.assign(self.asset(f'SN-LIM-{numero}'), self.owner)
+        services.resolve_transfer(self.admin_user, traslado, 'revert')
+        self.assertEqual(self.active_assignment(traslado.asset).employee, self.owner)
+
+    def test_non_admins_cannot_resolve(self):
+        traslado = self.disputed()
+        for user in (self.manager_user, self.owner_user, self.user):
+            with self.subTest(user=user.username):
+                with self.assertRaises(services.AssetPermissionDenied):
+                    services.resolve_transfer(user, traslado, 'revert')
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'disputed')
+        self.assertEqual(
+            AssetAuditLog.objects.filter(entity_type='transfer', entity_id=str(traslado.pk), action='denied').count(),
+            3,
+        )
+
+    def test_only_disputed_transfers_can_be_resolved(self):
+        traslado = self.transfer()
+        with self.assertRaises(services.AssetValidationError):
+            services.resolve_transfer(self.admin_user, traslado, 'confirm')
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'completed')
+        log = AssetAuditLog.objects.get(entity_type='transfer', entity_id=str(traslado.pk), action='denied')
+        self.assertEqual(log.after['code'], 'not_disputed')
+
+    def test_resolving_twice_is_refused(self):
+        traslado = self.disputed()
+        services.resolve_transfer(self.admin_user, traslado, 'confirm')
+        with self.assertRaises(services.AssetValidationError):
+            services.resolve_transfer(self.admin_user, traslado, 'revert')
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'confirmed')
+
+    def test_revert_refused_when_computer_changed_hands(self):
+        traslado = self.disputed()
+        actual = self.active_assignment(traslado.asset)
+        actual.returned_at = timezone.now()
+        actual.save(update_fields=('returned_at',))
+        with self.assertRaises(services.AssetValidationError) as ctx:
+            services.resolve_transfer(self.admin_user, traslado, 'revert')
+        self.assertIn('changed hands', str(ctx.exception))
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'disputed')
+        self.assertFalse(AssetAssignment.objects.filter(asset=traslado.asset, returned_at__isnull=True).exists())
+        log = AssetAuditLog.objects.get(entity_type='transfer', entity_id=str(traslado.pk), action='denied')
+        self.assertEqual(log.after['code'], 'transfer_changed')
+
+    def test_revert_refused_when_previous_holder_inactive(self):
+        traslado = self.disputed()
+        self.owner.is_active = False
+        self.owner.save(update_fields=('is_active',))
+        with self.assertRaises(services.AssetValidationError):
+            services.resolve_transfer(self.admin_user, traslado, 'revert')
+        self.assertEqual(self.active_assignment(traslado.asset), traslado.to_assignment)
+
+    def test_invalid_decision_and_long_note(self):
+        traslado = self.disputed()
+        with self.assertRaises(services.AssetValidationError):
+            services.resolve_transfer(self.admin_user, traslado, 'maybe')
+        with self.assertRaises(services.AssetValidationError):
+            services.resolve_transfer(self.admin_user, traslado, 'confirm', 'x' * 501)
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'disputed')
+
+
+class ScanAlertTests(TransferResolutionFixtures, TestCase):
+    def alerted(self, serial='SN-RET'):
+        self.asset(serial, status='retired', current_warehouse=self.discontinued)
+        _, asset, _ = self.scan(serial_number=serial)
+        asset.refresh_from_db()
+        return asset
+
+    def test_clear_scan_alert(self):
+        asset = self.alerted()
+        services.clear_scan_alert(self.admin_user, asset)
+        asset.refresh_from_db()
+        self.assertEqual(asset.scan_alert, '')
+        log = AssetAuditLog.objects.get(entity_id=str(asset.pk), action='review_scan_alert')
+        self.assertEqual(log.before['scan_alert'], 'retired')
+
+    def test_clear_scan_alert_requires_admin(self):
+        asset = self.alerted()
+        with self.assertRaises(services.AssetPermissionDenied):
+            services.clear_scan_alert(self.manager_user, asset)
+        asset.refresh_from_db()
+        self.assertEqual(asset.scan_alert, 'retired')
+
+    def test_clear_without_alert_is_refused(self):
+        with self.assertRaises(services.AssetValidationError):
+            services.clear_scan_alert(self.admin_user, self.asset())
+
+    def test_filter_lists_alerts_and_open_disputes(self):
+        alertado = self.alerted()
+        disputado = self.disputed('SN-DIS').asset
+        resuelto = self.disputed('SN-RES')
+        services.resolve_transfer(self.admin_user, resuelto, 'confirm')
+        self.asset('SN-PLAIN')
+        encontrados = set(selectors.asset_list_for_user(self.admin_user, scan_alerts=True))
+        self.assertEqual(encontrados, {alertado, disputado})
+        self.assertEqual(selectors.scan_alert_count(self.admin_user), 2)
+
+    def test_list_view_filter_and_badges(self):
+        alertado = self.alerted()
+        disputado = self.disputed('SN-DIS').asset
+        self.asset('SN-PLAIN')
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_list'), {'review': 'scan_alerts'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual({asset.pk for asset in response.context['assets']}, {alertado.pk, disputado.pk})
+        self.assertContains(response, 'Scan alert: Retired')
+        self.assertContains(response, 'Disputed transfer')
+        self.assertContains(response, 'value="scan_alerts" selected')
+
+    def test_list_view_ignores_filter_for_non_admins(self):
+        self.alerted()
+        self.client.force_login(self.manager_user)
+        response = self.client.get(reverse('assets:asset_list'), {'review': 'scan_alerts'})
+        self.assertEqual(response.context['selected_review'], '')
+        self.assertNotContains(response, 'Scan alerts')
+
+    def test_dashboard_shows_scan_alert_count(self):
+        self.alerted()
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:dashboard'))
+        self.assertContains(response, '1 asset with scan alerts')
+        self.assertContains(response, '?review=scan_alerts')
+
+    def test_detail_shows_alert_and_dispute(self):
+        asset = self.alerted()
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_detail', args=[asset.pk]))
+        self.assertContains(response, reverse('assets:asset_scan_alert_review', args=[asset.pk]))
+        traslado = self.disputed('SN-DIS')
+        response = self.client.get(reverse('assets:asset_detail', args=[traslado.asset_id]))
+        self.assertContains(response, reverse('assets:transfer_resolve', args=[traslado.pk]))
+
+    def test_review_view_clears_alert(self):
+        asset = self.alerted()
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse('assets:asset_scan_alert_review', args=[asset.pk]))
+        self.assertRedirects(response, reverse('assets:asset_detail', args=[asset.pk]))
+        asset.refresh_from_db()
+        self.assertEqual(asset.scan_alert, '')
+
+    def test_review_view_requires_admin_and_post(self):
+        asset = self.alerted()
+        self.client.force_login(self.manager_user)
+        response = self.client.post(reverse('assets:asset_scan_alert_review', args=[asset.pk]))
+        self.assertEqual(response.status_code, 403)
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:asset_scan_alert_review', args=[asset.pk]))
+        self.assertEqual(response.status_code, 405)
+
+
+class TransferResolveScreenTests(TransferResolutionFixtures, TestCase):
+    def url(self, traslado):
+        return reverse('assets:transfer_resolve', args=[traslado.pk])
+
+    def test_admin_sees_dispute_details(self):
+        traslado = self.disputed()
+        self.client.force_login(self.admin_user)
+        response = self.client.get(self.url(traslado))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Ana Owner')
+        self.assertContains(response, 'Bea Scanner')
+        self.assertContains(response, 'Still mine')
+        self.assertContains(response, 'value="revert"')
+
+    def test_non_admins_get_403(self):
+        traslado = self.disputed()
+        for user in (self.manager_user, self.owner_user):
+            with self.subTest(user=user.username):
+                self.client.force_login(user)
+                self.assertEqual(self.client.get(self.url(traslado)).status_code, 403)
+                self.assertEqual(self.client.post(self.url(traslado), {'decision': 'revert'}).status_code, 403)
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'disputed')
+
+    def test_unknown_transfer_is_404(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('assets:transfer_resolve', args=[999999]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_post_revert(self):
+        traslado = self.disputed()
+        self.client.force_login(self.admin_user)
+        response = self.client.post(self.url(traslado), {'decision': 'revert', 'note': 'Wrong person'})
+        self.assertRedirects(response, reverse('assets:asset_detail', args=[traslado.asset_id]))
+        traslado.refresh_from_db()
+        self.assertEqual(traslado.status, 'reverted')
+        self.assertEqual(traslado.resolution_note, 'Wrong person')
+        self.assertEqual(self.active_assignment(traslado.asset).employee, self.owner)
+
+    def test_resolved_transfer_shows_no_buttons(self):
+        traslado = self.disputed()
+        services.resolve_transfer(self.admin_user, traslado, 'confirm')
+        self.client.force_login(self.admin_user)
+        response = self.client.get(self.url(traslado))
+        self.assertContains(response, 'Confirmed')
+        self.assertNotContains(response, 'value="revert"')
+
+    def test_post_error_shows_message(self):
+        traslado = self.disputed()
+        self.client.force_login(self.admin_user)
+        response = self.client.post(self.url(traslado), {'decision': 'confirm', 'note': 'x' * 501})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '500 characters or fewer')
