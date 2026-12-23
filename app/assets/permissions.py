@@ -74,6 +74,16 @@ def can_view_reports(user):
     return bool(is_admin(user) or is_manager(user) or is_supervisor(user))
 
 
+def can_view_software(user, asset):
+    if is_admin(user):
+        return True
+    employee = get_employee(user)
+    return bool(
+        employee
+        and asset.assignments.filter(employee=employee, returned_at__isnull=True).exists()
+    )
+
+
 def can_access_location(user, location):
     if is_admin(user):
         return True

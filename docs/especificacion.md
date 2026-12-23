@@ -47,7 +47,7 @@ Cómo se conectan los módulos y los riesgos prioritarios: [contexto/README.md](
 - Decisiones transversales (fecha, decisión y razón):
   - 2026-12-22: `CLAUDE.md` y `.claude/` se quedan fuera de git; otra persona trabaja en el repo con sus propias reglas.
   - 2026-12-22: los commits van en inglés con Conventional Commits y el push siempre se confirma antes.
-  - 2026-12-22: inventario de software (P-18). Se guarda en el modelo propio `ComputerSoftware`, para poder buscar y reportar por programa. Lo leen los dos scripts, y lo ven solo los admins y el empleado con el equipo asignado hoy, porque es información interna del equipo. Detalle en `docs/avance.md`.
+  - 2026-12-22: inventario de software (P-18). Se guarda en el modelo propio `ComputerSoftware`, para poder buscar y reportar por programa. Lo leen los dos scripts, y lo ven solo los admins y el empleado con el equipo asignado hoy, porque es información interna del equipo. Managers y supervisores no lo ven aunque el equipo sea de su ubicación; la regla está en `permissions.can_view_software`. Detalle en `docs/avance.md`.
 
 ## Por confirmar
 

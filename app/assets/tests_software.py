@@ -1,10 +1,10 @@
 from datetime import date
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import AnonymousUser, User
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
-from assets import capture_script, self_scan_script, services
+from assets import capture_script, permissions, selectors, self_scan_script, services
 from assets.models import (
     Asset,
     AssetAssignment,
@@ -284,6 +284,121 @@ class SoftwareSelfScanServiceTests(SoftwareCaptureFixtures, TestCase):
                 self.payload(serial_number='OTHER-SN', software=[{'name': 'Teams'}]),
             )
         self.assertEqual(self.nombres(), ['Zoom'])
+
+
+class SoftwareVisibilityTests(SoftwareCaptureFixtures, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.capture([
+            {'name': 'Zoom', 'version': '5.1', 'publisher': 'Zoom Video'},
+            {'name': 'Adobe Reader', 'version': '24.0', 'publisher': 'Adobe Inc.'},
+            {'name': 'Microsoft Teams', 'version': '1.6', 'publisher': 'Microsoft Corporation'},
+        ])
+
+    def _usuario(self, username, employee_id, **roles):
+        usuario = User.objects.create_user(username=username, password='test')
+        Employee.objects.create(
+            employeeID=employee_id,
+            first_name='Soft',
+            last_name=username,
+            Location=self.location,
+            user=usuario,
+            **roles,
+        )
+        return usuario
+
+    def _nombres_visibles(self, user, search=None):
+        return list(
+            selectors.software_for_asset(user, self.asset, search=search).values_list('name', flat=True)
+        )
+
+    def test_admin_can_view_software(self):
+        self.assertTrue(permissions.can_view_software(self.admin_user, self.asset))
+        self.assertEqual(
+            self._nombres_visibles(self.admin_user),
+            ['Adobe Reader', 'Microsoft Teams', 'Zoom'],
+        )
+
+    def test_read_only_admin_can_view_software(self):
+        lector = self._usuario('soft-reader', 9303, is_admin=True, is_read_only=True)
+        self.assertTrue(permissions.can_view_software(lector, self.asset))
+        self.assertEqual(len(self._nombres_visibles(lector)), 3)
+
+    def test_super_admin_can_view_software(self):
+        super_admin = self._usuario('soft-super', 9304, is_superAdmin=True)
+        self.assertTrue(permissions.can_view_software(super_admin, self.asset))
+
+    def test_employee_with_active_assignment_can_view_software(self):
+        self.assertTrue(permissions.can_view_software(self.user, self.asset))
+        self.assertEqual(len(self._nombres_visibles(self.user)), 3)
+
+    def test_employee_with_returned_assignment_cannot_view_software(self):
+        self.assignment.returned_at = timezone.now()
+        self.assignment.save(update_fields=['returned_at'])
+        self.assertFalse(permissions.can_view_software(self.user, self.asset))
+        self.assertEqual(self._nombres_visibles(self.user), [])
+
+    def test_other_employee_cannot_view_software(self):
+        otro = self._usuario('soft-other', 9305)
+        self.assertFalse(permissions.can_view_software(otro, self.asset))
+        self.assertEqual(self._nombres_visibles(otro), [])
+
+    def test_manager_of_same_location_cannot_view_software(self):
+        manager = self._usuario('soft-manager', 9306, is_manager=True)
+        self.assertFalse(permissions.can_view_software(manager, self.asset))
+        self.assertEqual(self._nombres_visibles(manager), [])
+
+    def test_supervisor_of_same_location_cannot_view_software(self):
+        supervisor = self._usuario('soft-supervisor', 9307, is_supervisor=True)
+        self.assertFalse(permissions.can_view_software(supervisor, self.asset))
+
+    def test_manager_with_own_active_assignment_can_view_software(self):
+        manager = self._usuario('soft-manager-own', 9308, is_manager=True)
+        self.assignment.returned_at = timezone.now()
+        self.assignment.save(update_fields=['returned_at'])
+        AssetAssignment.objects.create(
+            asset=self.asset,
+            employee=Employee.objects.get(user=manager),
+            location=self.location,
+            assigned_at=timezone.now(),
+        )
+        self.assertTrue(permissions.can_view_software(manager, self.asset))
+
+    def test_inactive_employee_cannot_view_software(self):
+        Employee.objects.filter(user=self.user).update(is_active=False)
+        self.assertFalse(permissions.can_view_software(self.user, self.asset))
+
+    def test_anonymous_user_cannot_view_software(self):
+        self.assertFalse(permissions.can_view_software(AnonymousUser(), self.asset))
+        self.assertEqual(self._nombres_visibles(AnonymousUser()), [])
+
+    def test_search_filters_by_name_version_or_publisher(self):
+        self.assertEqual(self._nombres_visibles(self.admin_user, search='zoom'), ['Zoom'])
+        self.assertEqual(self._nombres_visibles(self.admin_user, search='24.0'), ['Adobe Reader'])
+        self.assertEqual(
+            self._nombres_visibles(self.admin_user, search='microsoft corp'),
+            ['Microsoft Teams'],
+        )
+        self.assertEqual(
+            self._nombres_visibles(self.admin_user, search='  '),
+            ['Adobe Reader', 'Microsoft Teams', 'Zoom'],
+        )
+        self.assertEqual(self._nombres_visibles(self.admin_user, search='nothing'), [])
+
+    def test_selector_only_returns_software_of_the_given_asset(self):
+        otro_equipo = Asset.objects.create(
+            category=self.asset.category,
+            name='Desktop',
+            serial_number='SN-SOFT-OTHER',
+            current_warehouse=self.asset.current_warehouse,
+        )
+        ComputerSoftware.objects.create(
+            asset=otro_equipo,
+            name='Zoom Other',
+            capture_source='agent',
+            captured_at=timezone.now(),
+        )
+        self.assertNotIn('Zoom Other', self._nombres_visibles(self.admin_user))
 
 
 class SoftwareScriptTests(SimpleTestCase):

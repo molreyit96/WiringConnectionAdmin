@@ -6,14 +6,13 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 
 - Rama `feature/asset-inventory`, al día con el remoto. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
 - En curso: P-17, que es el alta y traslado de equipos por escaneo y el código de inventario posterior. Las 26 respuestas del cliente están en `docs/assets-inventory/F0/07-p17-respuestas-cliente.md`, todas cerradas.
-- Inventario de software (P-18): pasos 1 a 3 de 7 hechos (modelo, servidor y scripts). Siguen el paso 4 (permiso de lectura) y el 5 (pestaña "Software").
-- Siguiente: pasos 4 a 7 del software; después, documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
+- Inventario de software (P-18): pasos 1 a 4 de 7 hechos (modelo, servidor, scripts y permiso de lectura). Sigue el paso 5 (pestaña "Software").
+- Siguiente: pasos 5 a 7 del software; después, documentar P-17 en F0, cerrar P-07 y armar el plan por bloques.
 
 ## Pendientes
 
 - **Claude, software (P-18):**
-  - paso 4: `can_view_software` en `permissions.py` y el selector, solo para admins (incluidos los de solo lectura) y para el empleado con asignación activa;
-  - paso 5: pestaña "Software" en `asset_detail.html` con buscador y 10 filas por página;
+  - paso 5: pestaña "Software" en `asset_detail.html` con buscador y 10 filas por página, usando `selectors.software_for_asset` y paginando en la vista;
   - paso 6: documentación en `docs/contexto/assets.md`, F0 `02`, `03` y `06` (P-18) y las guías de `docs/guias/assets/`;
   - paso 7: casos UAT nuevos.
 - **Prueba manual en Windows:** en la misma sesión, el software con los dos scripts, "Cancel scan" y UAT-45 a UAT-57.
@@ -25,6 +24,18 @@ Bitácora para continuar entre sesiones. Las entradas archivadas estarán en `do
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-22 · Inventario de software, paso 4 (P-18)
+
+- **Qué se hizo:** la regla de quién ve el software de un equipo y la consulta que lo lee. La pantalla todavía no lo muestra.
+  - `permissions.can_view_software(user, asset)`: lo ven los admins (superadmin, admin de solo lectura e `is_staff`) y el empleado activo con asignación sin `returned_at`.
+  - `selectors.software_for_asset(user, asset, search=None)`: devuelve el software del equipo ordenado por nombre, o un queryset vacío sin permiso. El buscador filtra por nombre, versión o fabricante, sin distinguir mayúsculas; los espacios solos no filtran.
+- **Archivos:** `app/assets/permissions.py`, `selectors.py` y `tests_software.py` (13 pruebas nuevas, `SoftwareVisibilityTests`). Proyecto completo: 374 pruebas OK.
+- **Decisiones:**
+  - Managers y supervisores no ven el software de los equipos de su ubicación. Solo lo ven si el equipo está asignado a ellos mismos.
+  - El empleado deja de verlo en cuanto se registra la devolución.
+  - La paginación de 10 filas va en la vista del paso 5, no en el selector.
+- **Siguiente:** paso 5, la pestaña "Software" en `asset_detail.html`.
 
 ## 2026-12-22 · Inventario de software, pasos 1 a 3 (P-18)
 

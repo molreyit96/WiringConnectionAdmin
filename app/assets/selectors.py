@@ -19,6 +19,7 @@ from assets.models import (
     AssetVersion,
     CaptureDevice,
     ComputerAssetDetail,
+    ComputerSoftware,
     ConsumableLot,
     ConsumableMaterial,
     ConsumableMovement,
@@ -348,6 +349,20 @@ def dashboard_counts(user):
 
 def computer_detail_for_asset(asset):
     return ComputerAssetDetail.objects.select_related('updated_by').filter(asset=asset).first()
+
+
+def software_for_asset(user, asset, search=None):
+    if not permissions.can_view_software(user, asset):
+        return ComputerSoftware.objects.none()
+    queryset = ComputerSoftware.objects.filter(asset=asset)
+    texto = (search or '').strip()
+    if texto:
+        queryset = queryset.filter(
+            Q(name__icontains=texto)
+            | Q(version__icontains=texto)
+            | Q(publisher__icontains=texto)
+        )
+    return queryset
 
 
 def asset_versions(asset, limit=None):
