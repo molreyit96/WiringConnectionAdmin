@@ -4,7 +4,7 @@ Bitácora para continuar entre sesiones. Entradas archivadas: [archivo 01](avanc
 
 ## Estado actual
 
-- Rama `feature/asset-inventory`, al día con el remoto (`cfab3ca`, subida el 2026-12-23). El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
+- Rama `feature/asset-inventory`. En el remoto está `eac24f0` (Dockerfile reordenado, subido el 2026-12-23); falta subir el arreglo de los `import turtle` (entrada del 2026-12-23), sin el cual la imagen nueva no arranca. El autoescaneo del equipo asignado (P-15/P-16) está implementado; falta su UAT.
 - En curso: P-17, el alta y traslado de equipos por escaneo y el código de inventario posterior. La decisión está documentada en F0 `01`, `03`, `04` y `06`; P-07 quedó cerrada. El plan tiene 7 bloques (P17-1 a P17-7) en F0 `04` §4. P17-1 (modelo y migración `0009`), P17-2 (servicio de escaneo y migración `0010`), P17-3 (endpoint, vista de descarga y script `register-scan-1.0`) y P17-4 (My Assets: "Scan a computer", confirmación del traslado y "Dispute transfer"), P17-5 (correos, filtro "Scan alerts" y resolución de disputas, migración `0011`), P17-6 (configuración y asignación del código de inventario y ubicación pendiente, sin migración) y P17-7 (documentación y UAT) están hechos. P-17 queda completa en código y documentación; falta la prueba en Windows y en el navegador.
 - Inventario de software (P-18): los 7 pasos están hechos (modelo, servidor, scripts, permiso de lectura, pestaña "Software", documentación y casos UAT). Falta la prueba manual en Windows.
 - Base local: el serial B5DFP93 (la laptop de Paulo) es hoy el activo 43 "PAULO", asignado a `pismalej` en Gardena. Para probar el alta por escaneo de P-17 (UAT-72) hay que liberar ese serial primero.
@@ -23,6 +23,17 @@ Bitácora para continuar entre sesiones. Entradas archivadas: [archivo 01](avanc
 # Entradas
 
 La más reciente va arriba.
+
+## 2026-12-23 · Build de la imagen más rápido
+
+- **Paso:** el build del contenedor tardaba ~2 min con cualquier cambio de código.
+- **Qué se hizo:**
+  - `Dockerfile`: primero `requirements.txt` y la instalación de dependencias, luego `scripts/` y al final `app/`. Un cambio de código reconstruye en ~3 s en vez de ~2 min. Se quitaron `pip install tk` y `apk add tk`, y se corrigió `PYTHONBUFERED` → `PYTHONUNBUFFERED`.
+  - `.dockerignore`: excluye `.env` (antes entraba al contexto, porque `.env/` solo cubre carpetas), los dumps, `data/`, `docs/`, `.claude/`, `.superpowers/` y `__pycache__`. El contexto bajó de ~70 MB a 12 MB.
+  - Sin `tk` la aplicación no arrancaba: `authentication/urls.py` y `mobile/urls.py` tenían `from turtle import home`, un autoimport sin uso que carga `tkinter`. Se borraron. Pruebas: proyecto completo, 571 OK.
+- **Archivos:** `Dockerfile`, `.dockerignore`, `app/authentication/urls.py`, `app/mobile/urls.py`; este archivo.
+- **Decisión:** la imagen ya no instala `tk`; nada del código lo usa.
+- **Siguiente:** subir el arreglo de `turtle` antes de desplegar; luego la prueba manual (UAT-45 a UAT-86).
 
 ## 2026-12-23 · Ficha técnica legible y filtro Review completo
 
